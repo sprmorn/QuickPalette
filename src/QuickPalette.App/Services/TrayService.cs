@@ -121,6 +121,23 @@ public class TrayService : IDisposable
             menu.Items.Add(usbItem);
         }
 
+        // 演示模式：临时放开提示卡等窗口的“截屏隐形”保护（拍宣传片/演示用）
+        var demoItem = new ToolStripMenuItem("演示模式（截屏可见）")
+        {
+            CheckOnClick = true,
+            Checked = DemoMode.VisibleToCapture,
+        };
+        demoItem.CheckedChanged += (s, e) =>
+        {
+            DemoMode.SetVisible(demoItem.Checked);
+            _notifyIcon.ShowBalloonTip(1500, "轻启",
+                demoItem.Checked
+                    ? "演示模式已开启：提示卡、录制条等将可被截屏/录屏拍到"
+                    : "演示模式已关闭：恢复对截屏隐形",
+                ToolTipIcon.Info);
+        };
+        menu.Items.Add(demoItem);
+
         menu.Items.Add(new ToolStripSeparator());
 
         var settingsItem = new ToolStripMenuItem(UiText.T("tray.settings"));

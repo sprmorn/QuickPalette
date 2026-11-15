@@ -1,4 +1,4 @@
-namespace QuickPalette.App.Screenshot;
+﻿namespace QuickPalette.App.Screenshot;
 
 using System.Windows;
 using System.Windows.Input;
@@ -83,7 +83,7 @@ public partial class LongCaptureWindow : Window
             var hwnd = new WindowInteropHelper(this).Handle;
             if (hwnd != IntPtr.Zero)
             {
-                SetWindowDisplayAffinity(hwnd, WdaExcludeFromCapture);
+                QuickPalette.App.Services.DemoMode.Apply(hwnd);
             }
         }
         catch

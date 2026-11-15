@@ -1,4 +1,4 @@
-namespace QuickPalette.App.Recorder;
+﻿namespace QuickPalette.App.Recorder;
 
 using System.Windows;
 using System.Windows.Interop;
@@ -64,7 +64,7 @@ public partial class CountdownOverlayWindow : Window
                 if (hwnd != IntPtr.Zero)
                 {
                     // 对录屏/截屏隐形——遮罩绝不能被录进去
-                    SetWindowDisplayAffinity(hwnd, 0x11);
+                    QuickPalette.App.Services.DemoMode.Apply(hwnd);;
                     // 点击穿透双保险：Win32 级 WS_EX_TRANSPARENT|WS_EX_LAYERED
                     // （WPF 的 IsHitTestVisible=False 之外的底层保证，遮罩绝不挡操作）
                     var ex = GetWindowLong(hwnd, -20 /* GWL_EXSTYLE */);

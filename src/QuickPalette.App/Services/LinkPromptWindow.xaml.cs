@@ -1,4 +1,4 @@
-namespace QuickPalette.App.Services;
+﻿namespace QuickPalette.App.Services;
 
 using System.Windows;
 using System.Windows.Input;
@@ -64,7 +64,7 @@ public partial class LinkPromptWindow : Window
                 var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
                 if (hwnd != IntPtr.Zero)
                 {
-                    SetWindowDisplayAffinity(hwnd, 0x11); // 对截屏隐形，不污染截图
+                    QuickPalette.App.Services.DemoMode.Apply(hwnd);; // 对截屏隐形，不污染截图
                 }
             }
             catch

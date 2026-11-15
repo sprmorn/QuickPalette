@@ -1,4 +1,4 @@
-namespace QuickPalette.App.Services;
+﻿namespace QuickPalette.App.Services;
 
 using System.IO;
 using System.Windows;
@@ -61,7 +61,7 @@ public partial class UsbPromptWindow : Window
                 var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
                 if (hwnd != IntPtr.Zero)
                 {
-                    SetWindowDisplayAffinity(hwnd, 0x11);
+                    QuickPalette.App.Services.DemoMode.Apply(hwnd);;
                 }
             }
             catch

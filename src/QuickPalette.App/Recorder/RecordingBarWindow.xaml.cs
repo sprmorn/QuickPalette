@@ -1,4 +1,4 @@
-namespace QuickPalette.App.Recorder;
+﻿namespace QuickPalette.App.Recorder;
 
 using System.Windows;
 using System.Windows.Controls;
@@ -46,7 +46,7 @@ public partial class RecordingBarWindow : Window
                 var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
                 if (hwnd != IntPtr.Zero)
                 {
-                    SetWindowDisplayAffinity(hwnd, 0x11);
+                    QuickPalette.App.Services.DemoMode.Apply(hwnd);;
                 }
             }
             catch
