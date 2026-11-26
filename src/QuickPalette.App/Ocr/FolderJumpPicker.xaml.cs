@@ -16,7 +16,7 @@ public class FolderJumpPicker : Window
 {
     private const int WdaExcludeFromCapture = 0x11;
 
-    public FolderJumpPicker(List<(IntPtr Hwnd, string Path)> targets)
+    public FolderJumpPicker(List<(IntPtr Hwnd, string Path)> targets, IntPtr dialogHandle)
     {
         Title = "跳转到";
         WindowStyle = WindowStyle.None;
@@ -89,7 +89,8 @@ public class FolderJumpPicker : Window
             var targetPath = path;
             row.MouseLeftButtonUp += (_, _) =>
             {
-                var error = QuickPalette.App.Services.FolderJumpService.TryJump(targetPath);
+                // 选择器自己抢了前台，必须带对话框句柄跳转（否则取到的是选择器）
+                var error = QuickPalette.App.Services.FolderJumpService.TryJump(targetPath, dialogHandle);
                 if (error != null)
                 {
                     MessageBox.Show(error, "文件对话框跳转", MessageBoxButton.OK, MessageBoxImage.Information);

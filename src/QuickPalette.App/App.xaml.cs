@@ -73,6 +73,14 @@ public partial class App : System.Windows.Application
     {
         try
         {
+            // 先抓住前台对话框句柄（选择器会抢走前台，之后取不到）
+            var dialog = FolderJumpService.GetActiveDialogHandle();
+            if (dialog == IntPtr.Zero)
+            {
+                _trayService?.ShowInfo("轻启 · 文件对话框跳转", "请先打开「打开/另存为」对话框，再按 Ctrl+G");
+                return;
+            }
+
             // 多个资源管理器窗口 → 弹选择列表（z 序=最近使用在前）；单个直接跳
             var targets = FolderJumpService.GetExplorerPaths();
             if (targets.Count == 0)
@@ -83,7 +91,7 @@ public partial class App : System.Windows.Application
 
             if (targets.Count == 1)
             {
-                var error = FolderJumpService.TryJump(targets[0].Path);
+                var error = FolderJumpService.TryJump(targets[0].Path, dialog);
                 if (error != null)
                 {
                     _logger.Information("Folder jump: {Reason}", error);
@@ -94,7 +102,7 @@ public partial class App : System.Windows.Application
             }
 
             // 多窗口：选择器（失焦自动关；未选则不动对话框）
-            var picker = new FolderJumpPicker(targets);
+            var picker = new FolderJumpPicker(targets, dialog);
             picker.Show();
             picker.Activate();
         }

@@ -19,25 +19,39 @@ public static class FolderJumpService
     private const int CbnEditChange = 5;
     private const uint BmClick = 0x00F5;
 
-    /// <summary>执行跳转到指定目录；返回 null=成功，否则为用户可读的失败原因</summary>
-    public static string? TryJump(string? targetDir = null)
+    /// <summary>当前前台若是「打开/另存为」对话框，返回其句柄；否则 Zero。
+    /// 多窗口选择器弹出前先抓住它（选择器会抢走前台，不能到点击时再取）。</summary>
+    public static IntPtr GetActiveDialogHandle()
+    {
+        var fg = GetForegroundWindow();
+        return fg != IntPtr.Zero && ClassName(fg) == "#32770" ? fg : IntPtr.Zero;
+    }
+
+    /// <summary>执行跳转到指定目录；返回 null=成功，否则为用户可读的失败原因。
+    /// dialog=目标对话框句柄（多窗口选择器场景传入，避免选择器抢焦点后取错前台）。</summary>
+    public static string? TryJump(string? targetDir = null, IntPtr? dialog = null)
     {
         try
         {
-            var dialog = GetForegroundWindow();
-            if (dialog == IntPtr.Zero || ClassName(dialog) != "#32770")
+            var dlg = dialog ?? GetForegroundWindow();
+            if (dlg == IntPtr.Zero || !IsWindow(dlg))
+            {
+                return "对话框已关闭";
+            }
+
+            if (ClassName(dlg) != "#32770")
             {
                 return "请先打开「打开/另存为」对话框，再按 Ctrl+G";
             }
 
             // 权限检测：高完整性对话框（如任务管理器）会拒绝普通进程的消息（UIPI）
-            if (!Accessible(dialog))
+            if (!Accessible(dlg))
             {
                 return "该对话框由高权限程序打开（如任务管理器），消息被系统拦截；请以管理员身份运行轻启后重试";
             }
 
-            var edit = FindFilenameEdit(dialog);
-            if (edit == IntPtr.Zero || !IsWindowEnabled(dialog))
+            var edit = FindFilenameEdit(dlg);
+            if (edit == IntPtr.Zero || !IsWindowEnabled(dlg))
             {
                 return "未找到该对话框的文件名输入框";
             }
@@ -74,16 +88,16 @@ public static class FolderJumpService
             // 尾斜杠明确表示目录，避免被当文件名提交
             var folder = target.EndsWith('\\') ? target : target + "\\";
 
-            if (!SetText(writeTarget, folder, edit, dialog))
+            if (!SetText(writeTarget, folder, edit, dlg))
             {
                 return "写入目标路径失败（对话框可能正忙）";
             }
 
             // BM_CLICK 点「打开」按钮 = 最接近真实用户的提交（实测比 IDOK 消息可靠）
-            var button = GetDlgItem(dialog, IdOk);
+            var button = GetDlgItem(dlg, IdOk);
             if (button == IntPtr.Zero)
             {
-                button = FindButtonByText(dialog, "打开", "Open", "确定", "OK");
+                button = FindButtonByText(dlg, "打开", "Open", "确定", "OK");
             }
 
             if (button != IntPtr.Zero)
@@ -93,7 +107,7 @@ public static class FolderJumpService
             }
             else
             {
-                SendMessageTimeout(dialog, WmCommand, (nint)((IdOk << 16) | BnClicked), IntPtr.Zero,
+                SendMessageTimeout(dlg, WmCommand, (nint)((IdOk << 16) | BnClicked), IntPtr.Zero,
                     SmtoAbortIfHung | SmtoBlock, 1500, out _);
             }
 
