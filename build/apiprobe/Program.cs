@@ -1,39 +1,46 @@
 using System;
-using System.IO;
-using System.Threading;
-using QuickPalette.Infrastructure.Storage;
+using QuickPalette.App.Services;
 
-class HomeStoreSmoke
+class PowerSmoke
 {
     static void Main()
     {
-        var dir = Path.Combine(Path.GetTempPath(), "qp-home-smoke");
-        Directory.CreateDirectory(dir);
-        File.Delete(Path.Combine(dir, "pinned.json"));
-        File.Delete(Path.Combine(dir, "usage.json"));
+        Check("30分钟后关机", PowerTimer.PowerAction.Shutdown, 30 * 60, "30 分钟后");
+        Check("1小时后重启", PowerTimer.PowerAction.Restart, 3600, "1 小时后");
+        Check("立即睡眠", PowerTimer.PowerAction.Sleep, 0, "立即");
+        Check("取消关机", PowerTimer.PowerAction.Cancel, 0, "取消定时");
+        Check("45秒后关机", PowerTimer.PowerAction.Shutdown, 45, "45 秒后");
 
-        // 最近使用：按时间倒序 + 上限
-        var usage = new UsageStore(dir);
-        usage.RecordLaunch("app-a");
-        Thread.Sleep(120);
-        usage.RecordLaunch("app-b");
-        Thread.Sleep(120);
-        usage.RecordLaunch("app-c");
-        usage.RecordLaunch("app-b"); // b 最新
-        var recent = usage.GetRecentIds(2);
-        Console.WriteLine($"[最近] {string.Join(",", recent)}（期望 app-b,app-c）{(recent.Count == 2 && recent[0] == "app-b" && recent[1] == "app-c" ? " [✓]" : " [✗]")}");
+        // 绝对时间：23:30（跨天判断只验解析成功+秒数为正）
+        if (PowerTimer.TryParse("23:30 睡眠", out var act, out var sec, out var friendly))
+        {
+            Console.WriteLine($"[绝对] 23:30 睡眠 → {act} {sec:0}s {friendly}{(act == PowerTimer.PowerAction.Sleep && sec > 0 ? " [✓]" : " [✗]")}");
+        }
+        else
+        {
+            Console.WriteLine("[✗] 绝对时间解析失败");
+        }
 
-        // 固定：切换/置顶/持久化
-        var pinned = new PinnedStore(dir);
-        var t1 = pinned.Toggle("app-x");
-        Console.WriteLine($"[固定] Toggle(app-x)={t1}（期望 True）{(t1 && pinned.IsPinned("app-x") ? " [✓]" : " [✗]")}");
-        pinned.Pin("app-y");
-        pinned.Pin("app-x"); // 已存在 → 挪到最前
-        var ids = pinned.GetIds();
-        Console.WriteLine($"[顺序] {string.Join(",", ids)}（期望 app-x,app-y）{(ids.Count == 2 && ids[0] == "app-x" && ids[1] == "app-y" ? " [✓]" : " [✗]")}");
-        pinned.Save();
-        var reloaded = new PinnedStore(dir);
-        Console.WriteLine($"[持久] 重载后 {string.Join(",", reloaded.GetIds())}（期望 app-x,app-y）{(reloaded.IsPinned("app-x") && reloaded.IsPinned("app-y") ? " [✓]" : " [✗]")}");
-        Console.WriteLine(reloaded.Toggle("app-x") == false ? "[✓] 取消固定" : "[✗] Toggle 失败");
+        if (!PowerTimer.TryParse("随便打字", out _, out _, out _))
+        {
+            Console.WriteLine("[✓] 非目标输入不误触");
+        }
+        else
+        {
+            Console.WriteLine("[✗] 非目标输入误触！");
+        }
+    }
+
+    static void Check(string text, PowerTimer.PowerAction expected, double seconds, string friendly)
+    {
+        if (PowerTimer.TryParse(text, out var act, out var sec, out var fr))
+        {
+            var ok = act == expected && Math.Abs(sec - seconds) < 1;
+            Console.WriteLine($"{(ok ? "[✓]" : "[✗]")} {text} → {act} {sec:0}s（期望 {expected} {seconds:0}s）");
+        }
+        else
+        {
+            Console.WriteLine($"[✗] {text} 解析失败");
+        }
     }
 }

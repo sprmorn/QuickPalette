@@ -227,6 +227,7 @@ public partial class MainWindow : Window
         Show();
         Activate();
         SearchBox.Focus();
+        UpdateEmptyState(); // 唤起即刷新空态/首页（否则首页只在搜索后才出现）
     }
 
     /// <summary>隐藏面板（联动隐藏文档预览）</summary>
@@ -646,6 +647,13 @@ public partial class MainWindow : Window
             return;
         }
 
+        // 自然语言定时电源直通："30分钟后关机"、"23:30 睡眠"、"取消关机"
+        if (PowerTimer.TryParse(query, out var pAction, out var pSeconds, out var pFriendly))
+        {
+            ApplyPowerTimerResult(query, version, pAction, pSeconds, pFriendly);
+            return;
+        }
+
         if (string.IsNullOrEmpty(query) || IsCommandMode)
         {
             UpdateResultsSync(query, version);
@@ -956,6 +964,30 @@ public partial class MainWindow : Window
                 Name = "help", Usage = ">help",
                 Description = UiText.T("main.cmd.help"),
                 Execute = _ => ShowCommandHelp()
+            },
+            new()
+            {
+                Name = "关机", Usage = ">关机 30分钟后 | 23:30 | 立即",
+                Description = "定时关机（可直接输入「30分钟后关机」）",
+                Execute = s => RunPowerCommand(s, PowerTimer.PowerAction.Shutdown)
+            },
+            new()
+            {
+                Name = "重启", Usage = ">重启 1小时后 | 立即",
+                Description = "定时重新启动",
+                Execute = s => RunPowerCommand(s, PowerTimer.PowerAction.Restart)
+            },
+            new()
+            {
+                Name = "睡眠", Usage = ">睡眠 30分钟后 | 立即",
+                Description = "定时睡眠",
+                Execute = s => RunPowerCommand(s, PowerTimer.PowerAction.Sleep)
+            },
+            new()
+            {
+                Name = "取消定时", Usage = ">取消定时",
+                Description = "取消已安排的定时关机/重启",
+                Execute = _ => RunPowerCommand("取消关机", PowerTimer.PowerAction.Cancel)
             }
         };
     }
@@ -964,6 +996,13 @@ public partial class MainWindow : Window
     private void ApplyCommandResults(string query, int version)
     {
         var trimmed = query.Length > 1 ? query[1..].Trim() : string.Empty;
+
+        // 命令模式里也可直接说自然语言：">30分钟后关机"
+        if (PowerTimer.TryParse(trimmed, out var pAction, out var pSeconds, out var pFriendly))
+        {
+            ApplyPowerTimerResult(query, version, pAction, pSeconds, pFriendly);
+            return;
+        }
         var nameFilter = trimmed.Split(' ', 2, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .FirstOrDefault() ?? string.Empty;
 
