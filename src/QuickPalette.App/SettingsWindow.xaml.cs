@@ -560,58 +560,20 @@ public partial class SettingsWindow : Window
 
     private void CountdownAdd_Click(object sender, RoutedEventArgs e)
     {
-        // 简单添加对话框：名称 + 日期（一次性事件）
-        var win = new Window
+        var win = new CountdownAddWindow { Owner = this };
+        if (win.ShowDialog() == true && !string.IsNullOrWhiteSpace(win.EventName))
         {
-            Title = "添加倒计时",
-            Width = 320,
-            Height = 190,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Owner = this,
-            WindowStyle = WindowStyle.ToolWindow,
-            ResizeMode = ResizeMode.NoResize,
-            Background = (Brush)FindResource("BgCard"),
-        };
-
-        var panel = new StackPanel { Margin = new Thickness(16) };
-        panel.Children.Add(new TextBlock { Text = "名称", FontSize = 12, Margin = new Thickness(0, 0, 0, 4) });
-        var nameBox = new TextBox { FontSize = 13, Padding = new Thickness(6, 4, 6, 4) };
-        panel.Children.Add(nameBox);
-
-        panel.Children.Add(new TextBlock { Text = "日期", FontSize = 12, Margin = new Thickness(0, 10, 0, 4) });
-        var picker = new DatePicker { SelectedDate = DateTime.Today.AddDays(30) };
-        panel.Children.Add(picker);
-
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 14, 0, 0) };
-        var ok = new Button { Content = "添加", Width = 72, Height = 28, Margin = new Thickness(0, 0, 8, 0), Cursor = Cursors.Hand };
-        var cancel = new Button { Content = "取消", Width = 72, Height = 28, Cursor = Cursors.Hand };
-        buttons.Children.Add(ok);
-        buttons.Children.Add(cancel);
-        panel.Children.Add(buttons);
-        win.Content = panel;
-
-        ok.Click += (_, _) =>
-        {
-            if (string.IsNullOrWhiteSpace(nameBox.Text) || picker.SelectedDate == null)
-            {
-                return;
-            }
-
-            var d = picker.SelectedDate.Value;
             var store = new QuickPalette.Infrastructure.Storage.CountdownStore(_repository.DataDirectory, _logger);
             store.Add(new QuickPalette.Infrastructure.Storage.CountdownStore.CountdownItem
             {
-                Name = nameBox.Text.Trim(),
-                Month = d.Month,
-                Day = d.Day,
-                Yearly = false,
-                Year = d.Year,
+                Name = win.EventName,
+                Month = win.EventDate.Month,
+                Day = win.EventDate.Day,
+                Yearly = win.Yearly,
+                Year = win.EventDate.Year,
             });
-            win.Close();
             RefreshCountdownEditor();
-        };
-        cancel.Click += (_, _) => win.Close();
-        win.ShowDialog();
+        }
     }
 
     #endregion
