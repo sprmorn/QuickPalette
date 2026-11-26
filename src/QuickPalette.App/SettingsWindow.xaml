@@ -904,6 +904,13 @@
                                 <Button x:Name="FoldersAddButton" Content="＋ 添加常用文件夹" Width="160" Height="26"
                                         HorizontalAlignment="Left" Margin="0,4,0,0" Cursor="Hand"
                                         Click="FoldersAdd_Click"/>
+
+                                <TextBlock Text="倒计时（首页模块）" Foreground="{DynamicResource TextDim2}" FontSize="12"
+                                           Margin="0,12,0,6"/>
+                                <StackPanel x:Name="CountdownEditorHost"/>
+                                <Button x:Name="CountdownAddButton" Content="＋ 添加倒计时" Width="140" Height="26"
+                                        HorizontalAlignment="Left" Margin="0,4,0,0" Cursor="Hand"
+                                        Click="CountdownAdd_Click"/>
                             </StackPanel>
                         </Border>
 

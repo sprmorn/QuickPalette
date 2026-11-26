@@ -242,14 +242,41 @@ public partial class MainWindow
         QuickActionsHost.Children.Add(SectionTitle("快捷工具"));
 
         var row = new WrapPanel();
-        row.Children.Add(MakeChip("nav-screenshot", "截图", () => _host.TakeScreenshot()));
+        row.Children.Add(MakeChip("nav-screenshot", "截图", () =>
+        {
+            // 按钮截图：先隐藏主界面（快捷键截图不受影响，可截到面板本身）
+            HidePalette();
+            _host.TakeScreenshot();
+        }));
         row.Children.Add(MakeChip("module-timer", "定时关机", () =>
         {
             SearchBox.Text = "30分钟后关机";
             SearchBox.Focus();
         }));
-        row.Children.Add(MakeChip("link-cloud", "DS 搜索", () => EnterWebSearchMode(WebSearchProviders[0])));
-        row.Children.Add(MakeChip("pin", "置顶窗口", () => _host.CaptureCurrentWindow()));
+        row.Children.Add(MakeChip("link-cloud", "DS 搜索", () =>
+        {
+            try
+            {
+                ExitWebSearchMode();
+                EnterWebSearchMode(WebSearchProviders[0]);
+                SearchBox.Focus();
+            }
+            catch (Exception ex)
+            {
+                _logger.Warning(ex, "DS chip failed");
+            }
+        }));
+        row.Children.Add(MakeChip("pin", "置顶窗口", () =>
+        {
+            try
+            {
+                WindowTopmostTool.ToggleForeground(_logger);
+            }
+            catch (Exception ex)
+            {
+                _logger.Warning(ex, "Topmost chip failed");
+            }
+        }));
         row.Children.Add(MakeChip("nav-setting", "设置", () => _host.OpenSettings()));
         QuickActionsHost.Children.Add(row);
     }
@@ -441,22 +468,8 @@ public partial class MainWindow
 
         if (items.Count == 0)
         {
-            body.Children.Add(ModuleHint("暂无倒计时"));
+            body.Children.Add(ModuleHint("在设置中添加倒计时"));
         }
-
-        var addBtn = new Button
-        {
-            Content = "＋ 添加日期",
-            Background = Brushes.Transparent,
-            Foreground = (Brush)FindResource("AccentBrush"),
-            BorderThickness = new Thickness(0),
-            FontSize = 12,
-            Padding = new Thickness(0, 2, 0, 2),
-            Cursor = Cursors.Hand,
-            HorizontalAlignment = HorizontalAlignment.Left,
-        };
-        addBtn.Click += (_, _) => ShowAddCountdownDialog();
-        body.Children.Add(addBtn);
 
         foreach (var (item, days) in items)
         {
@@ -729,7 +742,8 @@ public partial class MainWindow
         }
     }
 
-    /// <summary>文件夹映射模块：展示指定文件夹的内容（前 6 项，点击打开）</summary>
+    /// <summary>文件夹映射模块：文件夹/文件/程序混排；点击文件夹就地展开子项，点击文件打开；
+    /// 内容多时模块自适应拉高（瀑布流，上限 380 内滚）。</summary>
     private Border BuildMappedFolderModule()
     {
         var body = new StackPanel();
@@ -740,7 +754,7 @@ public partial class MainWindow
         {
             Text = string.IsNullOrWhiteSpace(folder) ? "未设置文件夹（在设置中选择）" : folder,
             Foreground = (Brush)FindResource("TextDim"),
-            FontSize = 10.5,
+            FontSize = 11,
             TextTrimming = TextTrimming.CharacterEllipsis,
             MaxWidth = 320,
             VerticalAlignment = VerticalAlignment.Center,
@@ -753,42 +767,7 @@ public partial class MainWindow
         {
             try
             {
-                var entries = new DirectoryInfo(folder)
-                    .EnumerateFileSystemInfos()
-                    .OrderBy(e => e is FileInfo ? 1 : 0)
-                    .ThenBy(e => e.Name)
-                    .Take(6)
-                    .ToList();
-
-                if (entries.Count == 0)
-                {
-                    body.Children.Add(ModuleHint("文件夹为空"));
-                }
-
-                foreach (var entry in entries)
-                {
-                    var icon = ShellIconCache.Get(entry.FullName);
-                    var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 1, 0, 1) };
-                    if (icon != null)
-                    {
-                        row.Children.Add(new System.Windows.Controls.Image { Source = icon, Width = 16, Height = 16 });
-                        row.Children.Add(new Border { Width = 6 });
-                    }
-
-                    row.Children.Add(new TextBlock
-                    {
-                        Text = entry.Name + (entry is DirectoryInfo ? "\\" : string.Empty),
-                        Foreground = (Brush)FindResource("TextBrush"),
-                        FontSize = 12.5,
-                        TextTrimming = TextTrimming.CharacterEllipsis,
-                        MaxWidth = 300,
-                    });
-
-                    var path = entry.FullName;
-                    var c = new Border { Child = row, Cursor = Cursors.Hand, ToolTip = path };
-                    c.MouseLeftButtonUp += (_, _) => OpenPath(path);
-                    body.Children.Add(c);
-                }
+                AppendMappedEntries(body, new DirectoryInfo(folder), 0);
             }
             catch (Exception ex)
             {
@@ -799,6 +778,107 @@ public partial class MainWindow
 
         return ModuleCard("module-map", "📁", "文件夹映射", body);
     }
+
+    /// <summary>递归列出映射文件夹条目（文件夹在前，展开的文件夹追加子项）</summary>
+    private void AppendMappedEntries(StackPanel body, DirectoryInfo dir, int depth)
+    {
+        if (depth > 4)
+        {
+            return;
+        }
+
+        List<FileSystemInfo> entries;
+        try
+        {
+            entries = dir.EnumerateFileSystemInfos()
+                .OrderBy(e => e is DirectoryInfo ? 0 : 1)
+                .ThenBy(e => e.Name)
+                .ToList();
+        }
+        catch
+        {
+            return;
+        }
+
+        foreach (var entry in entries)
+        {
+            var isDir = entry is DirectoryInfo;
+            var expanded = isDir && _mappedExpanded.Contains(entry.FullName);
+
+            var icon = ShellIconCache.Get(entry.FullName);
+            var stack = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            if (depth > 0)
+            {
+                stack.Children.Add(new Border { Width = depth * 16 });
+            }
+
+            if (isDir)
+            {
+                stack.Children.Add(new TextBlock
+                {
+                    Text = expanded ? "▾ " : "▸ ",
+                    Foreground = (Brush)FindResource("TextDim"),
+                    FontSize = 11,
+                    VerticalAlignment = VerticalAlignment.Center,
+                });
+            }
+            else if (depth > 0)
+            {
+                stack.Children.Add(new Border { Width = 16 });
+            }
+
+            if (icon != null)
+            {
+                stack.Children.Add(new System.Windows.Controls.Image { Source = icon, Width = 16, Height = 16 });
+                stack.Children.Add(new Border { Width = 6 });
+            }
+
+            stack.Children.Add(new TextBlock
+            {
+                Text = entry.Name,
+                Foreground = (Brush)FindResource("TextBrush"),
+                FontSize = 12.5,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                MaxWidth = 330 - depth * 16,
+            });
+
+            var path = entry.FullName;
+            var row = new Border
+            {
+                Child = stack,
+                Cursor = Cursors.Hand,
+                ToolTip = path,
+                Padding = new Thickness(2, 1, 2, 1),
+            };
+
+            if (isDir)
+            {
+                row.MouseLeftButtonUp += (_, _) =>
+                {
+                    if (!_mappedExpanded.Add(path))
+                    {
+                        _mappedExpanded.Remove(path);
+                    }
+
+                    _ = BuildHomePanelAsync();
+                };
+                row.MouseRightButtonUp += (_, _) => OpenPath(path);
+            }
+            else
+            {
+                row.MouseLeftButtonUp += (_, _) => OpenPath(path);
+            }
+
+            body.Children.Add(row);
+
+            if (expanded)
+            {
+                AppendMappedEntries(body, (DirectoryInfo)entry, depth + 1);
+            }
+        }
+    }
+
+    private readonly HashSet<string> _mappedExpanded = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>常用文件夹模块（可在设置中增删）</summary>
     private Border BuildFoldersModule()
@@ -919,8 +999,8 @@ public partial class MainWindow
         }
     }
 
-    /// <summary>模块卡片（width=NaN 时随容器撑满；两个一行的模块默认宽度由调用方指定）</summary>
-    private Border ModuleCard(string? iconKey, string emoji, string title, UIElement body, double width = double.NaN, double height = 168)
+    /// <summary>模块卡片（瀑布流：高度随内容自适应，上限 380 后卡内滚动）</summary>
+    private Border ModuleCard(string? iconKey, string emoji, string title, UIElement body, double width = double.NaN, double height = double.NaN)
     {
         var panel = new StackPanel();
         var head = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6) };
@@ -951,6 +1031,7 @@ public partial class MainWindow
         {
             Width = width,
             Height = height,
+            MaxHeight = 380,
             CornerRadius = new CornerRadius(12),
             Background = (Brush)FindResource("CardBgBrush"),
             Padding = new Thickness(12, 10, 12, 10),

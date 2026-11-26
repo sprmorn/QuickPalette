@@ -388,6 +388,7 @@ public partial class SettingsWindow : Window
             HomeMappedFolderCheckBox.IsChecked = _settings.HomeShowMappedFolder;
             MappedFolderBox.Text = _settings.HomeMappedFolder;
             RefreshFoldersEditor();
+            RefreshCountdownEditor();
             foreach (ComboBoxItem item in AttachmentWindowBox.Items)
             {
                 if (int.TryParse(item.Tag as string, out var sec) && sec == _settings.AttachmentWindowSeconds)
@@ -501,6 +502,116 @@ public partial class SettingsWindow : Window
     private void MappedFolderClear_Click(object sender, RoutedEventArgs e)
     {
         MappedFolderBox.Text = string.Empty;
+    }
+
+    /// <summary>刷新「倒计时」编辑器列表</summary>
+    private void RefreshCountdownEditor()
+    {
+        try
+        {
+            CountdownEditorHost.Children.Clear();
+            var store = new QuickPalette.Infrastructure.Storage.CountdownStore(_repository.DataDirectory, _logger);
+            foreach (var item in store.GetItems())
+            {
+                var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 4) };
+                row.Children.Add(new TextBlock
+                {
+                    Text = item.Yearly
+                        ? $"{item.Name}（{item.Month}月{item.Day}日 每年）"
+                        : $"{item.Name}（{item.Year}年{item.Month}月{item.Day}日）",
+                    FontSize = 11.5,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    MaxWidth = 380,
+                    TextTrimming = TextTrimming.CharacterEllipsis,
+                });
+                var del = new Button
+                {
+                    Content = "移除",
+                    Width = 52,
+                    Height = 22,
+                    Margin = new Thickness(10, 0, 0, 0),
+                    Cursor = Cursors.Hand,
+                };
+                var targetId = item.Id;
+                del.Click += (_, _) =>
+                {
+                    store.Remove(targetId);
+                    RefreshCountdownEditor();
+                };
+                row.Children.Add(del);
+                CountdownEditorHost.Children.Add(row);
+            }
+
+            if (CountdownEditorHost.Children.Count == 0)
+            {
+                CountdownEditorHost.Children.Add(new TextBlock
+                {
+                    Text = "（内置元旦/劳动节/国庆节/圣诞节首次启动自动生成）",
+                    FontSize = 11,
+                    Foreground = (Brush)FindResource("TextDim2"),
+                });
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.Warning(ex, "Refresh countdown editor failed");
+        }
+    }
+
+    private void CountdownAdd_Click(object sender, RoutedEventArgs e)
+    {
+        // 简单添加对话框：名称 + 日期（一次性事件）
+        var win = new Window
+        {
+            Title = "添加倒计时",
+            Width = 320,
+            Height = 190,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Owner = this,
+            WindowStyle = WindowStyle.ToolWindow,
+            ResizeMode = ResizeMode.NoResize,
+            Background = (Brush)FindResource("BgCard"),
+        };
+
+        var panel = new StackPanel { Margin = new Thickness(16) };
+        panel.Children.Add(new TextBlock { Text = "名称", FontSize = 12, Margin = new Thickness(0, 0, 0, 4) });
+        var nameBox = new TextBox { FontSize = 13, Padding = new Thickness(6, 4, 6, 4) };
+        panel.Children.Add(nameBox);
+
+        panel.Children.Add(new TextBlock { Text = "日期", FontSize = 12, Margin = new Thickness(0, 10, 0, 4) });
+        var picker = new DatePicker { SelectedDate = DateTime.Today.AddDays(30) };
+        panel.Children.Add(picker);
+
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 14, 0, 0) };
+        var ok = new Button { Content = "添加", Width = 72, Height = 28, Margin = new Thickness(0, 0, 8, 0), Cursor = Cursors.Hand };
+        var cancel = new Button { Content = "取消", Width = 72, Height = 28, Cursor = Cursors.Hand };
+        buttons.Children.Add(ok);
+        buttons.Children.Add(cancel);
+        panel.Children.Add(buttons);
+        win.Content = panel;
+
+        ok.Click += (_, _) =>
+        {
+            if (string.IsNullOrWhiteSpace(nameBox.Text) || picker.SelectedDate == null)
+            {
+                return;
+            }
+
+            var d = picker.SelectedDate.Value;
+            var store = new QuickPalette.Infrastructure.Storage.CountdownStore(_repository.DataDirectory, _logger);
+            store.Add(new QuickPalette.Infrastructure.Storage.CountdownStore.CountdownItem
+            {
+                Name = nameBox.Text.Trim(),
+                Month = d.Month,
+                Day = d.Day,
+                Yearly = false,
+                Year = d.Year,
+            });
+            win.Close();
+            RefreshCountdownEditor();
+        };
+        cancel.Click += (_, _) => win.Close();
+        win.ShowDialog();
     }
 
     #endregion
