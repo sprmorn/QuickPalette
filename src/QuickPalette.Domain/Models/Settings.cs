@@ -212,6 +212,12 @@ public class Settings
     /// <summary>首页：常用文件夹模块</summary>
     public bool HomeShowFolders { get; set; } = true;
 
+    /// <summary>首页：文件夹映射模块（目标文件夹，空=未设置）</summary>
+    public string HomeMappedFolder { get; set; } = string.Empty;
+
+    /// <summary>首页：文件夹映射模块开关</summary>
+    public bool HomeShowMappedFolder { get; set; } = true;
+
     /// <summary>复制即附件：启用</summary>
     public bool AttachmentEnabled { get; set; } = true;
 

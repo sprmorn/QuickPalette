@@ -1,4 +1,4 @@
-namespace QuickPalette.App;
+﻿namespace QuickPalette.App;
 
 using System.Diagnostics;
 using System.Globalization;
@@ -836,7 +836,7 @@ public partial class MainWindow : Window
             _ = BuildHomePanelAsync();
             // 首页内容较高（模块区），面板按首页高度展开（不按结果数收缩）
             var maxAllowed = Math.Max(MinHeight, Math.Min(MaxPanelHeight, _workAreaBottom - Top - 12));
-            Height = Math.Clamp(470, MinHeight, maxAllowed);
+            Height = Math.Clamp(600, MinHeight, maxAllowed);
             return;
         }
 

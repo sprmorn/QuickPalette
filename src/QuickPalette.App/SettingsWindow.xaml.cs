@@ -385,6 +385,9 @@ public partial class SettingsWindow : Window
             HomeFoldersCheckBox.IsChecked = _settings.HomeShowFolders;
             AttachmentCheckBox.IsChecked = _settings.AttachmentEnabled;
             QueryActionsCheckBox.IsChecked = _settings.QueryActionsEnabled;
+            HomeMappedFolderCheckBox.IsChecked = _settings.HomeShowMappedFolder;
+            MappedFolderBox.Text = _settings.HomeMappedFolder;
+            RefreshFoldersEditor();
             foreach (ComboBoxItem item in AttachmentWindowBox.Items)
             {
                 if (int.TryParse(item.Tag as string, out var sec) && sec == _settings.AttachmentWindowSeconds)
@@ -417,6 +420,90 @@ public partial class SettingsWindow : Window
         WhitelistItems.ItemsSource = null;
         WhitelistItems.ItemsSource = _settings.Whitelist;
     }
+
+    #region 首页：常用文件夹 / 文件夹映射
+
+    /// <summary>刷新「常用文件夹」编辑器列表</summary>
+    private void RefreshFoldersEditor()
+    {
+        try
+        {
+            FoldersEditorHost.Children.Clear();
+            var store = new QuickPalette.Infrastructure.Storage.FoldersStore(_repository.DataDirectory, _logger);
+            foreach (var folder in store.GetFolders())
+            {
+                var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 4) };
+                row.Children.Add(new TextBlock
+                {
+                    Text = folder,
+                    FontSize = 11.5,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    MaxWidth = 380,
+                    TextTrimming = TextTrimming.CharacterEllipsis,
+                    ToolTip = folder,
+                });
+                var del = new Button
+                {
+                    Content = "移除",
+                    Width = 52,
+                    Height = 22,
+                    Margin = new Thickness(10, 0, 0, 0),
+                    Cursor = Cursors.Hand,
+                };
+                var targetFolder = folder;
+                del.Click += (_, _) =>
+                {
+                    store.Remove(targetFolder);
+                    store.Save();
+                    RefreshFoldersEditor();
+                };
+                row.Children.Add(del);
+                FoldersEditorHost.Children.Add(row);
+            }
+
+            if (FoldersEditorHost.Children.Count == 0)
+            {
+                FoldersEditorHost.Children.Add(new TextBlock
+                {
+                    Text = "（暂无，点击下方添加）",
+                    FontSize = 11,
+                    Foreground = (Brush)FindResource("TextDim2"),
+                });
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.Warning(ex, "Refresh folders editor failed");
+        }
+    }
+
+    private void FoldersAdd_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new Microsoft.Win32.OpenFolderDialog { Title = "选择常用文件夹" };
+        if (dialog.ShowDialog() == true && !string.IsNullOrWhiteSpace(dialog.FolderName))
+        {
+            var store = new QuickPalette.Infrastructure.Storage.FoldersStore(_repository.DataDirectory, _logger);
+            store.Add(dialog.FolderName);
+            store.Save();
+            RefreshFoldersEditor();
+        }
+    }
+
+    private void MappedFolderPick_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new Microsoft.Win32.OpenFolderDialog { Title = "选择要映射的文件夹" };
+        if (dialog.ShowDialog() == true && !string.IsNullOrWhiteSpace(dialog.FolderName))
+        {
+            MappedFolderBox.Text = dialog.FolderName;
+        }
+    }
+
+    private void MappedFolderClear_Click(object sender, RoutedEventArgs e)
+    {
+        MappedFolderBox.Text = string.Empty;
+    }
+
+    #endregion
 
     #endregion
 
@@ -1076,6 +1163,8 @@ public partial class SettingsWindow : Window
             _settings.HomeShowFolders = HomeFoldersCheckBox.IsChecked == true;
             _settings.AttachmentEnabled = AttachmentCheckBox.IsChecked == true;
             _settings.QueryActionsEnabled = QueryActionsCheckBox.IsChecked == true;
+            _settings.HomeShowMappedFolder = HomeMappedFolderCheckBox.IsChecked == true;
+            _settings.HomeMappedFolder = MappedFolderBox.Text.Trim();
             _settings.AttachmentWindowSeconds = (AttachmentWindowBox.SelectedItem as ComboBoxItem)?.Tag is string tag
                 && int.TryParse(tag, out var sec) ? sec : 10;
 

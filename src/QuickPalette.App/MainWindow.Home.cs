@@ -1,4 +1,4 @@
-namespace QuickPalette.App;
+﻿namespace QuickPalette.App;
 
 using System.Diagnostics;
 using System.IO;
@@ -12,9 +12,9 @@ using QuickPalette.Domain.Models;
 using QuickPalette.Infrastructure.Storage;
 
 /// <summary>
-/// 启动器首页：
-/// 搜索框下方 = 已固定 → 最近文件 → 快捷动作 → 模块区（待办/倒计时/剪贴板/最近截图/常用文件夹，
-/// 每项可在设置中独立开关，关闭后自动收缩）；再下方是应用列表（ResultsList）。
+/// 启动器首页（用户确认布局）：
+/// 搜索框 → 行2：最近文件(2/3) + 快捷工具(1/3) → 行3：应用模块(整行) + 两列模块网格
+/// （待办/倒计时/剪贴板/最近截图/文件夹映射/常用文件夹，竖向滚动，各自可开关）。
 /// </summary>
 public partial class MainWindow
 {
@@ -34,7 +34,7 @@ public partial class MainWindow
 
     private Settings HomeSettings => _host.GetSettings();
 
-    /// <summary>初始化首页（构造函数尾部调用一次）</summary>
+    /// <summary>初始化首页（懒调用一次）</summary>
     private void InitializeHome()
     {
         if (_homeWired)
@@ -45,13 +45,6 @@ public partial class MainWindow
         _homeWired = true;
         SearchBox.PreviewKeyDown += Home_PreviewKeyDown;
         SearchBox.PreviewKeyDown += QueryActions_PreviewKeyDown;
-
-        // 横向滚动区：鼠标滚轮 → 横向平移（WPF 默认不支持）
-        ModulesScroll.PreviewMouseWheel += (_, e) =>
-        {
-            ModulesScroll.ScrollToHorizontalOffset(ModulesScroll.HorizontalOffset - e.Delta * 0.6);
-            e.Handled = true;
-        };
     }
 
     /// <summary>Ctrl+K：对结果列表选中项弹出操作菜单</summary>
@@ -85,70 +78,59 @@ public partial class MainWindow
                 AttachHost.Children.Add(attach);
             }
 
-            // ① 已固定
-            var pinned = new List<AppItem>();
-            if (settings.HomeShowPinned)
-            {
-                var apps = await _repository.GetAllAsync();
-                var byId = new Dictionary<string, AppItem>(StringComparer.OrdinalIgnoreCase);
-                foreach (var app in apps)
-                {
-                    if (!string.IsNullOrWhiteSpace(app.Id))
-                    {
-                        byId[app.Id] = app;
-                    }
-                }
-
-                pinned = Pinned.GetIds()
-                    .Where(byId.ContainsKey)
-                    .Select(id => byId[id])
-                    .Take(8)
-                    .ToList();
-            }
-
-            PinnedHost.Visibility = pinned.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-            PinnedList.Children.Clear();
-            foreach (var app in pinned)
-            {
-                PinnedList.Children.Add(BuildHomeCard(app, isPinned: true));
-            }
-
-            // ② 最近文件
+            // 行2 左：最近文件（2/3 宽，名字截断不显示全名）
             RecentFilesHost.Children.Clear();
             if (settings.HomeShowRecentFiles)
             {
                 BuildRecentFilesHost();
             }
 
-            // ③ 快捷动作
+            // 行2 右：快捷工具（1/3 宽，2×2）
             QuickActionsHost.Children.Clear();
             if (settings.HomeShowQuickActions)
             {
                 BuildQuickActionsHost();
             }
 
-            // ④ 模块区（应用模块最前）
-            ModulesRow.Children.Clear();
+            // 行3：模块区
+            ModulesContainer.Children.Clear();
 
-            var appsModule = BuildAppsModule();
-            if (appsModule != null)
+            var appModule = BuildAppsModule();
+            if (appModule != null)
             {
-                ModulesRow.Children.Add(appsModule);
+                ModulesContainer.Children.Add(appModule);
             }
 
+            var grid = new Grid { Margin = new Thickness(0, 8, 0, 0) };
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+            var left = new StackPanel();
+            var right = new StackPanel();
+            Grid.SetColumn(left, 0);
+            Grid.SetColumn(right, 1);
+            grid.Children.Add(left);
+            grid.Children.Add(right);
+
+            // 顺序：左列 待办/剪贴板/文件夹映射；右列 倒计时/最近截图/常用文件夹
             if (settings.HomeShowTodo)
             {
-                ModulesRow.Children.Add(BuildTodoModule());
-            }
-
-            if (settings.HomeShowCountdown)
-            {
-                ModulesRow.Children.Add(BuildCountdownModule());
+                left.Children.Add(BuildTodoModule());
             }
 
             if (settings.HomeShowClipboard)
             {
-                ModulesRow.Children.Add(BuildClipboardModule());
+                left.Children.Add(BuildClipboardModule());
+            }
+
+            if (settings.HomeShowMappedFolder)
+            {
+                left.Children.Add(BuildMappedFolderModule());
+            }
+
+            if (settings.HomeShowCountdown)
+            {
+                right.Children.Add(BuildCountdownModule());
             }
 
             if (settings.HomeShowRecentShots)
@@ -156,20 +138,24 @@ public partial class MainWindow
                 var shots = BuildRecentShotsModule();
                 if (shots != null)
                 {
-                    ModulesRow.Children.Add(shots);
+                    right.Children.Add(shots);
                 }
             }
 
             if (settings.HomeShowFolders)
             {
-                ModulesRow.Children.Add(BuildFoldersModule());
+                right.Children.Add(BuildFoldersModule());
+            }
+
+            if (left.Children.Count + right.Children.Count > 0)
+            {
+                ModulesContainer.Children.Add(grid);
             }
 
             var any = attach != null
-                      || pinned.Count > 0
                       || RecentFilesHost.Children.Count > 0
                       || QuickActionsHost.Children.Count > 0
-                      || ModulesRow.Children.Count > 0;
+                      || ModulesContainer.Children.Count > 0;
 
             HomePanel.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
             EmptyHint.Visibility = any ? Visibility.Collapsed : Visibility.Visible;
@@ -180,20 +166,21 @@ public partial class MainWindow
         }
     }
 
-    // ─────────────── 区块构建 ───────────────
+    // ─────────────── 行2 ───────────────
 
-    /// <summary>② 最近文件：Windows 最近使用记录（lnk 解析），横向卡片</summary>
+    /// <summary>最近文件（左，2/3 宽）：不显示全名，最多 4 个</summary>
     private void BuildRecentFilesHost()
     {
-        var files = RecentFiles.Get(6);
+        RecentFilesHost.Children.Add(SectionTitle("最近文件"));
+
+        var files = RecentFiles.Get(3);
         if (files.Count == 0)
         {
+            RecentFilesHost.Children.Add(ModuleHint("暂无最近文件"));
             return;
         }
 
-        RecentFilesHost.Children.Add(SectionTitle("最近文件"));
-
-        var row = new StackPanel { Orientation = Orientation.Horizontal };
+        var row = new WrapPanel();
         foreach (var f in files)
         {
             var icon = ShellIconCache.Get(f.Path);
@@ -217,18 +204,18 @@ public partial class MainWindow
                 Foreground = (Brush)FindResource("TextBrush"),
                 FontSize = 11.5,
                 TextTrimming = TextTrimming.CharacterEllipsis,
-                MaxWidth = 92,
+                MaxWidth = 130,
                 VerticalAlignment = VerticalAlignment.Center,
             });
 
             var path = f.Path;
             var card = new Border
             {
-                Height = 30,
-                CornerRadius = new CornerRadius(7),
+                Height = 32,
+                CornerRadius = new CornerRadius(8),
                 Background = new SolidColorBrush(Color.FromArgb(0x10, 0xFF, 0xFF, 0xFF)),
-                Padding = new Thickness(8, 0, 8, 0),
-                Margin = new Thickness(0, 0, 6, 0),
+                Padding = new Thickness(9, 0, 9, 0),
+                Margin = new Thickness(0, 0, 8, 6),
                 Child = stack,
                 Cursor = Cursors.Hand,
                 ToolTip = path,
@@ -237,45 +224,49 @@ public partial class MainWindow
             row.Children.Add(card);
         }
 
-        var recentScroll = new ScrollViewer
-        {
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
-            Content = row,
-        };
-        recentScroll.PreviewMouseWheel += (_, e) =>
-        {
-            recentScroll.ScrollToHorizontalOffset(recentScroll.HorizontalOffset - e.Delta * 0.6);
-            e.Handled = true;
-        };
-        RecentFilesHost.Children.Add(recentScroll);
+        RecentFilesHost.Children.Add(row);
     }
 
-    /// <summary>③ 快捷动作：截图 / 定时关机 / 置顶 / 设置（SVG 图标）</summary>
+    /// <summary>快捷工具（右，1/3 宽）：2×2</summary>
     private void BuildQuickActionsHost()
     {
+        QuickActionsHost.Children.Add(SectionTitle("快捷工具"));
+
         var row = new WrapPanel();
         row.Children.Add(MakeChip("nav-screenshot", "截图", () => _host.TakeScreenshot()));
-        row.Children.Add(MakeChip("module-timer", "30分钟后关机", () =>
+        row.Children.Add(MakeChip("module-timer", "定时关机", () =>
         {
             SearchBox.Text = "30分钟后关机";
             SearchBox.Focus();
         }));
-        row.Children.Add(MakeChip("pin", "置顶当前窗口", () => _host.CaptureCurrentWindow()));
+        row.Children.Add(MakeChip("pin", "置顶窗口", () => _host.CaptureCurrentWindow()));
         row.Children.Add(MakeChip("nav-setting", "设置", () => _host.OpenSettings()));
         QuickActionsHost.Children.Add(row);
     }
 
-    /// <summary>④ 应用模块：小图标+名称（无路径），一行 3 个横向排布（放大模块）</summary>
+    // ─────────────── 行3：应用模块（整行） ───────────────
+
+    /// <summary>应用模块：固定优先 + 最近使用，4 列小卡（图标+名称无路径）</summary>
     private Border? BuildAppsModule()
     {
         var apps = new List<AppItem>();
         try
         {
             var byId = _appPool.GroupBy(a => a.Id).ToDictionary(g => g.Key, g => g.First());
+
+            // 固定优先
+            foreach (var id in Pinned.GetIds())
+            {
+                if (byId.TryGetValue(id, out var app) && apps.All(a => a.Id != app.Id))
+                {
+                    apps.Add(app);
+                }
+            }
+
+            // 最近使用补足
             foreach (var id in _usageStore.GetRecentIds(12))
             {
-                if (byId.TryGetValue(id, out var app))
+                if (byId.TryGetValue(id, out var app) && apps.All(a => a.Id != app.Id))
                 {
                     apps.Add(app);
                 }
@@ -283,12 +274,12 @@ public partial class MainWindow
 
             if (apps.Count == 0)
             {
-                apps.AddRange(_appPool.Take(9));
+                apps.AddRange(_appPool.Take(12));
             }
         }
         catch
         {
-            apps.AddRange(_appPool.Take(9));
+            apps.AddRange(_appPool.Take(12));
         }
 
         if (apps.Count == 0)
@@ -318,19 +309,19 @@ public partial class MainWindow
             {
                 Text = app.Name,
                 Foreground = (Brush)FindResource("TextBrush"),
-                FontSize = 11,
+                FontSize = 11.5,
                 TextTrimming = TextTrimming.CharacterEllipsis,
-                MaxWidth = 130,
+                MaxWidth = 140,
                 VerticalAlignment = VerticalAlignment.Center,
             });
 
             var card = new Border
             {
-                Width = 156,
+                Width = 196,
                 Height = 40,
                 CornerRadius = new CornerRadius(8),
                 Background = new SolidColorBrush(Color.FromArgb(0x10, 0xFF, 0xFF, 0xFF)),
-                Padding = new Thickness(8, 0, 8, 0),
+                Padding = new Thickness(9, 0, 9, 0),
                 Margin = new Thickness(0, 0, 8, 8),
                 Child = row,
                 Cursor = Cursors.Hand,
@@ -350,14 +341,16 @@ public partial class MainWindow
             Content = grid,
         };
 
-        return ModuleCard("nav-apps", "📦", "应用", body, width: 560, height: 120);
+        return ModuleCard("nav-apps", "📦", "应用", body, width: double.NaN, height: 168);
     }
 
-    /// <summary>④ 待办模块</summary>
+    // ─────────────── 行3：两列模块 ───────────────
+
+    /// <summary>待办模块（记事本 SVG 图标）</summary>
     private Border BuildTodoModule()
     {
         var body = new StackPanel();
-        var items = Todos.GetItems().Take(3).ToList();
+        var items = Todos.GetItems().Take(4).ToList();
         if (items.Count == 0)
         {
             body.Children.Add(ModuleHint("暂无待办"));
@@ -377,7 +370,6 @@ public partial class MainWindow
                 FontSize = 11,
                 Cursor = Cursors.Hand,
                 ToolTip = "删除",
-                HorizontalAlignment = HorizontalAlignment.Right,
             };
             var delId = item.Id;
             del.Click += (_, _) => { Todos.Remove(delId); _ = BuildHomePanelAsync(); };
@@ -389,7 +381,7 @@ public partial class MainWindow
                 Content = item.Text,
                 IsChecked = item.Done,
                 Foreground = (Brush)FindResource("TextBrush"),
-                FontSize = 11.5,
+                FontSize = 12,
                 Cursor = Cursors.Hand,
                 VerticalAlignment = VerticalAlignment.Center,
             };
@@ -422,10 +414,10 @@ public partial class MainWindow
         };
         body.Children.Add(input);
 
-        return ModuleCard(null, "📋", "待办", body);
+        return ModuleCard("module-notes", "📋", "待办", body);
     }
 
-    /// <summary>④ 倒计时模块</summary>
+    /// <summary>倒计时模块（闹钟 SVG）</summary>
     private Border BuildCountdownModule()
     {
         var body = new StackPanel();
@@ -481,21 +473,21 @@ public partial class MainWindow
             {
                 Text = item.Name,
                 Foreground = (Brush)FindResource("TextBrush"),
-                FontSize = 11.5,
+                FontSize = 12,
                 VerticalAlignment = VerticalAlignment.Center,
             });
             line.Children.Add(new TextBlock
             {
                 Text = days == 0 ? "  今天" : $"  还有 {days} 天",
                 Foreground = (Brush)FindResource("AccentBrush"),
-                FontSize = 11.5,
+                FontSize = 12,
                 VerticalAlignment = VerticalAlignment.Center,
             });
             row.Children.Add(line);
             body.Children.Add(row);
         }
 
-        return ModuleCard(null, "⏳", "倒计时", body);
+        return ModuleCard("module-alarm", "⏳", "倒计时", body);
     }
 
     /// <summary>自定义倒计时：名称 + 日期选择</summary>
@@ -552,7 +544,7 @@ public partial class MainWindow
         win.ShowDialog();
     }
 
-    /// <summary>④ 剪贴板最近 3 条模块</summary>
+    /// <summary>剪贴板模块</summary>
     private Border BuildClipboardModule()
     {
         var body = new StackPanel();
@@ -568,63 +560,18 @@ public partial class MainWindow
             {
                 Text = "· " + item.Preview,
                 Foreground = (Brush)FindResource("TextBrush"),
-                FontSize = 11.5,
+                FontSize = 12,
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 Margin = new Thickness(0, 2, 0, 2),
                 Cursor = Cursors.Hand,
                 ToolTip = "点击复制回剪贴板",
             };
             var value = item.IsFile ? item.Files[0] : item.Text ?? string.Empty;
-            text.MouseLeftButtonUp += (_, _) =>
-            {
-                try
-                {
-                    if (item.IsFile)
-                    {
-                        var list = new System.Collections.Specialized.StringCollection();
-                        foreach (var f in item.Files)
-                        {
-                            list.Add(f);
-                        }
+            text.MouseLeftButtonUp += (_, _) => CopyBackToClipboard(item);
 
-                        Clipboard.SetFileDropList(list);
-                    }
-                    else
-                    {
-                        Clipboard.SetText(value);
-                    }
-                }
-                catch
-                {
-                }
-            };
-
-            // 右键：复制回 / 搜索此文本 / 删除
             var menu = new ContextMenu();
             var copyItem = new MenuItem { Header = "复制回剪贴板" };
-            copyItem.Click += (_, _) =>
-            {
-                try
-                {
-                    if (item.IsFile)
-                    {
-                        var list = new System.Collections.Specialized.StringCollection();
-                        foreach (var f in item.Files)
-                        {
-                            list.Add(f);
-                        }
-
-                        Clipboard.SetFileDropList(list);
-                    }
-                    else
-                    {
-                        Clipboard.SetText(value);
-                    }
-                }
-                catch
-                {
-                }
-            };
+            copyItem.Click += (_, _) => CopyBackToClipboard(item);
             menu.Items.Add(copyItem);
 
             var searchItem = new MenuItem { Header = "搜索此文本" };
@@ -654,7 +601,31 @@ public partial class MainWindow
         return ModuleCard("module-clipboard", "📋", "剪贴板", body);
     }
 
-    /// <summary>④ 最近截图/录屏模块（读保存目录最近产物；无产物返回 null 自动收缩）</summary>
+    private static void CopyBackToClipboard(ClipboardAttachmentItem item)
+    {
+        try
+        {
+            if (item.IsFile)
+            {
+                var list = new System.Collections.Specialized.StringCollection();
+                foreach (var f in item.Files)
+                {
+                    list.Add(f);
+                }
+
+                Clipboard.SetFileDropList(list);
+            }
+            else
+            {
+                Clipboard.SetText(item.Text ?? string.Empty);
+            }
+        }
+        catch
+        {
+        }
+    }
+
+    /// <summary>最近截图/录屏模块</summary>
     private Border? BuildRecentShotsModule()
     {
         try
@@ -673,10 +644,10 @@ public partial class MainWindow
 
             var files = dirs
                 .SelectMany(d => Directory.EnumerateFiles(d)
-                    .Where(f => System.IO.Path.GetExtension(f).ToLowerInvariant() is ".png" or ".jpg" or ".mp4")
+                    .Where(f => Path.GetExtension(f).ToLowerInvariant() is ".png" or ".jpg" or ".mp4")
                     .Select(f => new FileInfo(f)))
                 .OrderByDescending(f => f.LastWriteTime)
-                .Take(3)
+                .Take(4)
                 .ToList();
 
             if (files.Count == 0)
@@ -701,7 +672,7 @@ public partial class MainWindow
                     Foreground = (Brush)FindResource("TextBrush"),
                     FontSize = 11.5,
                     TextTrimming = TextTrimming.CharacterEllipsis,
-                    MaxWidth = 210,
+                    MaxWidth = 300,
                 });
                 var path = f.FullName;
                 var c = new Border { Child = row, Cursor = Cursors.Hand, ToolTip = path };
@@ -717,19 +688,92 @@ public partial class MainWindow
         }
     }
 
-    /// <summary>④ 常用文件夹模块</summary>
+    /// <summary>文件夹映射模块：展示指定文件夹的内容（前 6 项，点击打开）</summary>
+    private Border BuildMappedFolderModule()
+    {
+        var body = new StackPanel();
+        var folder = HomeSettings.HomeMappedFolder;
+
+        var head = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 4) };
+        var pathText = new TextBlock
+        {
+            Text = string.IsNullOrWhiteSpace(folder) ? "未设置文件夹（在设置中选择）" : folder,
+            Foreground = (Brush)FindResource("TextDim"),
+            FontSize = 10.5,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            MaxWidth = 320,
+            VerticalAlignment = VerticalAlignment.Center,
+            ToolTip = folder,
+        };
+        head.Children.Add(pathText);
+        body.Children.Add(head);
+
+        if (!string.IsNullOrWhiteSpace(folder) && Directory.Exists(folder))
+        {
+            try
+            {
+                var entries = new DirectoryInfo(folder)
+                    .EnumerateFileSystemInfos()
+                    .OrderBy(e => e is FileInfo ? 1 : 0)
+                    .ThenBy(e => e.Name)
+                    .Take(6)
+                    .ToList();
+
+                if (entries.Count == 0)
+                {
+                    body.Children.Add(ModuleHint("文件夹为空"));
+                }
+
+                foreach (var entry in entries)
+                {
+                    var icon = ShellIconCache.Get(entry.FullName);
+                    var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 1, 0, 1) };
+                    if (icon != null)
+                    {
+                        row.Children.Add(new System.Windows.Controls.Image { Source = icon, Width = 16, Height = 16 });
+                        row.Children.Add(new Border { Width = 6 });
+                    }
+
+                    row.Children.Add(new TextBlock
+                    {
+                        Text = entry.Name + (entry is DirectoryInfo ? "\\" : string.Empty),
+                        Foreground = (Brush)FindResource("TextBrush"),
+                        FontSize = 11.5,
+                        TextTrimming = TextTrimming.CharacterEllipsis,
+                        MaxWidth = 300,
+                    });
+
+                    var path = entry.FullName;
+                    var c = new Border { Child = row, Cursor = Cursors.Hand, ToolTip = path };
+                    c.MouseLeftButtonUp += (_, _) => OpenPath(path);
+                    body.Children.Add(c);
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.Warning(ex, "Mapped folder read failed");
+                body.Children.Add(ModuleHint("无法读取该文件夹"));
+            }
+        }
+
+        return ModuleCard("module-map", "📁", "文件夹映射", body);
+    }
+
+    /// <summary>常用文件夹模块（可在设置中增删）</summary>
     private Border BuildFoldersModule()
     {
-        var body = new WrapPanel();
-        var folders = Folders.GetFolders().Take(6).ToList();
+        var body = new StackPanel();
+        var folders = Folders.GetFolders();
         if (folders.Count == 0)
         {
             body.Children.Add(ModuleHint("在设置中添加常用文件夹"));
+            return ModuleCard("usb-folder", "📁", "常用文件夹", body);
         }
 
-        foreach (var folder in folders)
+        var wrap = new WrapPanel();
+        foreach (var folder in folders.Take(8))
         {
-            var name = System.IO.Path.GetFileName(folder.TrimEnd('\\'));
+            var name = Path.GetFileName(folder.TrimEnd('\\'));
             if (string.IsNullOrEmpty(name))
             {
                 name = folder;
@@ -739,7 +783,7 @@ public partial class MainWindow
             {
                 Background = new SolidColorBrush(Color.FromArgb(0x14, 0xFF, 0xFF, 0xFF)),
                 CornerRadius = new CornerRadius(7),
-                Padding = new Thickness(9, 4, 9, 4),
+                Padding = new Thickness(9, 5, 9, 5),
                 Margin = new Thickness(0, 0, 6, 6),
                 Cursor = Cursors.Hand,
                 ToolTip = folder,
@@ -752,9 +796,21 @@ public partial class MainWindow
             };
             var path = folder;
             chip.MouseLeftButtonUp += (_, _) => OpenPath(path);
-            body.Children.Add(chip);
+
+            var menu = new ContextMenu();
+            var removeItem = new MenuItem { Header = "从常用文件夹移除" };
+            removeItem.Click += (_, _) =>
+            {
+                Folders.Remove(path);
+                Folders.Save();
+                _ = BuildHomePanelAsync();
+            };
+            menu.Items.Add(removeItem);
+            chip.ContextMenu = menu;
+            wrap.Children.Add(chip);
         }
 
+        body.Children.Add(wrap);
         return ModuleCard("usb-folder", "📁", "常用文件夹", body);
     }
 
@@ -822,13 +878,13 @@ public partial class MainWindow
         }
     }
 
-    /// <summary>模块卡片（横向滚动区中的一格）</summary>
-    private Border ModuleCard(string? iconKey, string emoji, string title, UIElement body, double width = 240, double height = 108)
+    /// <summary>模块卡片（width=NaN 时随容器撑满；两个一行的模块默认宽度由调用方指定）</summary>
+    private Border ModuleCard(string? iconKey, string emoji, string title, UIElement body, double width = double.NaN, double height = 168)
     {
         var panel = new StackPanel();
-        var head = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 4) };
+        var head = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6) };
 
-        var svg = SafeIcon(iconKey, 13);
+        var svg = SafeIcon(iconKey, 14);
         if (svg != null)
         {
             head.Children.Add(svg);
@@ -857,7 +913,7 @@ public partial class MainWindow
             CornerRadius = new CornerRadius(12),
             Background = new SolidColorBrush(Color.FromArgb(0x0E, 0xFF, 0xFF, 0xFF)),
             Padding = new Thickness(12, 10, 12, 10),
-            Margin = new Thickness(0, 0, 10, 0),
+            Margin = new Thickness(0, 0, 10, 10),
             Child = new ScrollViewer
             {
                 VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
@@ -970,7 +1026,7 @@ public partial class MainWindow
         else
         {
             var keyword = item.IsFile
-                ? System.IO.Path.GetFileNameWithoutExtension(item.Files[0])
+                ? Path.GetFileNameWithoutExtension(item.Files[0])
                 : item.Text ?? string.Empty;
 
             actions.Children.Add(MakeButton("本地搜索", primary: true, () =>
@@ -1029,87 +1085,6 @@ public partial class MainWindow
         };
     }
 
-    /// <summary>首页卡片：应用图标 + 名称</summary>
-    private FrameworkElement BuildHomeCard(AppItem app, bool isPinned)
-    {
-        UIElement badge;
-        var icon = GetAppIcon(app);
-        if (icon != null)
-        {
-            badge = new System.Windows.Controls.Image
-            {
-                Source = icon,
-                Width = 32,
-                Height = 32,
-                Stretch = Stretch.Uniform,
-                VerticalAlignment = VerticalAlignment.Center,
-            };
-        }
-        else
-        {
-            badge = new Border
-            {
-                Width = 34,
-                Height = 34,
-                CornerRadius = new CornerRadius(9),
-                Background = new SolidColorBrush(Color.FromArgb(0x33, 0x4C, 0x8D, 0xFF)),
-                Child = new TextBlock
-                {
-                    Text = string.IsNullOrWhiteSpace(app.Name) ? "?" : app.Name.Trim().Substring(0, 1).ToUpperInvariant(),
-                    Foreground = (Brush)FindResource("AccentBrush"),
-                    FontWeight = FontWeights.SemiBold,
-                    FontSize = 16,
-                    HorizontalAlignment = HorizontalAlignment.Center,
-                    VerticalAlignment = VerticalAlignment.Center,
-                },
-            };
-        }
-
-        var name = new TextBlock
-        {
-            Text = app.Name,
-            Foreground = (Brush)FindResource("TextBrush"),
-            FontSize = 12,
-            TextTrimming = TextTrimming.CharacterEllipsis,
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-
-        var row = new StackPanel { Orientation = Orientation.Horizontal };
-        row.Children.Add(badge);
-        row.Children.Add(new Border { Width = 9 });
-        row.Children.Add(name);
-        if (isPinned)
-        {
-            row.Children.Add(new TextBlock
-            {
-                Text = "📌",
-                FontSize = 10,
-                VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(6, 0, 0, 0),
-            });
-        }
-
-        var card = new Border
-        {
-            Width = 150,
-            Height = 52,
-            CornerRadius = new CornerRadius(9),
-            Background = new SolidColorBrush(Color.FromArgb(0x12, 0xFF, 0xFF, 0xFF)),
-            Margin = new Thickness(3),
-            Padding = new Thickness(10, 0, 8, 0),
-            Child = row,
-            Cursor = Cursors.Hand,
-        };
-
-        card.MouseLeftButtonUp += (_, _) =>
-        {
-            var item = new ResultDisplayItem { AppItem = app, Name = app.Name, Path = app.Path };
-            LaunchItem(item);
-        };
-        card.MouseRightButtonUp += (_, _) => ShowItemMenu(app, card);
-        return card;
-    }
-
     /// <summary>卡片/结果项右键菜单：固定 · 打开所在位置 · 管理员运行</summary>
     private void ShowItemMenu(AppItem app, UIElement placement)
     {
@@ -1129,11 +1104,11 @@ public partial class MainWindow
         {
             try
             {
-                if (System.IO.File.Exists(app.Path))
+                if (File.Exists(app.Path))
                 {
                     Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{app.Path}\"") { UseShellExecute = true });
                 }
-                else if (System.IO.Directory.Exists(app.Path))
+                else if (Directory.Exists(app.Path))
                 {
                     Process.Start(new ProcessStartInfo("explorer.exe", app.Path) { UseShellExecute = true });
                 }

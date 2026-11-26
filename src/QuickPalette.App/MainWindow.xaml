@@ -292,27 +292,23 @@
                 <!-- 首页（空查询时显示）：固定 → 最近文件 → 快捷动作 → 模块 -->
                 <ScrollViewer x:Name="HomePanel" Grid.Row="0" Visibility="Collapsed"
                               VerticalScrollBarVisibility="Auto"
-                              MaxHeight="440"
+                              MaxHeight="520"
                               Padding="10,8">
                     <StackPanel>
                         <StackPanel x:Name="AttachHost" Margin="0,0,0,8"/>
 
-                        <StackPanel x:Name="PinnedHost" Margin="0,0,0,6">
-                            <TextBlock x:Name="PinnedTitle" Text="已固定"
-                                       FontSize="11" Foreground="{DynamicResource TextDim}"
-                                       Margin="4,0,0,6"/>
-                            <WrapPanel x:Name="PinnedList"/>
-                        </StackPanel>
+                        <!-- 行2：最近文件（2） + 快捷工具（1） -->
+                        <Grid Margin="0,0,0,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="2*"/>
+                                <ColumnDefinition Width="1*"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel x:Name="RecentFilesHost" Grid.Column="0" Margin="0,0,12,0"/>
+                            <StackPanel x:Name="QuickActionsHost" Grid.Column="1"/>
+                        </Grid>
 
-                        <StackPanel x:Name="RecentFilesHost" Margin="0,2,0,4"/>
-
-                        <StackPanel x:Name="QuickActionsHost" Margin="0,2,0,4"/>
-
-                        <ScrollViewer x:Name="ModulesScroll" HorizontalScrollBarVisibility="Auto"
-                                      VerticalScrollBarVisibility="Disabled"
-                                      Margin="0,0,0,4">
-                            <StackPanel x:Name="ModulesRow" Orientation="Horizontal"/>
-                        </ScrollViewer>
+                        <!-- 行3：模块区（应用整行 + 两列网格，竖向滚动由外层承担） -->
+                        <StackPanel x:Name="ModulesContainer"/>
                     </StackPanel>
                 </ScrollViewer>
 
