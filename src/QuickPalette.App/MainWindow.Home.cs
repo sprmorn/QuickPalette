@@ -101,6 +101,24 @@ public partial class MainWindow
                 BuildQuickActionsHost();
             }
 
+            // 行2 列宽按实际显示动态分配：两项都开=2:1；只开一项=占满整行；都关=隐藏
+            var showRecentCol = RecentFilesHost.Children.Count > 0;
+            var showQuickCol = QuickActionsHost.Children.Count > 0;
+            TopRowGrid.ColumnDefinitions.Clear();
+            TopRowGrid.Visibility = showRecentCol || showQuickCol ? Visibility.Visible : Visibility.Collapsed;
+            if (showRecentCol && showQuickCol)
+            {
+                TopRowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2, GridUnitType.Star) });
+                TopRowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            }
+            else if (showRecentCol || showQuickCol)
+            {
+                TopRowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            }
+
+            Grid.SetColumn(RecentFilesHost, 0);
+            Grid.SetColumn(QuickActionsHost, showRecentCol ? 1 : 0);
+
             // 行3：模块区
             ModulesContainer.Children.Clear();
 

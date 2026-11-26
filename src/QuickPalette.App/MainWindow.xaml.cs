@@ -1,4 +1,4 @@
-﻿namespace QuickPalette.App;
+namespace QuickPalette.App;
 
 using System.Diagnostics;
 using System.Globalization;
@@ -823,7 +823,7 @@ public partial class MainWindow : Window
         InitializeHome(); // 懒挂 Ctrl+K 菜单（一次性）
 
         var empty = _currentResults.Count == 0;
-        var blankQuery = string.IsNullOrWhiteSpace(SearchBox.Text) && !IsCommandMode;
+        var blankQuery = string.IsNullOrWhiteSpace(SearchBox.Text) && !IsCommandMode && _webSearch == null;
 
         // 动作条：任意查询词上方网络搜索（Alt+1~4）
         BuildQueryActions(SearchBox.Text);

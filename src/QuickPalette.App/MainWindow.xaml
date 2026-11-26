@@ -297,8 +297,8 @@
                     <StackPanel>
                         <StackPanel x:Name="AttachHost" Margin="0,0,0,8"/>
 
-                        <!-- 行2：最近文件（2） + 快捷工具（1） -->
-                        <Grid Margin="0,0,0,6">
+                        <!-- 行2：最近文件（2） + 快捷工具（1）——列宽按实际显示动态分配 -->
+                        <Grid x:Name="TopRowGrid" Margin="0,0,0,6">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="2*"/>
                                 <ColumnDefinition Width="1*"/>
