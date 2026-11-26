@@ -1,36 +1,45 @@
 using System;
+using System.IO;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using QuickPalette.App.Services;
 
-class PowerSmoke
+class FileIconSmoke
 {
+    [STAThread]
     static void Main()
     {
-        Check("十分钟后关机", PowerTimer.PowerAction.Shutdown, 600);
-        Check("半小时后睡眠", PowerTimer.PowerAction.Sleep, 1800);
-        Check("两小时后重启", PowerTimer.PowerAction.Restart, 7200);
-        Check("三分钟后关机", PowerTimer.PowerAction.Shutdown, 180);
-        Check("三十分钟后关机", PowerTimer.PowerAction.Shutdown, 1800);
-        Check("五秒后关机", PowerTimer.PowerAction.Shutdown, 5);
-        if (!PowerTimer.TryParse("十分钟后", out _, out _, out _))
+        var exts = new[] { "报告.docx", "图.png", "手册.pdf", "备份.zip", "歌曲.mp3", "视频.mp4", "脚本.ps1", "数据.xlsx" };
+        var icons = new ImageSource?[exts.Length];
+        for (var i = 0; i < exts.Length; i++)
         {
-            Console.WriteLine("[✓] 无动作词不误触");
+            // 文件不存在 → 按扩展名猜关联图标（与索引场景一致）
+            icons[i] = ShellIconCache.Get(Path.Combine(Path.GetTempPath(), "不存在的目录", exts[i]));
+            Console.WriteLine($"{exts[i],-10} → {(icons[i] != null ? "图标✓" : "null（回退默认）")}");
         }
-        else
-        {
-            Console.WriteLine("[✗] 无动作词误触");
-        }
-    }
 
-    static void Check(string text, PowerTimer.PowerAction expected, double seconds)
-    {
-        if (PowerTimer.TryParse(text, out var act, out var sec, out _))
+        // 拼图
+        var dv = new DrawingVisual();
+        using (var dc = dv.RenderOpen())
         {
-            var ok = act == expected && Math.Abs(sec - seconds) < 1;
-            Console.WriteLine($"{(ok ? "[✓]" : "[✗]")} {text} → {act} {sec:0}s（期望 {expected} {seconds:0}s）");
+            for (var i = 0; i < icons.Length; i++)
+            {
+                if (icons[i] != null)
+                {
+                    dc.DrawImage(icons[i], new Rect(20 + i * 90, 20, 64, 64));
+                }
+            }
         }
-        else
+
+        var rtb = new RenderTargetBitmap(20 + exts.Length * 90 + 20, 104, 96, 96, PixelFormats.Pbgra32);
+        rtb.Render(dv);
+        var path = Path.Combine(Path.GetTempPath(), "qp_fileicons.png");
+        using (var fs = File.Create(path))
         {
-            Console.WriteLine($"[✗] {text} 解析失败");
+            new PngBitmapEncoder { Frames = { BitmapFrame.Create(rtb) } }.Save(fs);
         }
+
+        Console.WriteLine("拼图: " + path);
     }
 }

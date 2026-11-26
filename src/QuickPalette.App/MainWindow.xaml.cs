@@ -2189,7 +2189,7 @@ public partial class MainWindow : Window
             Name = entry.Name,
             Path = entry.Path,
             SecondaryText = entry.Path,
-            Icon = GetFileIcon(kind),
+            Icon = ShellIconCache.Get(entry.Path) ?? GetFileIcon(kind),
             NameSegments = BuildSegments(entry.Name, query),
             LaunchHint = entry.IsDirectory ? UiText.T("main.menu.openFolder") : UiText.T("main.menu.open"),
             TypeLabel = GetFileTypeLabel(kind),
