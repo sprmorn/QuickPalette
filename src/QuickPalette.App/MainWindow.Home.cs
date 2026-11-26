@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using QuickPalette.App.Services;
 using QuickPalette.Domain.Models;
 using QuickPalette.Infrastructure.Storage;
 
@@ -91,7 +92,14 @@ public partial class MainWindow
             PinnedTitle.Visibility = pinned.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
             RecentTitle.Visibility = recent.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
-            var any = pinned.Count + recent.Count > 0;
+            var attach = BuildAttachmentBar();
+            AttachHost.Children.Clear();
+            if (attach != null)
+            {
+                AttachHost.Children.Add(attach);
+            }
+
+            var any = pinned.Count + recent.Count > 0 || attach != null;
             HomePanel.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
             if (any)
             {
@@ -107,6 +115,95 @@ public partial class MainWindow
         {
             _logger.Warning(ex, "Build home panel failed");
         }
+    }
+
+    /// <summary>复制即附件条：10 秒内复制过内容 → 呼出即带入（Pane 式）</summary>
+    private FrameworkElement? BuildAttachmentBar()
+    {
+        var item = ClipboardAttachment.GetRecent(TimeSpan.FromSeconds(10));
+        if (item == null)
+        {
+            return null;
+        }
+
+        var preview = new TextBlock
+        {
+            Text = "📋 " + item.Preview,
+            Foreground = (Brush)FindResource("TextBrush"),
+            FontSize = 12,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            VerticalAlignment = VerticalAlignment.Center,
+            Cursor = Cursors.Hand,
+            MaxWidth = 320,
+        };
+
+        // 默认动作：文本→填入搜索框；文件→打开所在位置
+        void DefaultAction()
+        {
+            if (item.IsFile)
+            {
+                try
+                {
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
+                        "explorer.exe", $"/select,\"{item.Files[0]}\"") { UseShellExecute = true });
+                }
+                catch (Exception ex)
+                {
+                    _logger.Warning(ex, "Open attachment location failed");
+                }
+            }
+            else
+            {
+                SearchBox.Text = item.Text ?? string.Empty;
+                SearchBox.Focus();
+            }
+        }
+
+        preview.MouseLeftButtonUp += (_, _) => DefaultAction();
+
+        var action = new Button
+        {
+            Content = item.IsFile ? "打开所在位置" : "搜索此文本",
+            Background = new SolidColorBrush(Color.FromArgb(0x33, 0x4C, 0x8D, 0xFF)),
+            Foreground = (Brush)FindResource("AccentBrush"),
+            BorderThickness = new Thickness(0),
+            Padding = new Thickness(10, 4, 10, 4),
+            FontSize = 11,
+            Cursor = Cursors.Hand,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(8, 0, 0, 0),
+        };
+        action.Click += (_, _) => DefaultAction();
+
+        var dismiss = new Button
+        {
+            Content = "×",
+            Background = Brushes.Transparent,
+            Foreground = (Brush)FindResource("TextDim"),
+            BorderThickness = new Thickness(0),
+            Width = 22,
+            FontSize = 12,
+            Cursor = Cursors.Hand,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        dismiss.Click += (_, _) =>
+        {
+            ClipboardAttachment.Dismiss();
+            AttachHost.Children.Clear();
+        };
+
+        var row = new StackPanel { Orientation = Orientation.Horizontal };
+        row.Children.Add(preview);
+        row.Children.Add(action);
+        row.Children.Add(dismiss);
+
+        return new Border
+        {
+            Background = new SolidColorBrush(Color.FromArgb(0x12, 0xFF, 0xFF, 0xFF)),
+            CornerRadius = new CornerRadius(9),
+            Padding = new Thickness(12, 8, 8, 8),
+            Child = row,
+        };
     }
 
     /// <summary>首页卡片：应用图标 + 名称（+ 图钉标记）</summary>

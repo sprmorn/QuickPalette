@@ -295,6 +295,8 @@
                               MaxHeight="190"
                               Padding="10,8">
                     <StackPanel>
+                        <StackPanel x:Name="AttachHost" Margin="0,0,0,8"/>
+
                         <TextBlock x:Name="PinnedTitle" Text="已固定"
                                    FontSize="11" Foreground="{DynamicResource TextDim}"
                                    Margin="4,0,0,6" Visibility="Collapsed"/>

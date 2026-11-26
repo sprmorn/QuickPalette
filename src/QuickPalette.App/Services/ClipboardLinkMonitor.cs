@@ -89,6 +89,16 @@ public sealed class ClipboardLinkMonitor : IDisposable
             }
 
             var text = ReadClipboardText();
+            IReadOnlyList<string>? files = null;
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                // 无文本：尝试文件复制（CF_HDROP）
+                files = ReadClipboardFiles();
+            }
+
+            // 复制即附件：无论是否链接都记录（首页呼出短窗口内展示）
+            ClipboardAttachment.Record(text, files);
+
             if (string.IsNullOrWhiteSpace(text))
             {
                 return;
@@ -118,6 +128,30 @@ public sealed class ClipboardLinkMonitor : IDisposable
             try
             {
                 return Clipboard.ContainsText() ? Clipboard.GetText() : null;
+            }
+            catch
+            {
+                Thread.Sleep(30);
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>读取剪贴板文件列表（CF_HDROP）</summary>
+    private static IReadOnlyList<string>? ReadClipboardFiles()
+    {
+        for (var i = 0; i < RetryCount; i++)
+        {
+            try
+            {
+                if (Clipboard.ContainsFileDropList())
+                {
+                    var list = Clipboard.GetFileDropList();
+                    return list.Count > 0 ? list.Cast<string>().ToArray() : null;
+                }
+
+                return null;
             }
             catch
             {
