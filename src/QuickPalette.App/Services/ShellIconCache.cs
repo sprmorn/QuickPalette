@@ -21,6 +21,10 @@ public static class ShellIconCache
 
     private static readonly ConcurrentDictionary<string, ImageSource?> Cache = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>这些类型图标内嵌在文件里（每个文件不同），必须按全路径缓存；
+    /// 其余按扩展名共享（如 .docx 都是 WPS Word 图标）。</summary>
+    private static readonly string[] PerFileExtensions = { ".exe", ".lnk", ".ico", ".scr", ".msi" };
+
     /// <summary>取路径/扩展名的系统关联图标；32px、已冻结、可跨线程</summary>
     public static ImageSource? Get(string? path)
     {
@@ -36,10 +40,27 @@ public static class ShellIconCache
             path = path.TrimEnd('\\');
         }
 
-        // 缓存键：目录统一"目录"，文件按扩展名（同扩展名共享关联图标）
         var isDir = System.IO.Directory.Exists(path);
-        var ext = System.IO.Path.GetExtension(path);
-        var key = isDir || ext.Length == 0 ? "<dir>" : ext.ToLowerInvariant();
+        var ext = System.IO.Path.GetExtension(path).ToLowerInvariant();
+
+        string key;
+        if (isDir)
+        {
+            key = "<dir>";
+        }
+        else if (PerFileExtensions.Contains(ext))
+        {
+            // exe/lnk 等每个文件图标不同（图标内嵌），按全路径缓存
+            key = "file:" + path.ToLowerInvariant();
+        }
+        else if (ext.Length == 0 && !System.IO.File.Exists(path))
+        {
+            key = "<dir>";
+        }
+        else
+        {
+            key = ext;
+        }
 
         return Cache.GetOrAdd(key, _ => Extract(path, isDir, ext.Length == 0 && !System.IO.File.Exists(path)));
     }
