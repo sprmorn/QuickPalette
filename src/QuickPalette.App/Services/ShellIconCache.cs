@@ -29,29 +29,30 @@ public static class ShellIconCache
             return null;
         }
 
-        // 缓存键：目录统一"目录"，文件按扩展名（同扩展名共享关联图标）
-        var key = System.IO.Directory.Exists(path) ? "<dir>"
-            : System.IO.File.Exists(path) ? System.IO.Path.GetExtension(path).ToLowerInvariant()
-            : "<dir>"; // 索引中可能已不存在的路径按扩展名猜——下面 fallback 处理
-
-        if (key == "<dir>" && !System.IO.Directory.Exists(path))
+        // 索引库路径偶带双反斜杠（如 D:\\dir\file）→ 归一化，否则 Shell 解析失败
+        path = path.Trim().Replace("\\\\", "\\");
+        if (path.EndsWith('\\') && path.Length > 3)
         {
-            var ext = System.IO.Path.GetExtension(path);
-            key = string.IsNullOrEmpty(ext) ? "<dir>" : ext.ToLowerInvariant();
+            path = path.TrimEnd('\\');
         }
 
-        return Cache.GetOrAdd(key, _ => Extract(path));
+        // 缓存键：目录统一"目录"，文件按扩展名（同扩展名共享关联图标）
+        var isDir = System.IO.Directory.Exists(path);
+        var ext = System.IO.Path.GetExtension(path);
+        var key = isDir || ext.Length == 0 ? "<dir>" : ext.ToLowerInvariant();
+
+        return Cache.GetOrAdd(key, _ => Extract(path, isDir, ext.Length == 0 && !System.IO.File.Exists(path)));
     }
 
-    private static ImageSource? Extract(string path)
+    private static ImageSource? Extract(string path, bool isDir, bool assumeDirectory)
     {
         try
         {
-            var isDir = System.IO.Directory.Exists(path);
             var exists = System.IO.File.Exists(path);
+            var treatAsDir = isDir || assumeDirectory;
 
             var flags = ShgfiIcon | ShgfiSmallIcon;
-            var attr = isDir ? FileAttributeDirectory : FileAttributeNormal;
+            var attr = treatAsDir ? FileAttributeDirectory : FileAttributeNormal;
             if (!exists && !isDir)
             {
                 flags |= ShgfiUseFileAttributes; // 文件不在磁盘上 → 按扩展名猜关联图标

@@ -345,8 +345,8 @@ public partial class App : System.Windows.Application
                 Dispatcher.BeginInvoke(ShowSettings);
             }
 
-            // 测试入口：--home-shot 唤起面板并渲染保存首页截图（回归验证启动器首页）
-            if (Environment.GetCommandLineArgs().Any(a => string.Equals(a, "--home-shot", StringComparison.OrdinalIgnoreCase)))
+            // 测试入口：--home-shot[-query=关键词] 唤起面板并渲染保存首页/搜索结果截图
+            if (Environment.GetCommandLineArgs().Any(a => a.StartsWith("--home-shot", StringComparison.OrdinalIgnoreCase)))
             {
                 _ = Dispatcher.InvokeAsync(async () =>
                 {
@@ -355,6 +355,15 @@ public partial class App : System.Windows.Application
                         await Task.Delay(1800);
                         _mainWindow?.ShowPalette();
                         _mainWindow?.SuspendAutoHide(); // 不失焦隐藏，保证渲染完整
+                        // 可选：--home-shot-query=关键词 先搜索再渲染（验证搜索结果图标等）
+                        var qArg = Environment.GetCommandLineArgs()
+                            .FirstOrDefault(a => a.StartsWith("--home-shot-query=", StringComparison.OrdinalIgnoreCase));
+                        if (qArg != null && _mainWindow != null)
+                        {
+                            _mainWindow.SearchBox.Text = qArg["--home-shot-query=".Length..];
+                            await Task.Delay(2500); // 等搜索完成
+                        }
+
                         await Task.Delay(1200);
                         if (_mainWindow != null)
                         {

@@ -1,45 +1,33 @@
 using System;
 using System.IO;
-using System.Windows;
-using System.Windows.Media;
-using System.Windows.Media.Imaging;
+using System.Runtime.InteropServices;
 using QuickPalette.App.Services;
 
-class FileIconSmoke
+class IconDiag
 {
-    [STAThread]
     static void Main()
     {
-        var exts = new[] { "报告.docx", "图.png", "手册.pdf", "备份.zip", "歌曲.mp3", "视频.mp4", "脚本.ps1", "数据.xlsx" };
-        var icons = new ImageSource?[exts.Length];
-        for (var i = 0; i < exts.Length; i++)
-        {
-            // 文件不存在 → 按扩展名猜关联图标（与索引场景一致）
-            icons[i] = ShellIconCache.Get(Path.Combine(Path.GetTempPath(), "不存在的目录", exts[i]));
-            Console.WriteLine($"{exts[i],-10} → {(icons[i] != null ? "图标✓" : "null（回退默认）")}");
-        }
+        // 场景1：真实存在的文件（复制一个 docx）
+        var realDoc = Path.Combine(Path.GetTempPath(), "诊断样本.docx");
+        File.WriteAllText(realDoc, "x");
+        Diag("真实文件 .docx", realDoc);
 
-        // 拼图
-        var dv = new DrawingVisual();
-        using (var dc = dv.RenderOpen())
-        {
-            for (var i = 0; i < icons.Length; i++)
-            {
-                if (icons[i] != null)
-                {
-                    dc.DrawImage(icons[i], new Rect(20 + i * 90, 20, 64, 64));
-                }
-            }
-        }
+        // 场景2：真实文件夹
+        var realDir = Path.Combine(Path.GetTempPath(), "诊断文件夹");
+        Directory.CreateDirectory(realDir);
+        Diag("真实文件夹", realDir);
 
-        var rtb = new RenderTargetBitmap(20 + exts.Length * 90 + 20, 104, 96, 96, PixelFormats.Pbgra32);
-        rtb.Render(dv);
-        var path = Path.Combine(Path.GetTempPath(), "qp_fileicons.png");
-        using (var fs = File.Create(path))
-        {
-            new PngBitmapEncoder { Frames = { BitmapFrame.Create(rtb) } }.Save(fs);
-        }
+        // 场景3：不存在（USEFILEATTRIBUTES 模式 = 冒烟已知可用）
+        Diag("不存在 .pdf", Path.Combine(Path.GetTempPath(), "无此目录", "手册.pdf"));
 
-        Console.WriteLine("拼图: " + path);
+        // 场景4：真实 exe
+        var exe = typeof(IconDiag).Assembly.Location;
+        Diag("真实 exe", exe);
+    }
+
+    static void Diag(string label, string path)
+    {
+        var icon = ShellIconCache.Get(path);
+        Console.WriteLine($"{label,-14} → {(icon != null ? "图标✓" : "NULL 回退")}");
     }
 }
