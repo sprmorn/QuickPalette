@@ -672,6 +672,13 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (string.IsNullOrWhiteSpace(query))
+        {
+            // 空查询 = 启动器首页（已固定 + 最近使用卡片）；列表置空让出舞台
+            ApplyDisplay(new ObservableCollection<ResultDisplayItem>(), null, version);
+            return;
+        }
+
         var pool = _appPool;
         var results = _searchEngine.Match(query, pool);
         var displayItems = new ObservableCollection<ResultDisplayItem>();
@@ -818,9 +825,9 @@ public partial class MainWindow : Window
         var empty = _currentResults.Count == 0;
         var blankQuery = string.IsNullOrWhiteSpace(SearchBox.Text) && !IsCommandMode;
 
-        if (empty && blankQuery)
+        if (blankQuery)
         {
-            // 首页：有内容则替代引导语（BuildHomePanelAsync 内部决定显隐）
+            // 首页：空查询即显示（BuildHomePanelAsync 内部决定空内容时退回引导语）
             EmptyHint.Visibility = Visibility.Collapsed;
             HomePanel.Visibility = Visibility.Visible;
             _ = BuildHomePanelAsync();

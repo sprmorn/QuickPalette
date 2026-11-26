@@ -344,6 +344,46 @@ public partial class App : System.Windows.Application
             {
                 Dispatcher.BeginInvoke(ShowSettings);
             }
+
+            // 测试入口：--home-shot 唤起面板并渲染保存首页截图（回归验证启动器首页）
+            if (Environment.GetCommandLineArgs().Any(a => string.Equals(a, "--home-shot", StringComparison.OrdinalIgnoreCase)))
+            {
+                _ = Dispatcher.InvokeAsync(async () =>
+                {
+                    try
+                    {
+                        await Task.Delay(1800);
+                        _mainWindow?.ShowPalette();
+                        _mainWindow?.SuspendAutoHide(); // 不失焦隐藏，保证渲染完整
+                        await Task.Delay(1200);
+                        if (_mainWindow != null)
+                        {
+                            var rtb = new System.Windows.Media.Imaging.RenderTargetBitmap(
+                                Math.Max(1, (int)_mainWindow.ActualWidth),
+                                Math.Max(1, (int)_mainWindow.ActualHeight),
+                                96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+                            rtb.Render(_mainWindow);
+                            var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+                            encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(rtb));
+                            var path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "qp_home_shot.png");
+                            using (var fs = new System.IO.FileStream(path, System.IO.FileMode.Create))
+                            {
+                                encoder.Save(fs);
+                            }
+
+                            _logger.Information("home-shot saved: {Path}", path);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.Warning(ex, "home-shot failed");
+                    }
+                    finally
+                    {
+                        Shutdown();
+                    }
+                });
+            }
         }
         catch (Exception ex)
         {
