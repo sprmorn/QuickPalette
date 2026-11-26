@@ -64,6 +64,20 @@ public class UsageStore
             return _entries.TryGetValue(appId.Trim().ToLowerInvariant(), out var e) ? e.LastLaunched : null;
     }
 
+    /// <summary>最近使用的应用 Id（按最后启动时间倒序）</summary>
+    public IReadOnlyList<string> GetRecentIds(int limit)
+    {
+        lock (_gate)
+        {
+            return _entries
+                .Where(kv => kv.Value.LastLaunched != null)
+                .OrderByDescending(kv => kv.Value.LastLaunched)
+                .Take(Math.Max(0, limit))
+                .Select(kv => kv.Key)
+                .ToArray();
+        }
+    }
+
     /// <summary>持久化（原子写）</summary>
     public void Save()
     {

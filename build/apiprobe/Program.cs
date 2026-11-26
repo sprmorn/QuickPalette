@@ -1,36 +1,39 @@
 using System;
-using System.Runtime.InteropServices;
-using System.Windows;
-using QuickPalette.App.Services;
+using System.IO;
+using System.Threading;
+using QuickPalette.Infrastructure.Storage;
 
-class DemoModeSmoke
+class HomeStoreSmoke
 {
-    [DllImport("user32.dll")] static extern bool GetWindowDisplayAffinity(IntPtr h, out uint affinity);
-
-    [STAThread]
     static void Main()
     {
-        var app = new Application();
-        app.Startup += (_, _) =>
-        {
-            var win = new Window { Width = 300, Height = 200, Title = "probe" };
-            win.Show();
-            var hwnd = new System.Windows.Interop.WindowInteropHelper(win).Handle;
+        var dir = Path.Combine(Path.GetTempPath(), "qp-home-smoke");
+        Directory.CreateDirectory(dir);
+        File.Delete(Path.Combine(dir, "pinned.json"));
+        File.Delete(Path.Combine(dir, "usage.json"));
 
-            DemoMode.Apply(hwnd);
-            GetWindowDisplayAffinity(hwnd, out var a1);
-            Console.WriteLine($"默认状态 affinity=0x{a1:X}（期望 0x11 隐形）{(a1 == 0x11 ? " [✓]" : " [✗]")}");
+        // 最近使用：按时间倒序 + 上限
+        var usage = new UsageStore(dir);
+        usage.RecordLaunch("app-a");
+        Thread.Sleep(120);
+        usage.RecordLaunch("app-b");
+        Thread.Sleep(120);
+        usage.RecordLaunch("app-c");
+        usage.RecordLaunch("app-b"); // b 最新
+        var recent = usage.GetRecentIds(2);
+        Console.WriteLine($"[最近] {string.Join(",", recent)}（期望 app-b,app-c）{(recent.Count == 2 && recent[0] == "app-b" && recent[1] == "app-c" ? " [✓]" : " [✗]")}");
 
-            DemoMode.SetVisible(true);
-            GetWindowDisplayAffinity(hwnd, out var a2);
-            Console.WriteLine($"演示模式 affinity=0x{a2:X}（期望 0x0 可见）{(a2 == 0 ? " [✓]" : " [✗]")}");
-
-            DemoMode.SetVisible(false);
-            GetWindowDisplayAffinity(hwnd, out var a3);
-            Console.WriteLine($"恢复后 affinity=0x{a3:X}（期望 0x11 隐形）{(a3 == 0x11 ? " [✓]" : " [✗]")}");
-
-            app.Shutdown();
-        };
-        app.Run();
+        // 固定：切换/置顶/持久化
+        var pinned = new PinnedStore(dir);
+        var t1 = pinned.Toggle("app-x");
+        Console.WriteLine($"[固定] Toggle(app-x)={t1}（期望 True）{(t1 && pinned.IsPinned("app-x") ? " [✓]" : " [✗]")}");
+        pinned.Pin("app-y");
+        pinned.Pin("app-x"); // 已存在 → 挪到最前
+        var ids = pinned.GetIds();
+        Console.WriteLine($"[顺序] {string.Join(",", ids)}（期望 app-x,app-y）{(ids.Count == 2 && ids[0] == "app-x" && ids[1] == "app-y" ? " [✓]" : " [✗]")}");
+        pinned.Save();
+        var reloaded = new PinnedStore(dir);
+        Console.WriteLine($"[持久] 重载后 {string.Join(",", reloaded.GetIds())}（期望 app-x,app-y）{(reloaded.IsPinned("app-x") && reloaded.IsPinned("app-y") ? " [✓]" : " [✗]")}");
+        Console.WriteLine(reloaded.Toggle("app-x") == false ? "[✓] 取消固定" : "[✗] Toggle 失败");
     }
 }

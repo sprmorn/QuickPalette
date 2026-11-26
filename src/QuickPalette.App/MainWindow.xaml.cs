@@ -802,14 +802,28 @@ public partial class MainWindow : Window
         return view;
     }
 
-    /// <summary>空态：无结果时给引导提示</summary>
+    /// <summary>空态：空查询显示首页（已固定+最近），无结果显示引导</summary>
     private void UpdateEmptyState()
     {
+        InitializeHome(); // 懒挂 Ctrl+K 菜单（一次性）
+
         var empty = _currentResults.Count == 0;
+        var blankQuery = string.IsNullOrWhiteSpace(SearchBox.Text) && !IsCommandMode;
+
+        if (empty && blankQuery)
+        {
+            // 首页：有内容则替代引导语（BuildHomePanelAsync 内部决定显隐）
+            EmptyHint.Visibility = Visibility.Collapsed;
+            HomePanel.Visibility = Visibility.Visible;
+            _ = BuildHomePanelAsync();
+            return;
+        }
+
+        HomePanel.Visibility = Visibility.Collapsed;
         EmptyHint.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
         EmptyHint.Text = _webSearch != null
             ? string.Format(UiText.T("main.web.empty"), _webSearch.Label)
-            : string.IsNullOrWhiteSpace(SearchBox.Text) && !IsCommandMode
+            : blankQuery
                 ? UiText.T("main.empty.guide")
                 : UiText.T("main.empty.noMatch");
     }
