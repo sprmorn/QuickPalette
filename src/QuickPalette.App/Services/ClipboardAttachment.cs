@@ -88,4 +88,17 @@ public static class ClipboardAttachment
             _latest = null;
         }
     }
+
+    /// <summary>从历史移除一条（首页剪贴板模块"删除"）</summary>
+    public static void Remove(ClipboardAttachmentItem item)
+    {
+        lock (Gate)
+        {
+            History.Remove(item);
+            if (_latest == item)
+            {
+                _latest = History.Count > 0 ? History[0] : null;
+            }
+        }
+    }
 }

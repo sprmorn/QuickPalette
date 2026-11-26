@@ -379,6 +379,22 @@ internal static class ToolbarIcons
 
         // ---- 录屏（svg/record）----
 
+        // 首页模块：剪贴板（svg/toolbox）
+        ["module-clipboard"] = new IconPath[]
+        {
+            new("M17 7H16H10C8.89543 7 8 7.89543 8 9L8 42C8 43.1046 8.89543 44 10 44H38C39.1046 44 40 43.1046 40 42V9C40 7.89543 39.1046 7 38 7H33.0499H31", false),
+            new("M17 4H31V10H17V4Z", false),
+        },
+
+        // 首页模块：定时（svg/toolbox）
+        ["module-timer"] = new IconPath[]
+        {
+            new("M24 18A7 7 0 1 0 24 4A7 7 0 1 0 24 18Z", false),
+            new("M4 41C4 32.1634 12.0589 25 22 25", false),
+            new("M34 43A9 9 0 1 0 34 25A9 9 0 1 0 34 43Z", false),
+            new("M33 31V35H37", false),
+        },
+
         // 摄像机（切换录屏）
         ["rec-camera"] = new IconPath[]
         {

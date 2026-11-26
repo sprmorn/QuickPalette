@@ -304,11 +304,15 @@
                             <WrapPanel x:Name="PinnedList"/>
                         </StackPanel>
 
-                        <StackPanel x:Name="RecentFilesHost" Margin="0,2,0,6"/>
+                        <StackPanel x:Name="RecentFilesHost" Margin="0,2,0,4"/>
 
-                        <StackPanel x:Name="QuickActionsHost" Margin="0,2,0,6"/>
+                        <StackPanel x:Name="QuickActionsHost" Margin="0,2,0,4"/>
 
-                        <WrapPanel x:Name="ModulesHost"/>
+                        <ScrollViewer x:Name="ModulesScroll" HorizontalScrollBarVisibility="Auto"
+                                      VerticalScrollBarVisibility="Disabled"
+                                      Margin="0,0,0,4">
+                            <StackPanel x:Name="ModulesRow" Orientation="Horizontal"/>
+                        </ScrollViewer>
                     </StackPanel>
                 </ScrollViewer>
 
