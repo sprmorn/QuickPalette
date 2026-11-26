@@ -818,6 +818,9 @@ public partial class MainWindow : Window
         var empty = _currentResults.Count == 0;
         var blankQuery = string.IsNullOrWhiteSpace(SearchBox.Text) && !IsCommandMode;
 
+        // 动作条：任意查询词上方网络搜索（Alt+1~4）
+        BuildQueryActions(SearchBox.Text);
+
         if (blankQuery)
         {
             // 首页：空查询即显示（BuildHomePanelAsync 内部决定空内容时退回引导语）

@@ -308,6 +308,11 @@
                         <WrapPanel x:Name="RecentList"/>
                     </StackPanel>
                 </ScrollViewer>
+
+                <!-- 动作条（非空查询时显示）：任意文字一键网络搜索（Alt+数字直达） -->
+                <StackPanel x:Name="QueryActions" Grid.Row="0" Visibility="Collapsed"
+                            Orientation="Horizontal"
+                            Margin="12,6,12,2"/>
             </Grid>
 
             <!-- 底部提示栏（动态显示当前可用快捷键） -->

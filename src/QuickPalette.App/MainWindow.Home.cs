@@ -30,6 +30,7 @@ public partial class MainWindow
 
         _homeWired = true;
         SearchBox.PreviewKeyDown += Home_PreviewKeyDown;
+        SearchBox.PreviewKeyDown += QueryActions_PreviewKeyDown;
     }
 
     /// <summary>Ctrl+K：对结果列表选中项弹出操作菜单</summary>
