@@ -373,6 +373,32 @@ public partial class SettingsWindow : Window
             FileSearchCheckBox.IsChecked = _settings.FileSearchEnabled;
             FilterSystemComponentsCheckBox.IsChecked = _settings.FilterSystemComponents;
 
+            // 启动器首页模块开关
+            HomePinnedCheckBox.IsChecked = _settings.HomeShowPinned;
+            HomeRecentFilesCheckBox.IsChecked = _settings.HomeShowRecentFiles;
+            HomeQuickActionsCheckBox.IsChecked = _settings.HomeShowQuickActions;
+            HomeFolderJumpCheckBox.IsChecked = _settings.FolderJumpEnabled;
+            HomeTodoCheckBox.IsChecked = _settings.HomeShowTodo;
+            HomeCountdownCheckBox.IsChecked = _settings.HomeShowCountdown;
+            HomeClipboardCheckBox.IsChecked = _settings.HomeShowClipboard;
+            HomeRecentShotsCheckBox.IsChecked = _settings.HomeShowRecentShots;
+            HomeFoldersCheckBox.IsChecked = _settings.HomeShowFolders;
+            AttachmentCheckBox.IsChecked = _settings.AttachmentEnabled;
+            QueryActionsCheckBox.IsChecked = _settings.QueryActionsEnabled;
+            foreach (ComboBoxItem item in AttachmentWindowBox.Items)
+            {
+                if (int.TryParse(item.Tag as string, out var sec) && sec == _settings.AttachmentWindowSeconds)
+                {
+                    AttachmentWindowBox.SelectedItem = item;
+                    break;
+                }
+            }
+
+            if (AttachmentWindowBox.SelectedItem == null)
+            {
+                AttachmentWindowBox.SelectedIndex = 1;
+            }
+
             // 过滤规则列表
             RefreshFilterLists();
         }
@@ -1037,6 +1063,21 @@ public partial class SettingsWindow : Window
                 ? "Alt+F"
                 : TopmostHotkeyRecorder.Hotkey.Trim();
             _settings.UsbAssistantEnabled = UsbAssistantCheckBox.IsChecked == true;
+
+            // 启动器首页模块开关
+            _settings.HomeShowPinned = HomePinnedCheckBox.IsChecked == true;
+            _settings.HomeShowRecentFiles = HomeRecentFilesCheckBox.IsChecked == true;
+            _settings.HomeShowQuickActions = HomeQuickActionsCheckBox.IsChecked == true;
+            _settings.FolderJumpEnabled = HomeFolderJumpCheckBox.IsChecked == true;
+            _settings.HomeShowTodo = HomeTodoCheckBox.IsChecked == true;
+            _settings.HomeShowCountdown = HomeCountdownCheckBox.IsChecked == true;
+            _settings.HomeShowClipboard = HomeClipboardCheckBox.IsChecked == true;
+            _settings.HomeShowRecentShots = HomeRecentShotsCheckBox.IsChecked == true;
+            _settings.HomeShowFolders = HomeFoldersCheckBox.IsChecked == true;
+            _settings.AttachmentEnabled = AttachmentCheckBox.IsChecked == true;
+            _settings.QueryActionsEnabled = QueryActionsCheckBox.IsChecked == true;
+            _settings.AttachmentWindowSeconds = (AttachmentWindowBox.SelectedItem as ComboBoxItem)?.Tag is string tag
+                && int.TryParse(tag, out var sec) ? sec : 10;
 
             // 小助手：链接助手
             _settings.LinkAssistantEnabled = LinkAssistantCheckBox.IsChecked == true;

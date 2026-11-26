@@ -835,6 +835,57 @@
                             </StackPanel>
                         </Border>
 
+                        <!-- 启动器首页 -->
+                        <Border Background="{DynamicResource BgCard}"
+                                CornerRadius="8"
+                                Padding="15"
+                                Margin="0,0,0,15">
+                            <StackPanel>
+                                <TextBlock Text="启动器首页"
+                                           Foreground="{DynamicResource TextPrimary}"
+                                           FontSize="14"
+                                           FontWeight="Medium"
+                                           Margin="0,0,0,5"/>
+
+                                <TextBlock Text="空查询时显示的内容模块；关掉后对应区域自动收缩，不留空白。"
+                                           Foreground="{DynamicResource TextDim2}"
+                                           FontSize="12"
+                                           TextWrapping="Wrap"
+                                           Margin="0,0,0,10"/>
+
+                                <WrapPanel Margin="0,0,0,8">
+                                    <CheckBox x:Name="HomePinnedCheckBox" Content="已固定卡片" Margin="0,0,18,8"/>
+                                    <CheckBox x:Name="HomeRecentFilesCheckBox" Content="最近文件" Margin="0,0,18,8"/>
+                                    <CheckBox x:Name="HomeQuickActionsCheckBox" Content="快捷动作" Margin="0,0,18,8"/>
+                                    <CheckBox x:Name="HomeFolderJumpCheckBox" Content="文件对话框跳转 Ctrl+G" Margin="0,0,18,8"/>
+                                </WrapPanel>
+
+                                <WrapPanel Margin="0,0,0,8">
+                                    <CheckBox x:Name="HomeTodoCheckBox" Content="待办" Margin="0,0,18,8"/>
+                                    <CheckBox x:Name="HomeCountdownCheckBox" Content="倒计时" Margin="0,0,18,8"/>
+                                    <CheckBox x:Name="HomeClipboardCheckBox" Content="剪贴板" Margin="0,0,18,8"/>
+                                    <CheckBox x:Name="HomeRecentShotsCheckBox" Content="最近截图/录屏" Margin="0,0,18,8"/>
+                                    <CheckBox x:Name="HomeFoldersCheckBox" Content="常用文件夹" Margin="0,0,18,8"/>
+                                </WrapPanel>
+
+                                <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                                    <CheckBox x:Name="AttachmentCheckBox" Content="复制即附件（呼出时带入刚复制的内容）"
+                                              VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                    <TextBlock Text="有效窗口" Foreground="{DynamicResource TextDim2}" FontSize="12"
+                                               VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                    <ComboBox x:Name="AttachmentWindowBox" Width="90" VerticalAlignment="Center">
+                                        <ComboBoxItem Content="5 秒" Tag="5"/>
+                                        <ComboBoxItem Content="10 秒" Tag="10"/>
+                                        <ComboBoxItem Content="30 秒" Tag="30"/>
+                                        <ComboBoxItem Content="60 秒" Tag="60"/>
+                                    </ComboBox>
+                                </StackPanel>
+
+                                <CheckBox x:Name="QueryActionsCheckBox" Content="查询动作条（任意输入上方 DeepSeek/百度/抖音/B站 快捷，Alt+1~4）"
+                                          Margin="0,10,0,0"/>
+                            </StackPanel>
+                        </Border>
+
                     </StackPanel>
                     </ScrollViewer>
                 </TabItem>

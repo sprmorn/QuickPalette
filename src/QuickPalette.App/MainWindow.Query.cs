@@ -15,7 +15,7 @@ public partial class MainWindow
     {
         QueryActions.Children.Clear();
 
-        if (string.IsNullOrWhiteSpace(query) || IsCommandMode || _webSearch != null)
+        if (string.IsNullOrWhiteSpace(query) || IsCommandMode || _webSearch != null || !HomeSettings.QueryActionsEnabled)
         {
             QueryActions.Visibility = Visibility.Collapsed;
             return;

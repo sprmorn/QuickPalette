@@ -186,6 +186,44 @@ public class Settings
     /// <summary>录屏文件名模板</summary>
     public string RecordFileNameTemplate { get; set; } = "录屏_yyyyMMdd_HHmmss";
 
+    // ---------- 启动器首页（P0 借鉴 Pane） ----------
+
+    /// <summary>首页：已固定卡片区</summary>
+    public bool HomeShowPinned { get; set; } = true;
+
+    /// <summary>首页：最近文件</summary>
+    public bool HomeShowRecentFiles { get; set; } = true;
+
+    /// <summary>首页：快捷动作行（截图/录屏/OCR/关机）</summary>
+    public bool HomeShowQuickActions { get; set; } = true;
+
+    /// <summary>首页：待办清单模块</summary>
+    public bool HomeShowTodo { get; set; } = true;
+
+    /// <summary>首页：倒计时模块</summary>
+    public bool HomeShowCountdown { get; set; } = true;
+
+    /// <summary>首页：剪贴板最近 3 条模块</summary>
+    public bool HomeShowClipboard { get; set; } = true;
+
+    /// <summary>首页：最近截图/录屏模块</summary>
+    public bool HomeShowRecentShots { get; set; } = true;
+
+    /// <summary>首页：常用文件夹模块</summary>
+    public bool HomeShowFolders { get; set; } = true;
+
+    /// <summary>复制即附件：启用</summary>
+    public bool AttachmentEnabled { get; set; } = true;
+
+    /// <summary>复制即附件：有效窗口（秒）</summary>
+    public int AttachmentWindowSeconds { get; set; } = 10;
+
+    /// <summary>查询动作条（网络搜索快捷）</summary>
+    public bool QueryActionsEnabled { get; set; } = true;
+
+    /// <summary>文件对话框跳转热键（Ctrl+G）</summary>
+    public bool FolderJumpEnabled { get; set; } = true;
+
     /// <summary>
     /// Schema 版本号
     /// </summary>

@@ -34,4 +34,7 @@ public sealed class PaletteHostActions
 
     /// <summary>DeepSeek 网络搜索快捷模式是否启用（设置中可关闭；关闭后 DS+Tab 不触发）</summary>
     public required Func<bool> IsDeepSeekSearchEnabled { get; init; }
+
+    /// <summary>当前生效设置（首页模块开关/附件窗口等实时读取）</summary>
+    public required Func<Settings> GetSettings { get; init; }
 }

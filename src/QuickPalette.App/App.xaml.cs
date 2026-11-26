@@ -210,6 +210,7 @@ public partial class App : System.Windows.Application
             ApplyTheme(settings.Theme);
             _previewEnabled = settings.PreviewEnabled;
             _deepSeekSearchEnabled = settings.DeepSeekSearchEnabled;
+            _currentSettings = settings;
 
             // 7. 检查是否首次运行
             if (!degraded && apps.Count == 0 && !File.Exists(Path.Combine(dataDir, "apps.json")))
@@ -301,13 +302,7 @@ public partial class App : System.Windows.Application
             _screenshotService.QrRequested += region => RunQr(region);
 
             // 12b-4. 文件对话框跳转（Ctrl+G，Pane 式）
-            _folderJumpHotkeyService = new HotkeyService(_logger);
-            if (!_folderJumpHotkeyService.TryRegisterHotkey("Ctrl+G", OnFolderJumpHotkey, out var jumpErr))
-            {
-                _logger.Warning("Ctrl+G folder jump hotkey failed: {Error}", jumpErr);
-                _folderJumpHotkeyService.Dispose();
-                _folderJumpHotkeyService = null;
-            }
+            ApplyFolderJumpHotkey(settings.FolderJumpEnabled);
 
             // 测试/运维入口：--record-test 直接录制一块区域（验证录制 UI/落盘）
             var argv = Environment.GetCommandLineArgs();
@@ -594,8 +589,43 @@ public partial class App : System.Windows.Application
         CaptureCurrentWindow = CaptureCurrentWindow,
         TakeScreenshot = () => _screenshotService?.StartCapture(),
         IsPreviewEnabled = () => _previewEnabled,
-        IsDeepSeekSearchEnabled = () => _deepSeekSearchEnabled
+        IsDeepSeekSearchEnabled = () => _deepSeekSearchEnabled,
+        GetSettings = () => _currentSettings ?? new Settings()
     };
+
+    /// <summary>注册/注销 Ctrl+G 文件对话框跳转热键（设置热更新）</summary>
+    private void ApplyFolderJumpHotkey(bool enabled)
+    {
+        try
+        {
+            if (!enabled)
+            {
+                _folderJumpHotkeyService?.Dispose();
+                _folderJumpHotkeyService = null;
+                return;
+            }
+
+            if (_folderJumpHotkeyService != null)
+            {
+                return;
+            }
+
+            _folderJumpHotkeyService = new HotkeyService(_logger);
+            if (!_folderJumpHotkeyService.TryRegisterHotkey("Ctrl+G", OnFolderJumpHotkey, out var jumpErr))
+            {
+                _logger.Warning("Ctrl+G folder jump hotkey failed: {Error}", jumpErr);
+                _folderJumpHotkeyService.Dispose();
+                _folderJumpHotkeyService = null;
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.Warning(ex, "Apply folder jump hotkey failed");
+        }
+    }
+
+    /// <summary>当前生效设置实例（首页模块开关等读取）</summary>
+    private Settings? _currentSettings;
 
     /// <summary>文档预览开关（设置热更新缓存；默认开）</summary>
     private volatile bool _previewEnabled = true;
@@ -796,6 +826,8 @@ public partial class App : System.Windows.Application
             _fileSearchManager?.Configure(updated.FileSearchEnabled);
             _previewEnabled = updated.PreviewEnabled;
             _deepSeekSearchEnabled = updated.DeepSeekSearchEnabled;
+            _currentSettings = updated;
+            ApplyFolderJumpHotkey(updated.FolderJumpEnabled);
 
             // 截图模块热更新（设置 + 截图热键）
             _screenshotService?.UpdateSettings(updated);

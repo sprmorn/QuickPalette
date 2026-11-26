@@ -289,23 +289,26 @@
                            IsHitTestVisible="False"
                            Visibility="Collapsed"/>
 
-                <!-- 首页（空查询时显示）：已固定 + 最近使用 -->
+                <!-- 首页（空查询时显示）：固定 → 最近文件 → 快捷动作 → 模块 -->
                 <ScrollViewer x:Name="HomePanel" Grid.Row="0" Visibility="Collapsed"
                               VerticalScrollBarVisibility="Auto"
-                              MaxHeight="190"
+                              MaxHeight="380"
                               Padding="10,8">
                     <StackPanel>
                         <StackPanel x:Name="AttachHost" Margin="0,0,0,8"/>
 
-                        <TextBlock x:Name="PinnedTitle" Text="已固定"
-                                   FontSize="11" Foreground="{DynamicResource TextDim}"
-                                   Margin="4,0,0,6" Visibility="Collapsed"/>
-                        <WrapPanel x:Name="PinnedList"/>
+                        <StackPanel x:Name="PinnedHost" Margin="0,0,0,6">
+                            <TextBlock x:Name="PinnedTitle" Text="已固定"
+                                       FontSize="11" Foreground="{DynamicResource TextDim}"
+                                       Margin="4,0,0,6"/>
+                            <WrapPanel x:Name="PinnedList"/>
+                        </StackPanel>
 
-                        <TextBlock x:Name="RecentTitle" Text="最近使用"
-                                   FontSize="11" Foreground="{DynamicResource TextDim}"
-                                   Margin="4,12,0,6" Visibility="Collapsed"/>
-                        <WrapPanel x:Name="RecentList"/>
+                        <StackPanel x:Name="RecentFilesHost" Margin="0,2,0,6"/>
+
+                        <StackPanel x:Name="QuickActionsHost" Margin="0,2,0,6"/>
+
+                        <WrapPanel x:Name="ModulesHost"/>
                     </StackPanel>
                 </ScrollViewer>
 

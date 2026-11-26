@@ -1,6 +1,7 @@
 namespace QuickPalette.App;
 
 using System.Diagnostics;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -10,15 +11,27 @@ using QuickPalette.Domain.Models;
 using QuickPalette.Infrastructure.Storage;
 
 /// <summary>
-/// 启动器首页：空查询时显示「已固定 + 最近使用」（Pane 式首页，视觉随主题）。
-/// 卡片点击启动；右键 / Ctrl+K 打开菜单（固定、打开所在位置、管理员运行）。
+/// 启动器首页：
+/// 搜索框下方 = 已固定 → 最近文件 → 快捷动作 → 模块区（待办/倒计时/剪贴板/最近截图/常用文件夹，
+/// 每项可在设置中独立开关，关闭后自动收缩）；再下方是应用列表（ResultsList）。
 /// </summary>
 public partial class MainWindow
 {
     private PinnedStore? _pinnedStore;
+    private TodoStore? _todoStore;
+    private CountdownStore? _countdownStore;
+    private FoldersStore? _foldersStore;
     private bool _homeWired;
 
     private PinnedStore Pinned => _pinnedStore ??= new PinnedStore(_repository.DataDirectory, _logger);
+
+    private TodoStore Todos => _todoStore ??= new TodoStore(_repository.DataDirectory, _logger);
+
+    private CountdownStore Countdowns => _countdownStore ??= new CountdownStore(_repository.DataDirectory, _logger);
+
+    private FoldersStore Folders => _foldersStore ??= new FoldersStore(_repository.DataDirectory, _logger);
+
+    private Settings HomeSettings => _host.GetSettings();
 
     /// <summary>初始化首页（构造函数尾部调用一次）</summary>
     private void InitializeHome()
@@ -50,48 +63,12 @@ public partial class MainWindow
         }
     }
 
-    /// <summary>构建首页卡片（每次空查询时刷新）</summary>
+    /// <summary>构建首页（每次空查询时刷新）</summary>
     private async Task BuildHomePanelAsync()
     {
         try
         {
-            var apps = await _repository.GetAllAsync();
-            var byId = new Dictionary<string, AppItem>(StringComparer.OrdinalIgnoreCase);
-            foreach (var app in apps)
-            {
-                if (!string.IsNullOrWhiteSpace(app.Id))
-                {
-                    byId[app.Id] = app;
-                }
-            }
-
-            var pinnedIds = Pinned.GetIds();
-            var pinned = pinnedIds
-                .Where(byId.ContainsKey)
-                .Select(id => byId[id])
-                .ToList();
-
-            var recent = _usageStore.GetRecentIds(12)
-                .Where(byId.ContainsKey)
-                .Where(id => !pinnedIds.Contains(id))
-                .Select(id => byId[id])
-                .Take(8)
-                .ToList();
-
-            PinnedList.Children.Clear();
-            foreach (var app in pinned)
-            {
-                PinnedList.Children.Add(BuildHomeCard(app, isPinned: true));
-            }
-
-            RecentList.Children.Clear();
-            foreach (var app in recent)
-            {
-                RecentList.Children.Add(BuildHomeCard(app, isPinned: false));
-            }
-
-            PinnedTitle.Visibility = pinned.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-            RecentTitle.Visibility = recent.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            var settings = HomeSettings;
 
             var attach = BuildAttachmentBar();
             AttachHost.Children.Clear();
@@ -100,17 +77,87 @@ public partial class MainWindow
                 AttachHost.Children.Add(attach);
             }
 
-            var any = pinned.Count + recent.Count > 0 || attach != null;
+            // ① 已固定
+            var pinned = new List<AppItem>();
+            if (settings.HomeShowPinned)
+            {
+                var apps = await _repository.GetAllAsync();
+                var byId = new Dictionary<string, AppItem>(StringComparer.OrdinalIgnoreCase);
+                foreach (var app in apps)
+                {
+                    if (!string.IsNullOrWhiteSpace(app.Id))
+                    {
+                        byId[app.Id] = app;
+                    }
+                }
+
+                pinned = Pinned.GetIds()
+                    .Where(byId.ContainsKey)
+                    .Select(id => byId[id])
+                    .Take(8)
+                    .ToList();
+            }
+
+            PinnedHost.Visibility = pinned.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            PinnedList.Children.Clear();
+            foreach (var app in pinned)
+            {
+                PinnedList.Children.Add(BuildHomeCard(app, isPinned: true));
+            }
+
+            // ② 最近文件
+            RecentFilesHost.Children.Clear();
+            if (settings.HomeShowRecentFiles)
+            {
+                BuildRecentFilesHost();
+            }
+
+            // ③ 快捷动作
+            QuickActionsHost.Children.Clear();
+            if (settings.HomeShowQuickActions)
+            {
+                BuildQuickActionsHost();
+            }
+
+            // ④ 模块区
+            ModulesHost.Children.Clear();
+            if (settings.HomeShowTodo)
+            {
+                ModulesHost.Children.Add(BuildTodoModule());
+            }
+
+            if (settings.HomeShowCountdown)
+            {
+                ModulesHost.Children.Add(BuildCountdownModule());
+            }
+
+            if (settings.HomeShowClipboard)
+            {
+                ModulesHost.Children.Add(BuildClipboardModule());
+            }
+
+            if (settings.HomeShowRecentShots)
+            {
+                var shots = BuildRecentShotsModule();
+                if (shots != null)
+                {
+                    ModulesHost.Children.Add(shots);
+                }
+            }
+
+            if (settings.HomeShowFolders)
+            {
+                ModulesHost.Children.Add(BuildFoldersModule());
+            }
+
+            var any = attach != null
+                      || pinned.Count > 0
+                      || RecentFilesHost.Children.Count > 0
+                      || QuickActionsHost.Children.Count > 0
+                      || ModulesHost.Children.Count > 0;
+
             HomePanel.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
-            if (any)
-            {
-                EmptyHint.Visibility = Visibility.Collapsed;
-            }
-            else
-            {
-                // 无内容：退回引导语
-                EmptyHint.Visibility = Visibility.Visible;
-            }
+            EmptyHint.Visibility = any ? Visibility.Collapsed : Visibility.Visible;
         }
         catch (Exception ex)
         {
@@ -118,10 +165,421 @@ public partial class MainWindow
         }
     }
 
-    /// <summary>复制即附件条：10 秒内复制过内容 → 呼出即带入（Pane 式）</summary>
+    // ─────────────── 区块构建 ───────────────
+
+    /// <summary>② 最近文件：Windows 最近使用记录（lnk 解析），横向卡片</summary>
+    private void BuildRecentFilesHost()
+    {
+        var files = RecentFiles.Get(6);
+        if (files.Count == 0)
+        {
+            return;
+        }
+
+        RecentFilesHost.Children.Add(SectionTitle("最近文件"));
+
+        var row = new WrapPanel();
+        foreach (var f in files)
+        {
+            var icon = ShellIconCache.Get(f.Path);
+            var stack = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            if (icon != null)
+            {
+                stack.Children.Add(new System.Windows.Controls.Image
+                {
+                    Source = icon,
+                    Width = 18,
+                    Height = 18,
+                    Stretch = Stretch.Uniform,
+                    VerticalAlignment = VerticalAlignment.Center,
+                });
+                stack.Children.Add(new Border { Width = 7 });
+            }
+
+            stack.Children.Add(new TextBlock
+            {
+                Text = f.Name,
+                Foreground = (Brush)FindResource("TextBrush"),
+                FontSize = 12,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                MaxWidth = 170,
+                VerticalAlignment = VerticalAlignment.Center,
+            });
+
+            var path = f.Path;
+            var card = new Border
+            {
+                Width = 205,
+                Height = 34,
+                CornerRadius = new CornerRadius(8),
+                Background = new SolidColorBrush(Color.FromArgb(0x10, 0xFF, 0xFF, 0xFF)),
+                Padding = new Thickness(9, 0, 9, 0),
+                Margin = new Thickness(2),
+                Child = stack,
+                Cursor = Cursors.Hand,
+                ToolTip = path,
+            };
+            card.MouseLeftButtonUp += (_, _) => OpenPath(path);
+            row.Children.Add(card);
+        }
+
+        RecentFilesHost.Children.Add(row);
+    }
+
+    /// <summary>③ 快捷动作：截图 / 定时关机 / 置顶 / 设置</summary>
+    private void BuildQuickActionsHost()
+    {
+        var row = new WrapPanel();
+        row.Children.Add(MakeChip("📷 截图", () => _host.TakeScreenshot()));
+        row.Children.Add(MakeChip("⏰ 30分钟后关机", () =>
+        {
+            SearchBox.Text = "30分钟后关机";
+            SearchBox.Focus();
+        }));
+        row.Children.Add(MakeChip("📌 置顶当前窗口", () => _host.CaptureCurrentWindow()));
+        row.Children.Add(MakeChip("⚙ 设置", () => _host.OpenSettings()));
+        QuickActionsHost.Children.Add(row);
+    }
+
+    /// <summary>④ 待办模块</summary>
+    private Border BuildTodoModule()
+    {
+        var body = new StackPanel();
+        var items = Todos.GetItems().Take(3).ToList();
+        if (items.Count == 0)
+        {
+            body.Children.Add(ModuleHint("暂无待办"));
+        }
+
+        foreach (var item in items)
+        {
+            var cb = new CheckBox
+            {
+                Content = item.Text,
+                IsChecked = item.Done,
+                Foreground = (Brush)FindResource("TextBrush"),
+                FontSize = 11.5,
+                Margin = new Thickness(0, 2, 0, 2),
+                Cursor = Cursors.Hand,
+            };
+            var id = item.Id;
+            cb.Checked += (_, _) => { Todos.Toggle(id); _ = BuildHomePanelAsync(); };
+            cb.Unchecked += (_, _) => { Todos.Toggle(id); _ = BuildHomePanelAsync(); };
+            body.Children.Add(cb);
+        }
+
+        var input = new TextBox
+        {
+            Background = new SolidColorBrush(Color.FromArgb(0x14, 0xFF, 0xFF, 0xFF)),
+            Foreground = (Brush)FindResource("TextBrush"),
+            BorderThickness = new Thickness(0),
+            Padding = new Thickness(8, 4, 8, 4),
+            FontSize = 11.5,
+            Margin = new Thickness(0, 6, 0, 0),
+            ToolTip = "输入待办，回车添加",
+        };
+        input.KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Enter && !string.IsNullOrWhiteSpace(input.Text))
+            {
+                Todos.Add(input.Text);
+                e.Handled = true;
+                _ = BuildHomePanelAsync();
+            }
+        };
+        body.Children.Add(input);
+
+        return ModuleCard("📋", "待办", body);
+    }
+
+    /// <summary>④ 倒计时模块</summary>
+    private Border BuildCountdownModule()
+    {
+        var body = new StackPanel();
+        var now = DateTime.Now;
+        var items = Countdowns.GetItems()
+            .Select(i => (Item: i, Days: CountdownStore.DaysUntil(i, now)))
+            .Where(x => x.Days != null)
+            .OrderBy(x => x.Days)
+            .Take(4)
+            .ToList();
+
+        if (items.Count == 0)
+        {
+            body.Children.Add(ModuleHint("暂无倒计时"));
+        }
+
+        foreach (var (item, days) in items)
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 2, 0, 2) };
+            row.Children.Add(new TextBlock
+            {
+                Text = item.Name,
+                Foreground = (Brush)FindResource("TextBrush"),
+                FontSize = 11.5,
+                VerticalAlignment = VerticalAlignment.Center,
+            });
+            row.Children.Add(new TextBlock
+            {
+                Text = days == 0 ? "  今天" : $"  还有 {days} 天",
+                Foreground = (Brush)FindResource("AccentBrush"),
+                FontSize = 11.5,
+                VerticalAlignment = VerticalAlignment.Center,
+            });
+            body.Children.Add(row);
+        }
+
+        return ModuleCard("⏳", "倒计时", body);
+    }
+
+    /// <summary>④ 剪贴板最近 3 条模块</summary>
+    private Border BuildClipboardModule()
+    {
+        var body = new StackPanel();
+        var history = ClipboardAttachment.GetHistory(3);
+        if (history.Count == 0)
+        {
+            body.Children.Add(ModuleHint("复制内容后出现在这里"));
+        }
+
+        foreach (var item in history)
+        {
+            var text = new TextBlock
+            {
+                Text = "· " + item.Preview,
+                Foreground = (Brush)FindResource("TextBrush"),
+                FontSize = 11.5,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                Margin = new Thickness(0, 2, 0, 2),
+                Cursor = Cursors.Hand,
+                ToolTip = "点击复制回剪贴板",
+            };
+            var value = item.IsFile ? item.Files[0] : item.Text ?? string.Empty;
+            text.MouseLeftButtonUp += (_, _) =>
+            {
+                try
+                {
+                    if (item.IsFile)
+                    {
+                        var list = new System.Collections.Specialized.StringCollection();
+                        foreach (var f in item.Files)
+                        {
+                            list.Add(f);
+                        }
+
+                        Clipboard.SetFileDropList(list);
+                    }
+                    else
+                    {
+                        Clipboard.SetText(value);
+                    }
+                }
+                catch
+                {
+                }
+            };
+            body.Children.Add(text);
+        }
+
+        return ModuleCard("📋", "剪贴板", body);
+    }
+
+    /// <summary>④ 最近截图/录屏模块（读保存目录最近产物；无产物返回 null 自动收缩）</summary>
+    private Border? BuildRecentShotsModule()
+    {
+        try
+        {
+            var settings = HomeSettings;
+            var dirs = new List<string>();
+            if (!string.IsNullOrWhiteSpace(settings.ScreenshotSaveDir) && Directory.Exists(settings.ScreenshotSaveDir))
+            {
+                dirs.Add(settings.ScreenshotSaveDir);
+            }
+
+            if (!string.IsNullOrWhiteSpace(settings.RecordSaveDir) && Directory.Exists(settings.RecordSaveDir))
+            {
+                dirs.Add(settings.RecordSaveDir);
+            }
+
+            var files = dirs
+                .SelectMany(d => Directory.EnumerateFiles(d)
+                    .Where(f => System.IO.Path.GetExtension(f).ToLowerInvariant() is ".png" or ".jpg" or ".mp4")
+                    .Select(f => new FileInfo(f)))
+                .OrderByDescending(f => f.LastWriteTime)
+                .Take(3)
+                .ToList();
+
+            if (files.Count == 0)
+            {
+                return null;
+            }
+
+            var body = new StackPanel();
+            foreach (var f in files)
+            {
+                var icon = ShellIconCache.Get(f.FullName);
+                var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 2, 0, 2) };
+                if (icon != null)
+                {
+                    row.Children.Add(new System.Windows.Controls.Image { Source = icon, Width = 16, Height = 16 });
+                    row.Children.Add(new Border { Width = 6 });
+                }
+
+                row.Children.Add(new TextBlock
+                {
+                    Text = f.Name,
+                    Foreground = (Brush)FindResource("TextBrush"),
+                    FontSize = 11.5,
+                    TextTrimming = TextTrimming.CharacterEllipsis,
+                    MaxWidth = 210,
+                });
+                var path = f.FullName;
+                var c = new Border { Child = row, Cursor = Cursors.Hand, ToolTip = path };
+                c.MouseLeftButtonUp += (_, _) => OpenPath(path);
+                body.Children.Add(c);
+            }
+
+            return ModuleCard("🖼", "最近截图/录屏", body);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    /// <summary>④ 常用文件夹模块</summary>
+    private Border BuildFoldersModule()
+    {
+        var body = new WrapPanel();
+        var folders = Folders.GetFolders().Take(6).ToList();
+        if (folders.Count == 0)
+        {
+            body.Children.Add(ModuleHint("在设置中添加常用文件夹"));
+        }
+
+        foreach (var folder in folders)
+        {
+            var name = System.IO.Path.GetFileName(folder.TrimEnd('\\'));
+            if (string.IsNullOrEmpty(name))
+            {
+                name = folder;
+            }
+
+            var chip = new Border
+            {
+                Background = new SolidColorBrush(Color.FromArgb(0x14, 0xFF, 0xFF, 0xFF)),
+                CornerRadius = new CornerRadius(7),
+                Padding = new Thickness(9, 4, 9, 4),
+                Margin = new Thickness(0, 0, 6, 6),
+                Cursor = Cursors.Hand,
+                ToolTip = folder,
+                Child = new TextBlock
+                {
+                    Text = "📁 " + name,
+                    Foreground = (Brush)FindResource("TextBrush"),
+                    FontSize = 11.5,
+                },
+            };
+            var path = folder;
+            chip.MouseLeftButtonUp += (_, _) => OpenPath(path);
+            body.Children.Add(chip);
+        }
+
+        return ModuleCard("📁", "常用文件夹", body);
+    }
+
+    // ─────────────── 通用 UI 小件 ───────────────
+
+    private TextBlock SectionTitle(string text) => new()
+    {
+        Text = text,
+        FontSize = 11,
+        Foreground = (Brush)FindResource("TextDim"),
+        Margin = new Thickness(4, 0, 0, 6),
+    };
+
+    private TextBlock ModuleHint(string text) => new()
+    {
+        Text = text,
+        FontSize = 11,
+        Foreground = (Brush)FindResource("TextDim"),
+        Margin = new Thickness(0, 2, 0, 2),
+    };
+
+    private Button MakeChip(string label, Action onClick)
+    {
+        var b = new Button
+        {
+            Content = label,
+            Background = new SolidColorBrush(Color.FromArgb(0x14, 0xFF, 0xFF, 0xFF)),
+            Foreground = (Brush)FindResource("TextBrush"),
+            BorderThickness = new Thickness(0),
+            Padding = new Thickness(11, 5, 11, 5),
+            FontSize = 11.5,
+            Cursor = Cursors.Hand,
+            Margin = new Thickness(0, 0, 6, 6),
+        };
+        b.Click += (_, _) => onClick();
+        return b;
+    }
+
+    /// <summary>模块卡片（三列网格中的一格）</summary>
+    private Border ModuleCard(string icon, string title, UIElement body)
+    {
+        var panel = new StackPanel();
+        var head = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6) };
+        head.Children.Add(new TextBlock { Text = icon, FontSize = 12 });
+        head.Children.Add(new Border { Width = 6 });
+        head.Children.Add(new TextBlock
+        {
+            Text = title,
+            Foreground = (Brush)FindResource("TextDim"),
+            FontSize = 11,
+            VerticalAlignment = VerticalAlignment.Center,
+        });
+        panel.Children.Add(head);
+        panel.Children.Add(body);
+
+        return new Border
+        {
+            Width = 276,
+            Height = 128,
+            CornerRadius = new CornerRadius(10),
+            Background = new SolidColorBrush(Color.FromArgb(0x0E, 0xFF, 0xFF, 0xFF)),
+            Padding = new Thickness(11, 9, 11, 9),
+            Margin = new Thickness(3),
+            Child = new ScrollViewer
+            {
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                Content = panel,
+                Background = Brushes.Transparent,
+            },
+        };
+    }
+
+    private void OpenPath(string path)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+            HidePalette();
+        }
+        catch (Exception ex)
+        {
+            _logger.Warning(ex, "Open path failed: {Path}", path);
+        }
+    }
+
+    /// <summary>复制即附件条：设置开启 + 窗口内复制过内容 → 呼出即带入</summary>
     private FrameworkElement? BuildAttachmentBar()
     {
-        var item = ClipboardAttachment.GetRecent(TimeSpan.FromSeconds(10));
+        var settings = HomeSettings;
+        if (!settings.AttachmentEnabled)
+        {
+            return null;
+        }
+
+        var item = ClipboardAttachment.GetRecent(TimeSpan.FromSeconds(Math.Max(3, settings.AttachmentWindowSeconds)));
         if (item == null)
         {
             return null;
@@ -138,15 +596,13 @@ public partial class MainWindow
             MaxWidth = 320,
         };
 
-        // 默认动作：文本→填入搜索框；文件→打开所在位置
         void DefaultAction()
         {
             if (item.IsFile)
             {
                 try
                 {
-                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
-                        "explorer.exe", $"/select,\"{item.Files[0]}\"") { UseShellExecute = true });
+                    Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{item.Files[0]}\"") { UseShellExecute = true });
                 }
                 catch (Exception ex)
                 {
@@ -162,7 +618,6 @@ public partial class MainWindow
 
         preview.MouseLeftButtonUp += (_, _) => DefaultAction();
 
-        // 动作行：链接→直达打开；文本/文件→本地搜索 + 网络搜索（DeepSeek/百度/抖音）
         var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         UIElement MakeButton(string label, bool primary, Action onClick)
         {
@@ -187,13 +642,12 @@ public partial class MainWindow
 
         if (item.IsLink)
         {
-            // 链接类：直达打开（链接助手智能直跳）+ 浏览器搜索
             actions.Children.Add(MakeButton("直达打开", primary: true, () =>
             {
                 try
                 {
                     var uri = item.Link!.LaunchUri;
-                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(uri) { UseShellExecute = true });
+                    Process.Start(new ProcessStartInfo(uri) { UseShellExecute = true });
                 }
                 catch (Exception ex)
                 {
@@ -223,8 +677,7 @@ public partial class MainWindow
                 {
                     try
                     {
-                        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
-                            "explorer.exe", $"/select,\"{item.Files[0]}\"") { UseShellExecute = true });
+                        Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{item.Files[0]}\"") { UseShellExecute = true });
                     }
                     catch (Exception ex)
                     {
@@ -265,10 +718,9 @@ public partial class MainWindow
         };
     }
 
-    /// <summary>首页卡片：应用图标 + 名称（+ 图钉标记）</summary>
+    /// <summary>首页卡片：应用图标 + 名称</summary>
     private FrameworkElement BuildHomeCard(AppItem app, bool isPinned)
     {
-        // 真实图标（提取失败回退首字徽标）
         UIElement badge;
         var icon = GetAppIcon(app);
         if (icon != null)

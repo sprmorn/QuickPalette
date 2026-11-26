@@ -34,9 +34,10 @@ public sealed record ClipboardAttachmentItem(string? Text, IReadOnlyList<string>
 public static class ClipboardAttachment
 {
     private static readonly object Gate = new();
+    private static readonly List<ClipboardAttachmentItem> History = new();
     private static ClipboardAttachmentItem? _latest;
 
-    /// <summary>记录一次复制（链接助手剪贴板监听统一上报）</summary>
+    /// <summary>记录一次复制（链接助手剪贴板监听统一上报；保留最近 3 条供首页模块展示）</summary>
     public static void Record(string? text, IReadOnlyList<string>? files)
     {
         if (string.IsNullOrWhiteSpace(text) && (files == null || files.Count == 0))
@@ -44,12 +45,29 @@ public static class ClipboardAttachment
             return;
         }
 
+        var item = new ClipboardAttachmentItem(
+            string.IsNullOrWhiteSpace(text) ? null : text,
+            files ?? Array.Empty<string>(),
+            DateTime.Now);
+
         lock (Gate)
         {
-            _latest = new ClipboardAttachmentItem(
-                string.IsNullOrWhiteSpace(text) ? null : text,
-                files ?? Array.Empty<string>(),
-                DateTime.Now);
+            _latest = item;
+            History.RemoveAll(h => h.Text == item.Text && h.Files.SequenceEqual(item.Files));
+            History.Insert(0, item);
+            if (History.Count > 3)
+            {
+                History.RemoveRange(3, History.Count - 3);
+            }
+        }
+    }
+
+    /// <summary>最近 N 条复制（首页剪贴板模块）</summary>
+    public static IReadOnlyList<ClipboardAttachmentItem> GetHistory(int max)
+    {
+        lock (Gate)
+        {
+            return History.Take(max).ToArray();
         }
     }
 
