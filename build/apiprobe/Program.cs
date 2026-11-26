@@ -1,14 +1,24 @@
 using System;
 using QuickPalette.App.Services;
 
-class FolderJumpSmoke
+class JumpPickerSmoke
 {
     static void Main()
     {
-        var path = FolderJumpService.GetActiveExplorerPath();
-        Console.WriteLine($"资源管理器路径: {path ?? "(无)"}");
+        var paths = FolderJumpService.GetExplorerPaths();
+        Console.WriteLine($"资源管理器窗口: {paths.Count} 个（z 序=最近使用在前）");
+        for (var i = 0; i < paths.Count; i++)
+        {
+            Console.WriteLine($"  {i + 1}. {paths[i].Path}");
+        }
 
-        var error = FolderJumpService.TryJump();
-        Console.WriteLine(error == null ? "[✓] 跳转执行成功" : "[→] " + error);
+        if (paths.Count >= 2)
+        {
+            Console.WriteLine("[✓] 多窗口枚举 + z 序排序");
+        }
+        else
+        {
+            Console.WriteLine("[→] 窗口不足 2 个（需开着两个资源管理器验证）");
+        }
     }
 }

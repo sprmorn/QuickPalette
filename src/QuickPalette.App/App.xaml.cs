@@ -68,17 +68,35 @@ public partial class App : System.Windows.Application
         }
     }
 
-    /// <summary>Ctrl+G：文件对话框跳转到资源管理器当前目录（失败给气泡提示）</summary>
+    /// <summary>Ctrl+G：文件对话框跳转到资源管理器当前目录（多窗口弹选择器；失败给气泡提示）</summary>
     private void OnFolderJumpHotkey()
     {
         try
         {
-            var error = FolderJumpService.TryJump();
-            if (error != null)
+            // 多个资源管理器窗口 → 弹选择列表（z 序=最近使用在前）；单个直接跳
+            var targets = FolderJumpService.GetExplorerPaths();
+            if (targets.Count == 0)
             {
-                _logger.Information("Folder jump: {Reason}", error);
-                _trayService?.ShowInfo("轻启 · 文件对话框跳转", error);
+                _trayService?.ShowInfo("轻启 · 文件对话框跳转", "没有打开的资源管理器窗口（先打开目标文件夹）");
+                return;
             }
+
+            if (targets.Count == 1)
+            {
+                var error = FolderJumpService.TryJump(targets[0].Path);
+                if (error != null)
+                {
+                    _logger.Information("Folder jump: {Reason}", error);
+                    _trayService?.ShowInfo("轻启 · 文件对话框跳转", error);
+                }
+
+                return;
+            }
+
+            // 多窗口：选择器（失焦自动关；未选则不动对话框）
+            var picker = new FolderJumpPicker(targets);
+            picker.Show();
+            picker.Activate();
         }
         catch (Exception ex)
         {
