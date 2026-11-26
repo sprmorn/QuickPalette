@@ -38,6 +38,7 @@ public partial class App : System.Windows.Application
 
     /// <summary>工具箱/小助手：置顶窗口热键、U盘监听、链接助手、录屏编排</summary>
     private HotkeyService? _topmostHotkeyService;
+    private HotkeyService? _folderJumpHotkeyService;
     private UsbDriveMonitor? _usbMonitor;
     private LinkAssistantService? _linkAssistant;
     private Recorder.RecordingService? _recordingService;
@@ -64,6 +65,24 @@ public partial class App : System.Windows.Application
         {
             _logger.Error(ex, "Run OCR failed");
             MessageBox.Show("文字识别失败，请查看日志。", "OCR", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    /// <summary>Ctrl+G：文件对话框跳转到资源管理器当前目录（失败给气泡提示）</summary>
+    private void OnFolderJumpHotkey()
+    {
+        try
+        {
+            var error = FolderJumpService.TryJump();
+            if (error != null)
+            {
+                _logger.Information("Folder jump: {Reason}", error);
+                _trayService?.ShowInfo("轻启 · 文件对话框跳转", error);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.Warning(ex, "Folder jump hotkey failed");
         }
     }
 
@@ -254,6 +273,15 @@ public partial class App : System.Windows.Application
             _ocrService = new ScreenshotOcrService(_logger);
             _screenshotService.OcrRequested += region => _ = RunOcrAsync(region);
             _screenshotService.QrRequested += region => RunQr(region);
+
+            // 12b-4. 文件对话框跳转（Ctrl+G，Pane 式）
+            _folderJumpHotkeyService = new HotkeyService(_logger);
+            if (!_folderJumpHotkeyService.TryRegisterHotkey("Ctrl+G", OnFolderJumpHotkey, out var jumpErr))
+            {
+                _logger.Warning("Ctrl+G folder jump hotkey failed: {Error}", jumpErr);
+                _folderJumpHotkeyService.Dispose();
+                _folderJumpHotkeyService = null;
+            }
 
             // 测试/运维入口：--record-test 直接录制一块区域（验证录制 UI/落盘）
             var argv = Environment.GetCommandLineArgs();
@@ -909,6 +937,8 @@ public partial class App : System.Windows.Application
             {
                 _topmostHotkeyService?.Dispose();
                 _topmostHotkeyService = null;
+                _folderJumpHotkeyService?.Dispose();
+                _folderJumpHotkeyService = null;
             }
 
             // 链接助手开关与分类热更新
