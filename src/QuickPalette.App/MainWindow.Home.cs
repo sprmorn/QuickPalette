@@ -109,25 +109,42 @@ public partial class MainWindow
         }
     }
 
-    /// <summary>首页卡片：首字徽标 + 名称（+ 图钉标记）</summary>
+    /// <summary>首页卡片：应用图标 + 名称（+ 图钉标记）</summary>
     private FrameworkElement BuildHomeCard(AppItem app, bool isPinned)
     {
-        var badge = new Border
+        // 真实图标（提取失败回退首字徽标）
+        UIElement badge;
+        var icon = GetAppIcon(app);
+        if (icon != null)
         {
-            Width = 34,
-            Height = 34,
-            CornerRadius = new CornerRadius(9),
-            Background = new SolidColorBrush(Color.FromArgb(0x33, 0x4C, 0x8D, 0xFF)),
-            Child = new TextBlock
+            badge = new System.Windows.Controls.Image
             {
-                Text = string.IsNullOrWhiteSpace(app.Name) ? "?" : app.Name.Trim().Substring(0, 1).ToUpperInvariant(),
-                Foreground = (Brush)FindResource("AccentBrush"),
-                FontWeight = FontWeights.SemiBold,
-                FontSize = 16,
-                HorizontalAlignment = HorizontalAlignment.Center,
+                Source = icon,
+                Width = 32,
+                Height = 32,
+                Stretch = Stretch.Uniform,
                 VerticalAlignment = VerticalAlignment.Center,
-            },
-        };
+            };
+        }
+        else
+        {
+            badge = new Border
+            {
+                Width = 34,
+                Height = 34,
+                CornerRadius = new CornerRadius(9),
+                Background = new SolidColorBrush(Color.FromArgb(0x33, 0x4C, 0x8D, 0xFF)),
+                Child = new TextBlock
+                {
+                    Text = string.IsNullOrWhiteSpace(app.Name) ? "?" : app.Name.Trim().Substring(0, 1).ToUpperInvariant(),
+                    Foreground = (Brush)FindResource("AccentBrush"),
+                    FontWeight = FontWeights.SemiBold,
+                    FontSize = 16,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                },
+            };
+        }
 
         var name = new TextBlock
         {

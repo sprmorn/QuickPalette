@@ -149,7 +149,12 @@
 
             <!-- 结果区域：结果列表 + 空态引导 -->
             <Grid Grid.Row="1">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
                 <ListBox x:Name="ResultsList"
+                         Grid.Row="1"
                          Margin="4,0,4,8"
                          Background="Transparent"
                          BorderThickness="0"
@@ -276,6 +281,7 @@
 
                 <!-- 空态引导提示 -->
                 <TextBlock x:Name="EmptyHint"
+                           Grid.Row="1"
                            HorizontalAlignment="Center"
                            VerticalAlignment="Center"
                            Foreground="{DynamicResource TextHint}"
@@ -284,8 +290,9 @@
                            Visibility="Collapsed"/>
 
                 <!-- 首页（空查询时显示）：已固定 + 最近使用 -->
-                <ScrollViewer x:Name="HomePanel" Visibility="Collapsed"
+                <ScrollViewer x:Name="HomePanel" Grid.Row="0" Visibility="Collapsed"
                               VerticalScrollBarVisibility="Auto"
+                              MaxHeight="190"
                               Padding="10,8">
                     <StackPanel>
                         <TextBlock x:Name="PinnedTitle" Text="已固定"

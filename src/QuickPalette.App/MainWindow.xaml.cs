@@ -672,13 +672,6 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (string.IsNullOrWhiteSpace(query))
-        {
-            // 空查询 = 启动器首页（已固定 + 最近使用卡片）；列表置空让出舞台
-            ApplyDisplay(new ObservableCollection<ResultDisplayItem>(), null, version);
-            return;
-        }
-
         var pool = _appPool;
         var results = _searchEngine.Match(query, pool);
         var displayItems = new ObservableCollection<ResultDisplayItem>();
