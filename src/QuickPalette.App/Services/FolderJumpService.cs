@@ -16,6 +16,8 @@ public static class FolderJumpService
     private const uint WmCommand = 0x0111;
     private const int IdOk = 1;
     private const int BnClicked = 0;
+    private const int CbnEditChange = 5;
+    private const uint BmClick = 0x00F5;
 
     /// <summary>执行跳转到指定目录；返回 null=成功，否则为用户可读的失败原因</summary>
     public static string? TryJump(string? targetDir = null)
@@ -40,6 +42,23 @@ public static class FolderJumpService
                 return "未找到该对话框的文件名输入框";
             }
 
+            // 写入目标 = 文件名控件顶层（ComboBoxEx32/ComboBox 优先）：
+            // 对话框读取的是顶层控件文本，直接写内部 Edit 不会被 OnOK 感知
+            var writeTarget = edit;
+            var parent = GetParent(edit);
+            if (ClassName(parent) == "ComboBox")
+            {
+                var grand = GetParent(parent);
+                if (ClassName(grand) == "ComboBoxEx32")
+                {
+                    writeTarget = grand;
+                }
+                else
+                {
+                    writeTarget = parent;
+                }
+            }
+
             var target = targetDir ?? GetActiveExplorerPath();
             if (target == null)
             {
@@ -55,14 +74,28 @@ public static class FolderJumpService
             // 尾斜杠明确表示目录，避免被当文件名提交
             var folder = target.EndsWith('\\') ? target : target + "\\";
 
-            if (!SetText(edit, folder))
+            if (!SetText(writeTarget, folder, edit, dialog))
             {
                 return "写入目标路径失败（对话框可能正忙）";
             }
 
+            // BM_CLICK 点「打开」按钮 = 最接近真实用户的提交（实测比 IDOK 消息可靠）
             var button = GetDlgItem(dialog, IdOk);
-            SendMessageTimeout(dialog, WmCommand, (nint)((IdOk << 16) | BnClicked), button,
-                SmtoAbortIfHung | SmtoBlock, 1500, out _);
+            if (button == IntPtr.Zero)
+            {
+                button = FindButtonByText(dialog, "打开", "Open", "确定", "OK");
+            }
+
+            if (button != IntPtr.Zero)
+            {
+                SendMessageTimeout(button, BmClick, IntPtr.Zero, IntPtr.Zero,
+                    SmtoAbortIfHung | SmtoBlock, 1500, out _);
+            }
+            else
+            {
+                SendMessageTimeout(dialog, WmCommand, (nint)((IdOk << 16) | BnClicked), IntPtr.Zero,
+                    SmtoAbortIfHung | SmtoBlock, 1500, out _);
+            }
 
             // 等导航消费完（文件名框文本离开目标值即认为已导航），最长 2s
             var navigated = false;
@@ -82,7 +115,8 @@ public static class FolderJumpService
             // 还原用户预填的文件名
             if (IsWindow(edit))
             {
-                SetText(edit, original);
+                SendMessageTimeout(writeTarget, WmSetText, IntPtr.Zero, original,
+                    SmtoAbortIfHung | SmtoBlock, 1500, out _);
             }
 
             return navigated ? null : "对话框未响应跳转（可能正忙，稍后重试）";
@@ -278,11 +312,49 @@ public static class FolderJumpService
         return ok == IntPtr.Zero ? null : sb.ToString();
     }
 
-    private static bool SetText(IntPtr hwnd, string text)
+    private static bool SetText(IntPtr hwnd, string text, IntPtr editForNotify, IntPtr dialog)
     {
         var ok = SendMessageTimeout(hwnd, WmSetText, IntPtr.Zero, text,
             SmtoAbortIfHung | SmtoBlock, 1500, out _);
-        return ok != IntPtr.Zero;
+        if (ok == IntPtr.Zero)
+        {
+            return false;
+        }
+
+        // 关键一步（Pane 同款）：WM_SETTEXT 不产生编辑通知，对话框仍缓存旧文件名，
+        // 提交的是旧值——必须手动发 CBN_EDITCHANGE 让它感知文件名已改，导航才会发生。
+        // 通知目标=对话框（拥有窗口），id=文件名组合框 id。
+        var combo = GetParent(editForNotify);
+        var notifyId = ClassName(combo) == "ComboBox" ? GetDlgCtrlID(combo) : GetDlgCtrlID(hwnd);
+        SendMessageTimeout(dialog, WmCommand, (nint)((notifyId << 16) | CbnEditChange), hwnd,
+            SmtoAbortIfHung | SmtoBlock, 1500, out _);
+        return true;
+    }
+
+    /// <summary>按文本找按钮（"打开/Open/确定/OK"），兜底 IDOK</summary>
+    private static IntPtr FindButtonByText(IntPtr dialog, params string[] texts)
+    {
+        var found = IntPtr.Zero;
+        EnumChildWindows(dialog, (child, _) =>
+        {
+            if (ClassName(child) == "Button" && IsWindowVisible(child))
+            {
+                var sb = new StringBuilder(64);
+                SendMessageTimeout(child, WmGetText, (IntPtr)63, sb, SmtoAbortIfHung | SmtoBlock, 200, out _);
+                var label = sb.ToString();
+                foreach (var t in texts)
+                {
+                    if (label.StartsWith(t, StringComparison.OrdinalIgnoreCase))
+                    {
+                        found = child;
+                        return false;
+                    }
+                }
+            }
+
+            return true;
+        }, IntPtr.Zero);
+        return found;
     }
 
     private static string ClassName(IntPtr hwnd)
