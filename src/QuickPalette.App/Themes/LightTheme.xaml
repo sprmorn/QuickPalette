@@ -48,6 +48,9 @@
     <SolidColorBrush x:Key="BorderBrush" Color="#D5D5D5"/>
     <SolidColorBrush x:Key="TextBrush" Color="#1F1F1F"/>
     <SolidColorBrush x:Key="SecondaryTextBrush" Color="#555555"/>
+    <!-- 代码构建元素用：卡片/按钮底色（深浅主题各适配） -->
+    <SolidColorBrush x:Key="CardBgBrush" Color="#0D000000"/>
+    <SolidColorBrush x:Key="ChipBgBrush" Color="#12000000"/>
     <SolidColorBrush x:Key="HintBrush" Color="#8A8A8A"/>
     <SolidColorBrush x:Key="InputBrush" Color="#FFFFFF"/>
     <SolidColorBrush x:Key="InputBorderBrush" Color="#C8C8C8"/>

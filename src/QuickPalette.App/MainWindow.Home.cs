@@ -1,4 +1,4 @@
-﻿namespace QuickPalette.App;
+namespace QuickPalette.App;
 
 using System.Diagnostics;
 using System.IO;
@@ -33,6 +33,15 @@ public partial class MainWindow
     private FoldersStore Folders => _foldersStore ??= new FoldersStore(_repository.DataDirectory, _logger);
 
     private Settings HomeSettings => _host.GetSettings();
+
+    /// <summary>主题切换后重建首页（代码构建元素的画刷需按新主题取值）</summary>
+    public void RequestHomeRefresh()
+    {
+        if (HomePanel.Visibility == Visibility.Visible)
+        {
+            _ = BuildHomePanelAsync();
+        }
+    }
 
     /// <summary>初始化首页（懒调用一次）</summary>
     private void InitializeHome()
@@ -202,7 +211,7 @@ public partial class MainWindow
             {
                 Text = f.Name,
                 Foreground = (Brush)FindResource("TextBrush"),
-                FontSize = 11.5,
+                FontSize = 12.5,
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 MaxWidth = 130,
                 VerticalAlignment = VerticalAlignment.Center,
@@ -213,7 +222,7 @@ public partial class MainWindow
             {
                 Height = 32,
                 CornerRadius = new CornerRadius(8),
-                Background = new SolidColorBrush(Color.FromArgb(0x10, 0xFF, 0xFF, 0xFF)),
+                Background = (Brush)FindResource("ChipBgBrush"),
                 Padding = new Thickness(9, 0, 9, 0),
                 Margin = new Thickness(0, 0, 8, 6),
                 Child = stack,
@@ -239,6 +248,7 @@ public partial class MainWindow
             SearchBox.Text = "30分钟后关机";
             SearchBox.Focus();
         }));
+        row.Children.Add(MakeChip("link-cloud", "DS 搜索", () => EnterWebSearchMode(WebSearchProviders[0])));
         row.Children.Add(MakeChip("pin", "置顶窗口", () => _host.CaptureCurrentWindow()));
         row.Children.Add(MakeChip("nav-setting", "设置", () => _host.OpenSettings()));
         QuickActionsHost.Children.Add(row);
@@ -309,7 +319,7 @@ public partial class MainWindow
             {
                 Text = app.Name,
                 Foreground = (Brush)FindResource("TextBrush"),
-                FontSize = 11.5,
+                FontSize = 12.5,
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 MaxWidth = 140,
                 VerticalAlignment = VerticalAlignment.Center,
@@ -320,7 +330,7 @@ public partial class MainWindow
                 Width = 196,
                 Height = 40,
                 CornerRadius = new CornerRadius(8),
-                Background = new SolidColorBrush(Color.FromArgb(0x10, 0xFF, 0xFF, 0xFF)),
+                Background = (Brush)FindResource("ChipBgBrush"),
                 Padding = new Thickness(9, 0, 9, 0),
                 Margin = new Thickness(0, 0, 8, 8),
                 Child = row,
@@ -367,7 +377,7 @@ public partial class MainWindow
                 Foreground = (Brush)FindResource("TextDim"),
                 BorderThickness = new Thickness(0),
                 Width = 18,
-                FontSize = 11,
+                FontSize = 12,
                 Cursor = Cursors.Hand,
                 ToolTip = "删除",
             };
@@ -395,11 +405,11 @@ public partial class MainWindow
 
         var input = new TextBox
         {
-            Background = new SolidColorBrush(Color.FromArgb(0x14, 0xFF, 0xFF, 0xFF)),
+            Background = (Brush)FindResource("ChipBgBrush"),
             Foreground = (Brush)FindResource("TextBrush"),
             BorderThickness = new Thickness(0),
             Padding = new Thickness(8, 4, 8, 4),
-            FontSize = 11.5,
+            FontSize = 12.5,
             Margin = new Thickness(0, 6, 0, 0),
             ToolTip = "输入待办，回车添加",
         };
@@ -440,7 +450,7 @@ public partial class MainWindow
             Background = Brushes.Transparent,
             Foreground = (Brush)FindResource("AccentBrush"),
             BorderThickness = new Thickness(0),
-            FontSize = 11,
+            FontSize = 12,
             Padding = new Thickness(0, 2, 0, 2),
             Cursor = Cursors.Hand,
             HorizontalAlignment = HorizontalAlignment.Left,
@@ -450,7 +460,7 @@ public partial class MainWindow
 
         foreach (var (item, days) in items)
         {
-            var row = new DockPanel { Margin = new Thickness(0, 1, 0, 1) };
+            var row = new DockPanel { Margin = new Thickness(0, 3, 0, 3) };
 
             var del = new Button
             {
@@ -459,7 +469,7 @@ public partial class MainWindow
                 Foreground = (Brush)FindResource("TextDim"),
                 BorderThickness = new Thickness(0),
                 Width = 18,
-                FontSize = 11,
+                FontSize = 12,
                 Cursor = Cursors.Hand,
                 ToolTip = "删除",
             };
@@ -468,21 +478,52 @@ public partial class MainWindow
             DockPanel.SetDock(del, Dock.Right);
             row.Children.Add(del);
 
-            var line = new StackPanel { Orientation = Orientation.Horizontal };
-            line.Children.Add(new TextBlock
+            // 行：左=名称+日期，右=红色大天数（用户示意图样式）
+            var line = new DockPanel { LastChildFill = true };
+
+            var daysPanel = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
+            daysPanel.Children.Add(new TextBlock
+            {
+                Text = days == 0 ? "今天" : days!.Value.ToString(),
+                Foreground = (Brush)FindResource("DangerTextBrush"),
+                FontSize = 26,
+                FontWeight = FontWeights.Bold,
+                VerticalAlignment = VerticalAlignment.Center,
+            });
+            if (days != 0)
+            {
+                daysPanel.Children.Add(new TextBlock
+                {
+                    Text = " 天",
+                    Foreground = (Brush)FindResource("DangerTextBrush"),
+                    FontSize = 12,
+                    VerticalAlignment = VerticalAlignment.Bottom,
+                    Margin = new Thickness(2, 0, 0, 4),
+                });
+            }
+
+            DockPanel.SetDock(daysPanel, Dock.Right);
+            line.Children.Add(daysPanel);
+
+            var leftPanel = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            leftPanel.Children.Add(new TextBlock
             {
                 Text = item.Name,
                 Foreground = (Brush)FindResource("TextBrush"),
-                FontSize = 12,
+                FontSize = 15,
+                FontWeight = FontWeights.Medium,
                 VerticalAlignment = VerticalAlignment.Center,
             });
-            line.Children.Add(new TextBlock
+            leftPanel.Children.Add(new TextBlock
             {
-                Text = days == 0 ? "  今天" : $"  还有 {days} 天",
-                Foreground = (Brush)FindResource("AccentBrush"),
-                FontSize = 12,
+                Text = item.Yearly ? $"{item.Month}月{item.Day}日（每年）" : $"{item.Year}年{item.Month}月{item.Day}日",
+                Foreground = (Brush)FindResource("TextDim"),
+                FontSize = 11,
                 VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 2, 0, 0),
             });
+            line.Children.Add(leftPanel);
+
             row.Children.Add(line);
             body.Children.Add(row);
         }
@@ -670,7 +711,7 @@ public partial class MainWindow
                 {
                     Text = f.Name,
                     Foreground = (Brush)FindResource("TextBrush"),
-                    FontSize = 11.5,
+                    FontSize = 12.5,
                     TextTrimming = TextTrimming.CharacterEllipsis,
                     MaxWidth = 300,
                 });
@@ -738,7 +779,7 @@ public partial class MainWindow
                     {
                         Text = entry.Name + (entry is DirectoryInfo ? "\\" : string.Empty),
                         Foreground = (Brush)FindResource("TextBrush"),
-                        FontSize = 11.5,
+                        FontSize = 12.5,
                         TextTrimming = TextTrimming.CharacterEllipsis,
                         MaxWidth = 300,
                     });
@@ -781,7 +822,7 @@ public partial class MainWindow
 
             var chip = new Border
             {
-                Background = new SolidColorBrush(Color.FromArgb(0x14, 0xFF, 0xFF, 0xFF)),
+                Background = (Brush)FindResource("ChipBgBrush"),
                 CornerRadius = new CornerRadius(7),
                 Padding = new Thickness(9, 5, 9, 5),
                 Margin = new Thickness(0, 0, 6, 6),
@@ -791,7 +832,7 @@ public partial class MainWindow
                 {
                     Text = "📁 " + name,
                     Foreground = (Brush)FindResource("TextBrush"),
-                    FontSize = 11.5,
+                    FontSize = 12.5,
                 },
             };
             var path = folder;
@@ -819,7 +860,7 @@ public partial class MainWindow
     private TextBlock SectionTitle(string text) => new()
     {
         Text = text,
-        FontSize = 11,
+        FontSize = 12,
         Foreground = (Brush)FindResource("TextDim"),
         Margin = new Thickness(4, 0, 0, 6),
     };
@@ -827,7 +868,7 @@ public partial class MainWindow
     private TextBlock ModuleHint(string text) => new()
     {
         Text = text,
-        FontSize = 11,
+        FontSize = 12,
         Foreground = (Brush)FindResource("TextDim"),
         Margin = new Thickness(0, 2, 0, 2),
     };
@@ -848,11 +889,11 @@ public partial class MainWindow
         var b = new Button
         {
             Content = content,
-            Background = new SolidColorBrush(Color.FromArgb(0x14, 0xFF, 0xFF, 0xFF)),
+            Background = (Brush)FindResource("ChipBgBrush"),
             Foreground = (Brush)FindResource("TextBrush"),
             BorderThickness = new Thickness(0),
             Padding = new Thickness(10, 5, 10, 5),
-            FontSize = 11.5,
+            FontSize = 12.5,
             Cursor = Cursors.Hand,
             Margin = new Thickness(0, 0, 6, 6),
         };
@@ -900,7 +941,7 @@ public partial class MainWindow
         {
             Text = title,
             Foreground = (Brush)FindResource("TextDim"),
-            FontSize = 11,
+            FontSize = 12,
             VerticalAlignment = VerticalAlignment.Center,
         });
         panel.Children.Add(head);
@@ -911,7 +952,7 @@ public partial class MainWindow
             Width = width,
             Height = height,
             CornerRadius = new CornerRadius(12),
-            Background = new SolidColorBrush(Color.FromArgb(0x0E, 0xFF, 0xFF, 0xFF)),
+            Background = (Brush)FindResource("CardBgBrush"),
             Padding = new Thickness(12, 10, 12, 10),
             Margin = new Thickness(0, 0, 10, 10),
             Child = new ScrollViewer
@@ -993,13 +1034,13 @@ public partial class MainWindow
                 Content = label,
                 Background = primary
                     ? new SolidColorBrush(Color.FromArgb(0x44, 0x4C, 0x8D, 0xFF))
-                    : new SolidColorBrush(Color.FromArgb(0x1A, 0xFF, 0xFF, 0xFF)),
+                    : (Brush)FindResource("ChipBgBrush"),
                 Foreground = primary
                     ? (Brush)FindResource("AccentBrush")
                     : (Brush)FindResource("TextBrush"),
                 BorderThickness = new Thickness(0),
                 Padding = new Thickness(9, 4, 9, 4),
-                FontSize = 11,
+                FontSize = 12,
                 Cursor = Cursors.Hand,
                 Margin = new Thickness(6, 0, 0, 0),
             };
@@ -1078,7 +1119,7 @@ public partial class MainWindow
 
         return new Border
         {
-            Background = new SolidColorBrush(Color.FromArgb(0x12, 0xFF, 0xFF, 0xFF)),
+            Background = (Brush)FindResource("CardBgBrush"),
             CornerRadius = new CornerRadius(9),
             Padding = new Thickness(12, 8, 8, 8),
             Child = row,

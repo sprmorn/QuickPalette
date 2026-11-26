@@ -869,6 +869,7 @@ public partial class App : System.Windows.Application
             settings.Theme = theme;
             await _repository.SaveAsync(settings);
             ApplyTheme(theme);
+            _mainWindow?.RequestHomeRefresh(); // 首页代码构建元素的主题色需重建
             _logger?.Information("Theme switched: {Theme}", theme);
         }
         catch (Exception ex)
