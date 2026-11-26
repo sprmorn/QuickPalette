@@ -45,6 +45,13 @@ public partial class MainWindow
         _homeWired = true;
         SearchBox.PreviewKeyDown += Home_PreviewKeyDown;
         SearchBox.PreviewKeyDown += QueryActions_PreviewKeyDown;
+
+        // 横向滚动区：鼠标滚轮 → 横向平移（WPF 默认不支持）
+        ModulesScroll.PreviewMouseWheel += (_, e) =>
+        {
+            ModulesScroll.ScrollToHorizontalOffset(ModulesScroll.HorizontalOffset - e.Delta * 0.6);
+            e.Handled = true;
+        };
     }
 
     /// <summary>Ctrl+K：对结果列表选中项弹出操作菜单</summary>
@@ -120,8 +127,15 @@ public partial class MainWindow
                 BuildQuickActionsHost();
             }
 
-            // ④ 模块区
+            // ④ 模块区（应用模块最前）
             ModulesRow.Children.Clear();
+
+            var appsModule = BuildAppsModule();
+            if (appsModule != null)
+            {
+                ModulesRow.Children.Add(appsModule);
+            }
+
             if (settings.HomeShowTodo)
             {
                 ModulesRow.Children.Add(BuildTodoModule());
@@ -201,9 +215,9 @@ public partial class MainWindow
             {
                 Text = f.Name,
                 Foreground = (Brush)FindResource("TextBrush"),
-                FontSize = 12,
+                FontSize = 11.5,
                 TextTrimming = TextTrimming.CharacterEllipsis,
-                MaxWidth = 170,
+                MaxWidth = 92,
                 VerticalAlignment = VerticalAlignment.Center,
             });
 
@@ -223,12 +237,18 @@ public partial class MainWindow
             row.Children.Add(card);
         }
 
-        RecentFilesHost.Children.Add(new ScrollViewer
+        var recentScroll = new ScrollViewer
         {
             HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
             VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
             Content = row,
-        });
+        };
+        recentScroll.PreviewMouseWheel += (_, e) =>
+        {
+            recentScroll.ScrollToHorizontalOffset(recentScroll.HorizontalOffset - e.Delta * 0.6);
+            e.Handled = true;
+        };
+        RecentFilesHost.Children.Add(recentScroll);
     }
 
     /// <summary>③ 快捷动作：截图 / 定时关机 / 置顶 / 设置（SVG 图标）</summary>
@@ -244,6 +264,93 @@ public partial class MainWindow
         row.Children.Add(MakeChip("pin", "置顶当前窗口", () => _host.CaptureCurrentWindow()));
         row.Children.Add(MakeChip("nav-setting", "设置", () => _host.OpenSettings()));
         QuickActionsHost.Children.Add(row);
+    }
+
+    /// <summary>④ 应用模块：小图标+名称（无路径），一行 3 个横向排布（放大模块）</summary>
+    private Border? BuildAppsModule()
+    {
+        var apps = new List<AppItem>();
+        try
+        {
+            var byId = _appPool.GroupBy(a => a.Id).ToDictionary(g => g.Key, g => g.First());
+            foreach (var id in _usageStore.GetRecentIds(12))
+            {
+                if (byId.TryGetValue(id, out var app))
+                {
+                    apps.Add(app);
+                }
+            }
+
+            if (apps.Count == 0)
+            {
+                apps.AddRange(_appPool.Take(9));
+            }
+        }
+        catch
+        {
+            apps.AddRange(_appPool.Take(9));
+        }
+
+        if (apps.Count == 0)
+        {
+            return null;
+        }
+
+        var grid = new WrapPanel();
+        foreach (var app in apps.Take(12))
+        {
+            var icon = GetAppIcon(app);
+            var row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            if (icon != null)
+            {
+                row.Children.Add(new System.Windows.Controls.Image
+                {
+                    Source = icon,
+                    Width = 18,
+                    Height = 18,
+                    Stretch = Stretch.Uniform,
+                    VerticalAlignment = VerticalAlignment.Center,
+                });
+                row.Children.Add(new Border { Width = 6 });
+            }
+
+            row.Children.Add(new TextBlock
+            {
+                Text = app.Name,
+                Foreground = (Brush)FindResource("TextBrush"),
+                FontSize = 11,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                MaxWidth = 130,
+                VerticalAlignment = VerticalAlignment.Center,
+            });
+
+            var card = new Border
+            {
+                Width = 156,
+                Height = 40,
+                CornerRadius = new CornerRadius(8),
+                Background = new SolidColorBrush(Color.FromArgb(0x10, 0xFF, 0xFF, 0xFF)),
+                Padding = new Thickness(8, 0, 8, 0),
+                Margin = new Thickness(0, 0, 8, 8),
+                Child = row,
+                Cursor = Cursors.Hand,
+                ToolTip = app.Path,
+            };
+            var item = app;
+            card.MouseLeftButtonUp += (_, _) =>
+                LaunchItem(new ResultDisplayItem { AppItem = item, Name = item.Name, Path = item.Path });
+            card.MouseRightButtonUp += (_, _) => ShowItemMenu(item, card);
+            grid.Children.Add(card);
+        }
+
+        var body = new ScrollViewer
+        {
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            Content = grid,
+        };
+
+        return ModuleCard("nav-apps", "📦", "应用", body, width: 560, height: 120);
     }
 
     /// <summary>④ 待办模块</summary>
@@ -716,7 +823,7 @@ public partial class MainWindow
     }
 
     /// <summary>模块卡片（横向滚动区中的一格）</summary>
-    private Border ModuleCard(string? iconKey, string emoji, string title, UIElement body)
+    private Border ModuleCard(string? iconKey, string emoji, string title, UIElement body, double width = 240, double height = 108)
     {
         var panel = new StackPanel();
         var head = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 4) };
@@ -745,12 +852,12 @@ public partial class MainWindow
 
         return new Border
         {
-            Width = 240,
-            Height = 108,
-            CornerRadius = new CornerRadius(10),
+            Width = width,
+            Height = height,
+            CornerRadius = new CornerRadius(12),
             Background = new SolidColorBrush(Color.FromArgb(0x0E, 0xFF, 0xFF, 0xFF)),
-            Padding = new Thickness(10, 8, 10, 8),
-            Margin = new Thickness(0, 0, 6, 0),
+            Padding = new Thickness(12, 10, 12, 10),
+            Margin = new Thickness(0, 0, 10, 0),
             Child = new ScrollViewer
             {
                 VerticalScrollBarVisibility = ScrollBarVisibility.Auto,

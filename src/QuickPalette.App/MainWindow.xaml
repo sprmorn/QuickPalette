@@ -45,7 +45,7 @@
              拇指可拖动、PageUp/PageDown 命令可翻页；ScrollViewer 走平台默认模板（其 Value ↔ VerticalOffset 由平台保证） -->
         <Style TargetType="ScrollBar">
             <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="Width" Value="8"/>
+            <Setter Property="Width" Value="6"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ScrollBar">
@@ -68,9 +68,9 @@
                                     <Thumb>
                                         <Thumb.Template>
                                             <ControlTemplate TargetType="Thumb">
-                                                <Border Background="#55FFFFFF"
-                                                        CornerRadius="3"
-                                                        Margin="1,2,1,2"/>
+                                                <Border Background="#40FFFFFF"
+                                                        CornerRadius="2.5"
+                                                        Margin="0.5,2,0.5,2"/>
                                             </ControlTemplate>
                                         </Thumb.Template>
                                     </Thumb>
@@ -83,7 +83,7 @@
             <Style.Triggers>
                 <Trigger Property="Orientation" Value="Horizontal">
                     <Setter Property="Width" Value="Auto"/>
-                    <Setter Property="Height" Value="8"/>
+                    <Setter Property="Height" Value="6"/>
                 </Trigger>
             </Style.Triggers>
         </Style>
@@ -292,7 +292,7 @@
                 <!-- 首页（空查询时显示）：固定 → 最近文件 → 快捷动作 → 模块 -->
                 <ScrollViewer x:Name="HomePanel" Grid.Row="0" Visibility="Collapsed"
                               VerticalScrollBarVisibility="Auto"
-                              MaxHeight="380"
+                              MaxHeight="440"
                               Padding="10,8">
                     <StackPanel>
                         <StackPanel x:Name="AttachHost" Margin="0,0,0,8"/>

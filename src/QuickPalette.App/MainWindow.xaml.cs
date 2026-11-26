@@ -672,6 +672,13 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (string.IsNullOrWhiteSpace(query))
+        {
+            // 空查询 = 启动器首页（模块区），底部列表让位
+            ApplyDisplay(new ObservableCollection<ResultDisplayItem>(), null, version);
+            return;
+        }
+
         var pool = _appPool;
         var results = _searchEngine.Match(query, pool);
         var displayItems = new ObservableCollection<ResultDisplayItem>();
@@ -827,6 +834,9 @@ public partial class MainWindow : Window
             EmptyHint.Visibility = Visibility.Collapsed;
             HomePanel.Visibility = Visibility.Visible;
             _ = BuildHomePanelAsync();
+            // 首页内容较高（模块区），面板按首页高度展开（不按结果数收缩）
+            var maxAllowed = Math.Max(MinHeight, Math.Min(MaxPanelHeight, _workAreaBottom - Top - 12));
+            Height = Math.Clamp(470, MinHeight, maxAllowed);
             return;
         }
 
