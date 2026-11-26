@@ -161,19 +161,77 @@ public partial class MainWindow
 
         preview.MouseLeftButtonUp += (_, _) => DefaultAction();
 
-        var action = new Button
+        // 动作行：链接→直达打开；文本/文件→本地搜索 + 网络搜索（DeepSeek/百度/抖音）
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        UIElement MakeButton(string label, bool primary, Action onClick)
         {
-            Content = item.IsFile ? "打开所在位置" : "搜索此文本",
-            Background = new SolidColorBrush(Color.FromArgb(0x33, 0x4C, 0x8D, 0xFF)),
-            Foreground = (Brush)FindResource("AccentBrush"),
-            BorderThickness = new Thickness(0),
-            Padding = new Thickness(10, 4, 10, 4),
-            FontSize = 11,
-            Cursor = Cursors.Hand,
-            VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(8, 0, 0, 0),
-        };
-        action.Click += (_, _) => DefaultAction();
+            var b = new Button
+            {
+                Content = label,
+                Background = primary
+                    ? new SolidColorBrush(Color.FromArgb(0x44, 0x4C, 0x8D, 0xFF))
+                    : new SolidColorBrush(Color.FromArgb(0x1A, 0xFF, 0xFF, 0xFF)),
+                Foreground = primary
+                    ? (Brush)FindResource("AccentBrush")
+                    : (Brush)FindResource("TextBrush"),
+                BorderThickness = new Thickness(0),
+                Padding = new Thickness(9, 4, 9, 4),
+                FontSize = 11,
+                Cursor = Cursors.Hand,
+                Margin = new Thickness(6, 0, 0, 0),
+            };
+            b.Click += (_, _) => onClick();
+            return b;
+        }
+
+        if (item.IsLink)
+        {
+            // 链接类：直达打开（链接助手智能直跳）+ 浏览器搜索
+            actions.Children.Add(MakeButton("直达打开", primary: true, () =>
+            {
+                try
+                {
+                    var uri = item.Link!.LaunchUri;
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(uri) { UseShellExecute = true });
+                }
+                catch (Exception ex)
+                {
+                    _logger.Warning(ex, "Open attachment link failed");
+                }
+            }));
+            actions.Children.Add(MakeButton("网页搜索", primary: false, () => LaunchWebSearch(WebSearchProviders[0], item.Text ?? string.Empty)));
+        }
+        else
+        {
+            var keyword = item.IsFile
+                ? System.IO.Path.GetFileNameWithoutExtension(item.Files[0])
+                : item.Text ?? string.Empty;
+
+            actions.Children.Add(MakeButton("本地搜索", primary: true, () =>
+            {
+                SearchBox.Text = keyword;
+                SearchBox.Focus();
+            }));
+            actions.Children.Add(MakeButton("DeepSeek", primary: false, () => LaunchWebSearch(WebSearchProviders[0], keyword)));
+            actions.Children.Add(MakeButton("百度", primary: false, () => LaunchWebSearch(WebSearchProviders[1], keyword)));
+            actions.Children.Add(MakeButton("抖音", primary: false, () => LaunchWebSearch(WebSearchProviders[2], keyword)));
+
+            if (item.IsFile)
+            {
+                actions.Children.Add(MakeButton("打开所在位置", primary: false, () =>
+                {
+                    try
+                    {
+                        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
+                            "explorer.exe", $"/select,\"{item.Files[0]}\"") { UseShellExecute = true });
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.Warning(ex, "Open attachment location failed");
+                    }
+                }));
+            }
+        }
 
         var dismiss = new Button
         {
@@ -194,7 +252,7 @@ public partial class MainWindow
 
         var row = new StackPanel { Orientation = Orientation.Horizontal };
         row.Children.Add(preview);
-        row.Children.Add(action);
+        row.Children.Add(actions);
         row.Children.Add(dismiss);
 
         return new Border

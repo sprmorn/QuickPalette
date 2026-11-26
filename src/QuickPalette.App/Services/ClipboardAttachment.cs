@@ -8,6 +8,12 @@ public sealed record ClipboardAttachmentItem(string? Text, IReadOnlyList<string>
 {
     public bool IsFile => Files.Count > 0;
 
+    /// <summary>链接类内容（链接助手同款分类）：附件条给"直达打开"</summary>
+    public QuickPalette.Domain.Links.LinkSuggestion? Link
+        => IsFile ? null : QuickPalette.Domain.Links.LinkClassifier.Classify(Text ?? string.Empty);
+
+    public bool IsLink => Link != null;
+
     /// <summary>展示预览（文件给首个文件名；文本截断）</summary>
     public string Preview
     {
