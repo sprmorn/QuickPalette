@@ -52,9 +52,9 @@
     </Window.Resources>
 
     <Border Background="Transparent"
-            BorderBrush="{DynamicResource BgWindowBorder}"
+            BorderBrush="{DynamicResource GlassHighlight}"
             BorderThickness="0"
-            CornerRadius="12">
+            CornerRadius="20">
         <!-- 无手工阴影：普通窗 DWM 自带系统阴影（手工叠加在浅色下发脏） -->
 
         <DockPanel>

@@ -5,6 +5,7 @@
 
     <!-- 窗口 / 背景 -->
     <SolidColorBrush x:Key="BgWindow" Color="#F7F7F7"/>
+    <SolidColorBrush x:Key="GlassHighlight" Color="#A6FFFFFF"/>
     <SolidColorBrush x:Key="BgWindowBorder" Color="#D5D5D5"/>
     <SolidColorBrush x:Key="BgTitle" Color="#FFFFFF"/>
     <SolidColorBrush x:Key="BgCard" Color="#FFFFFF"/>
@@ -52,7 +53,7 @@
     <SolidColorBrush x:Key="CardBgBrush" Color="#0D000000"/>
     <SolidColorBrush x:Key="ChipBgBrush" Color="#12000000"/>
     <!-- 磨砂玻璃窗底色（Backdrop 开启时用，低不透明度让 acrylic 磨砂透出=Pane 清透感） -->
-    <SolidColorBrush x:Key="BgGlass" Color="#8CF4F7FB"/>
+    <SolidColorBrush x:Key="BgGlass" Color="#66F4F7FB"/>
     <SolidColorBrush x:Key="HintBrush" Color="#8A8A8A"/>
     <SolidColorBrush x:Key="InputBrush" Color="#FFFFFF"/>
     <SolidColorBrush x:Key="InputBorderBrush" Color="#C8C8C8"/>

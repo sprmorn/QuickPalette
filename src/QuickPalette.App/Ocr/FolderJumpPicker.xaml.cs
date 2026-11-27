@@ -1,4 +1,4 @@
-namespace QuickPalette.App.Services;
+﻿namespace QuickPalette.App.Services;
 
 using System.Runtime.InteropServices;
 using System.Windows;

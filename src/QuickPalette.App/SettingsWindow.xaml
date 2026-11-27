@@ -215,9 +215,9 @@
         </Style>
     </Window.Resources>
 
-    <Border CornerRadius="12"
+    <Border CornerRadius="20"
             Background="{DynamicResource BgGlass}"
-            BorderBrush="{DynamicResource BgWindowBorder}"
+            BorderBrush="{DynamicResource GlassHighlight}"
             BorderThickness="1"
             Margin="10">
         <Border.Effect>

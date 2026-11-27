@@ -1,4 +1,4 @@
-namespace QuickPalette.App;
+﻿namespace QuickPalette.App;
 
 using System.Diagnostics;
 using System.Globalization;
@@ -129,7 +129,7 @@ public partial class MainWindow : Window
         // 普通窗 + 系统圆角（与 Border.CornerRadius 吻合=无黑边）
         System.Windows.Shell.WindowChrome.SetWindowChrome(this, new System.Windows.Shell.WindowChrome
         {
-            CornerRadius = new CornerRadius(14),
+            CornerRadius = new CornerRadius(20),
             GlassFrameThickness = new Thickness(0),
             ResizeBorderThickness = new Thickness(0),
             CaptionHeight = 0,

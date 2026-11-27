@@ -1,4 +1,4 @@
-namespace QuickPalette.App;
+﻿namespace QuickPalette.App;
 
 using System.Diagnostics;
 using System.Reflection;
@@ -67,6 +67,13 @@ public partial class SettingsWindow : Window
         Action? onUsbCheckRequested = null)
     {
         InitializeComponent();
+        System.Windows.Shell.WindowChrome.SetWindowChrome(this, new System.Windows.Shell.WindowChrome
+        {
+            CornerRadius = new CornerRadius(20),
+            GlassFrameThickness = new Thickness(0),
+            ResizeBorderThickness = new Thickness(0),
+            CaptionHeight = 0,
+        });
 
         // 关于页版本号跟随程序集版本（打包时由 publish.ps1 注入；不再写死版本）
         var version = Assembly.GetExecutingAssembly().GetName().Version;

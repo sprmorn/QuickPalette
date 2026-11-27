@@ -61,9 +61,9 @@
     </Window.Resources>
 
     <Border Background="{DynamicResource BgGlass}"
-            BorderBrush="{DynamicResource BgWindowBorder}"
+            BorderBrush="{DynamicResource GlassHighlight}"
             BorderThickness="1"
-            CornerRadius="12"
+            CornerRadius="20"
             Margin="6">
         <Border.Effect>
             <DropShadowEffect BlurRadius="20" Opacity="0.5" ShadowDepth="0"/>

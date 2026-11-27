@@ -91,9 +91,9 @@
         </Style>
     </Window.Resources>
 
-    <Border CornerRadius="14"
+    <Border CornerRadius="20"
             Background="{DynamicResource BgGlass}"
-            BorderBrush="{DynamicResource BgWindowBorder}"
+            BorderBrush="{DynamicResource GlassHighlight}"
             BorderThickness="1">
         <Grid>
             <Grid.RowDefinitions>
