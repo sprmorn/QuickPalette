@@ -41,11 +41,17 @@ public static class Backdrop
         }
     }
 
-    /// <summary>对窗口开启 acrylic 磨砂（幂等）</summary>
+    /// <summary>对窗口开启 acrylic 磨砂（幂等）。
+    /// 注意：透明窗（AllowsTransparency）与 accent 冲突会渲染黑边——自动跳过。</summary>
     public static void Apply(Window window)
     {
         try
         {
+            if (window.AllowsTransparency)
+            {
+                return; // 透明窗+accent=黑边（实测），保持原半透明样式
+            }
+
             var hwnd = new WindowInteropHelper(window).Handle;
             if (hwnd == IntPtr.Zero)
             {
