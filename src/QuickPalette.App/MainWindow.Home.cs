@@ -74,6 +74,25 @@ public partial class MainWindow
     }
 
     /// <summary>构建首页（每次空查询时刷新）</summary>
+    /// <summary>空态面板高度=内容高度自适应（上限 680）：消除底部留白</summary>
+    private void FitHomeHeight()
+    {
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(SearchBox.Text) || IsCommandMode)
+            {
+                return; // 查询态不干预
+            }
+
+            var contentH = 360 + AttachHost.ActualHeight + TopRowGrid.ActualHeight + ModulesContainer.ActualHeight + 40;
+            var maxAllowed = Math.Min(680, Math.Max(MinHeight, SystemParameters.PrimaryScreenHeight * 0.75));
+            Height = Math.Clamp(contentH, MinHeight, maxAllowed);
+        }
+        catch
+        {
+        }
+    }
+
     private async Task BuildHomePanelAsync()
     {
         try
@@ -186,6 +205,9 @@ public partial class MainWindow
 
             HomePanel.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
             EmptyHint.Visibility = any ? Visibility.Collapsed : Visibility.Visible;
+
+            // 面板高度自适应内容（内容不满=下方留白问题；上限 680）
+            Dispatcher.BeginInvoke(new Action(FitHomeHeight), System.Windows.Threading.DispatcherPriority.Background);
         }
         catch (Exception ex)
         {
