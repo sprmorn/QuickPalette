@@ -6,6 +6,7 @@ using System.Windows.Interop;
 using System.Windows.Threading;
 using QuickPalette.Domain.Links;
 using Serilog;
+using System.IO;
 
 /// <summary>
 /// 剪贴板链接监听：AddClipboardFormatListener 事件驱动——
@@ -25,6 +26,9 @@ public sealed class ClipboardLinkMonitor : IDisposable
 
     /// <summary>检出可识别链接（UI 线程回调）</summary>
     public event Action<LinkSuggestion>? LinkFound;
+
+    /// <summary>剪贴板内容上报（历史记录用）：text/files/imagePng/source（UI 线程）</summary>
+    public event Action<string?, IReadOnlyList<string>?, byte[]?, string?>? ContentRecorded;
 
     public ClipboardLinkMonitor(ILogger logger)
     {
@@ -90,14 +94,22 @@ public sealed class ClipboardLinkMonitor : IDisposable
 
             var text = ReadClipboardText();
             IReadOnlyList<string>? files = null;
+            byte[]? imagePng = null;
             if (string.IsNullOrWhiteSpace(text))
             {
-                // 无文本：尝试文件复制（CF_HDROP）
+                // 无文本：尝试文件复制（CF_HDROP），再尝试图片
                 files = ReadClipboardFiles();
+                if (files == null || files.Count == 0)
+                {
+                    imagePng = ReadClipboardImagePng();
+                }
             }
 
             // 复制即附件：无论是否链接都记录（首页呼出短窗口内展示）
             ClipboardAttachment.Record(text, files);
+
+            // 剪贴板历史：文字/文件/图片 + 来源程序（UI 线程）
+            ContentRecorded?.Invoke(text, files, imagePng, GetClipboardOwnerName());
 
             if (string.IsNullOrWhiteSpace(text))
             {
@@ -161,6 +173,71 @@ public sealed class ClipboardLinkMonitor : IDisposable
 
         return null;
     }
+
+    /// <summary>读取剪贴板图片 → PNG 字节（历史缩略图用）</summary>
+    private static byte[]? ReadClipboardImagePng()
+    {
+        for (var i = 0; i < RetryCount; i++)
+        {
+            try
+            {
+                if (!Clipboard.ContainsImage())
+                {
+                    return null;
+                }
+
+                var img = Clipboard.GetImage();
+                if (img == null)
+                {
+                    return null;
+                }
+
+                var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+                encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(img));
+                using var ms = new MemoryStream();
+                encoder.Save(ms);
+                return ms.ToArray();
+            }
+            catch
+            {
+                Thread.Sleep(30);
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>剪贴板所有者窗口的进程名（来源程序，用于排除列表）</summary>
+    private static string? GetClipboardOwnerName()
+    {
+        try
+        {
+            var hwnd = GetClipboardOwner();
+            if (hwnd == IntPtr.Zero)
+            {
+                return null;
+            }
+
+            GetWindowThreadProcessId(hwnd, out var pid);
+            if (pid == 0)
+            {
+                return null;
+            }
+
+            using var proc = System.Diagnostics.Process.GetProcessById((int)pid);
+            return proc.ProcessName + ".exe";
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetClipboardOwner();
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
 
     public void Dispose()
     {

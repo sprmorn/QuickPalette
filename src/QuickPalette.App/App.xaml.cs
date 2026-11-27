@@ -39,6 +39,65 @@ public partial class App : System.Windows.Application
     /// <summary>工具箱/小助手：置顶窗口热键、U盘监听、链接助手、录屏编排</summary>
     private HotkeyService? _topmostHotkeyService;
     private HotkeyService? _folderJumpHotkeyService;
+    private HotkeyService? _clipboardHotkeyService;
+    private ClipboardHistoryStore? _clipboardHistoryStore;
+    private ClipboardHistoryWindow? _clipboardHistoryWindow;
+
+    /// <summary>注册/注销剪贴板历史热键（默认 Alt+V）</summary>
+    private void ApplyClipboardHotkey(string hotkey, bool enabled)
+    {
+        try
+        {
+            _clipboardHotkeyService?.Dispose();
+            _clipboardHotkeyService = null;
+            if (!enabled)
+            {
+                return;
+            }
+
+            _clipboardHotkeyService = new HotkeyService(_logger);
+            if (!_clipboardHotkeyService.TryRegisterHotkey(
+                    string.IsNullOrWhiteSpace(hotkey) ? "Alt+V" : hotkey,
+                    ToggleClipboardHistory, out var err))
+            {
+                _logger.Warning("Clipboard hotkey failed: {Error}", err);
+                _clipboardHotkeyService.Dispose();
+                _clipboardHotkeyService = null;
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.Warning(ex, "Apply clipboard hotkey failed");
+        }
+    }
+
+    /// <summary>呼出/收起剪贴板历史面板</summary>
+    private void ToggleClipboardHistory()
+    {
+        try
+        {
+            if (_clipboardHistoryWindow is { IsLoaded: true })
+            {
+                _clipboardHistoryWindow.Close();
+                _clipboardHistoryWindow = null;
+                return;
+            }
+
+            if (_clipboardHistoryStore == null)
+            {
+                return;
+            }
+
+            _clipboardHistoryWindow = new ClipboardHistoryWindow(_clipboardHistoryStore);
+            _clipboardHistoryWindow.Closed += (_, _) => _clipboardHistoryWindow = null;
+            _clipboardHistoryWindow.Show();
+            _clipboardHistoryWindow.Activate();
+        }
+        catch (Exception ex)
+        {
+            _logger.Warning(ex, "Toggle clipboard history failed");
+        }
+    }
     private UsbDriveMonitor? _usbMonitor;
     private LinkAssistantService? _linkAssistant;
     private Recorder.RecordingService? _recordingService;
@@ -303,6 +362,33 @@ public partial class App : System.Windows.Application
 
             // 12b-4. 文件对话框跳转（Ctrl+G，Pane 式）
             ApplyFolderJumpHotkey(settings.FolderJumpEnabled);
+
+            // 12b-5. 剪贴板历史（P1：Alt+V 呼出，记录文字/图片/文件）
+            _clipboardHistoryStore = new ClipboardHistoryStore(_repository.DataDirectory, _logger);
+            _linkAssistant.ContentRecorded += (text, files, imagePng, source) =>
+            {
+                try
+                {
+                    // 排除列表（密码管理器等，设置里配置）
+                    if (!string.IsNullOrWhiteSpace(source))
+                    {
+                        var excluded = (_currentSettings?.ClipboardExcludePrograms ?? new List<string>())
+                            .Any(p => string.Equals(p.Trim(), source, StringComparison.OrdinalIgnoreCase));
+                        if (excluded)
+                        {
+                            return;
+                        }
+                    }
+
+                    var kind = imagePng != null ? "image" : files is { Count: > 0 } ? "files" : "text";
+                    _clipboardHistoryStore.Record(kind, text, files?.ToList(), imagePng, source);
+                }
+                catch (Exception ex)
+                {
+                    _logger.Warning(ex, "Clipboard history record failed");
+                }
+            };
+            ApplyClipboardHotkey(settings.ClipboardHotkey, settings.ClipboardHistoryEnabled);
 
             // 测试/运维入口：--record-test 直接录制一块区域（验证录制 UI/落盘）
             var argv = Environment.GetCommandLineArgs();

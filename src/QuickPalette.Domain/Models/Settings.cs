@@ -188,6 +188,15 @@ public class Settings
 
     // ---------- 启动器首页（P0 借鉴 Pane） ----------
 
+    /// <summary>剪贴板历史：启用</summary>
+    public bool ClipboardHistoryEnabled { get; set; } = true;
+
+    /// <summary>剪贴板历史呼出热键（默认 Alt+V）</summary>
+    public string ClipboardHotkey { get; set; } = "Alt+V";
+
+    /// <summary>剪贴板历史：不记录的程序（进程名，如 keepass.exe）</summary>
+    public List<string> ClipboardExcludePrograms { get; set; } = new();
+
     /// <summary>首页：已固定卡片区</summary>
     public bool HomeShowPinned { get; set; } = true;
 

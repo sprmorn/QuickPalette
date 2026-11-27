@@ -15,6 +15,9 @@ public sealed class LinkAssistantService : IDisposable
 
     private readonly ILogger _logger;
     private readonly ClipboardLinkMonitor _monitor;
+
+    /// <summary>剪贴板内容上报（剪贴板历史记录用）</summary>
+    public event Action<string?, IReadOnlyList<string>?, byte[]?, string?>? ContentRecorded;
     private readonly Dictionary<string, DateTime> _recent = new();
     private readonly Dictionary<string, Task<string?>> _resolves = new();
     private Settings _settings = new();
@@ -24,6 +27,7 @@ public sealed class LinkAssistantService : IDisposable
         _logger = logger;
         _monitor = new ClipboardLinkMonitor(logger);
         _monitor.LinkFound += OnLinkFound;
+        _monitor.ContentRecorded += (text, files, imagePng, source) => ContentRecorded?.Invoke(text, files, imagePng, source);
     }
 
     /// <summary>启动监听（首次设置生效后调用）</summary>
