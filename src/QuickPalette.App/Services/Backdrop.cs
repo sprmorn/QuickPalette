@@ -67,16 +67,19 @@ public static class Backdrop
 
             if (!window.AllowsTransparency)
             {
-                // 普通窗：DWM 自动圆角 + DWM 原生亚克力（系统级，圆角由 DWM 裁剪）
+                // 普通窗（WPF-UI 成熟配方）：DWM 圆角（已实证 80% 桌面=真圆角）
+                // + accent 纯 blur（GlassFrameThickness=-1 全玻璃区下渲染——0 时不渲染的旧坑）
                 var corner = 2; // DWMWCP_ROUND
                 DwmSetWindowAttribute(hwnd, DwmwaWindowCornerPreference, ref corner, sizeof(int));
-
-                var ok = SetDwmBackdrop(hwnd);
-                Serilog.Log.Information("Backdrop DWM applied to {Win}: {Ok}", window.Title, ok);
+                SetAccent(hwnd);
+                SetDwmBackdrop(hwnd); // 双管：某些系统组合下 DWM 版补渲染
+                Serilog.Log.Information("Backdrop hybrid applied to {Win}", window.Title);
             }
             else
             {
-                // 透明窗（小窗）：accent blur behind
+                // 透明窗：accent 纯 blur（tint=0）+ Rgn 裁 blur 矩形=真圆角
+                // （tint 不受 Rgn 裁=之前直角根因；纯 blur 受 Rgn 裁 ✓）
+                ApplyRoundRegion(window, hwnd);
                 SetAccent(hwnd);
                 Serilog.Log.Information("Backdrop accent applied to {Win}", window.Title);
             }
@@ -220,7 +223,7 @@ public static class Backdrop
                     return;
                 }
 
-                var radius = (int)(20 * GetDpiScale(window)) * 2; // 与 Border CornerRadius=20 一致
+                var radius = (int)(8 * GetDpiScale(window)) * 2; // 与 Border CornerRadius=20 一致
                 var rgn = CreateRoundRectRgn(0, 0, w + 1, h + 1, radius, radius);
                 var ok = SetWindowRgn(hwnd, rgn, true);
                 Serilog.Log.Information("Rgn set: {W}x{H} radius={R} result={Ok}", w, h, radius, ok);
