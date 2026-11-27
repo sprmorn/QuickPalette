@@ -41,7 +41,7 @@ public static class Backdrop
         }
     }
 
-    /// <summary>对窗口开启磨砂（幂等）。
+    /// <summary>对窗口开启磨砂（幂等，可重复调用=每次刷新）。
     /// Win11：DWM 原生亚克力（DWMSBT_TRANSIENTWINDOW，系统真模糊）；
     /// Win10：**不加磨砂**（产品规则：Win10 走纯色版）。</summary>
     public static void Apply(Window window)
@@ -59,8 +59,9 @@ public static class Backdrop
                 return;
             }
 
-            // Win11：DWM 原生亚克力 backdrop（真模糊）
-            TrySetDwmBackdrop(hwnd);
+            // Win11：DWM 原生亚克力 backdrop（真模糊）——幂等，随时可重刷
+            var ok = TrySetDwmBackdrop(hwnd);
+            Serilog.Log.Information("Backdrop applied to {Win}: {Ok}", window.Title, ok);
         }
         catch (Exception ex)
         {
