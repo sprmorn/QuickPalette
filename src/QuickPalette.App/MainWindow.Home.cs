@@ -84,7 +84,10 @@ public partial class MainWindow
                 return; // 查询态不干预
             }
 
-            var contentH = 360 + AttachHost.ActualHeight + TopRowGrid.ActualHeight + ModulesContainer.ActualHeight + 40;
+            ModulesContainer.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            TopRowGrid.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            AttachHost.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            var contentH = 200 + AttachHost.DesiredSize.Height + TopRowGrid.DesiredSize.Height + ModulesContainer.DesiredSize.Height;
             var maxAllowed = Math.Min(680, Math.Max(MinHeight, SystemParameters.PrimaryScreenHeight * 0.75));
             Height = Math.Clamp(contentH, MinHeight, maxAllowed);
         }
