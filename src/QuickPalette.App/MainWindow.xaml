@@ -1,11 +1,11 @@
-﻿<Window x:Class="QuickPalette.App.MainWindow"
+<Window x:Class="QuickPalette.App.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:behaviors="clr-namespace:QuickPalette.App.Behaviors"
         behaviors:MouseWheelScrollBehavior.Enabled="True"
         Title="轻启"
         WindowStyle="None"
-        AllowsTransparency="True"
+        AllowsTransparency="False"
         Background="Transparent"
         ShowInTaskbar="False"
         Topmost="True"
@@ -91,11 +91,10 @@
         </Style>
     </Window.Resources>
 
-    <Border CornerRadius="12"
+    <Border CornerRadius="14"
             Background="{DynamicResource BgGlass}"
             BorderBrush="{DynamicResource BgWindowBorder}"
-            BorderThickness="1"
-            Margin="5">
+            BorderThickness="1">
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
