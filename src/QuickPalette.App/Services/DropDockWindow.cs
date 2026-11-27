@@ -26,8 +26,10 @@ public class DropDockWindow : Window
 
         Title = "暂存坞";
         WindowStyle = WindowStyle.None;
-        AllowsTransparency = true;
-        Background = Brushes.Transparent;
+        // 关键：不用 AllowsTransparency（layered 窗口与拖放机制不兼容——
+        // 实测 OLE 与 WM_DROPFILES 在透明窗上均无法触发）
+        AllowsTransparency = false;
+        Background = (Brush)FindResource("BgWindow");
         ShowInTaskbar = false;
         Topmost = true;
         AllowDrop = true;
@@ -35,14 +37,22 @@ public class DropDockWindow : Window
         Height = 92;
         ShowActivated = false;
 
+        // Win11 系统圆角（普通窗口下自动；WindowChrome 显式保底）
+        System.Windows.Shell.WindowChrome.SetWindowChrome(this, new System.Windows.Shell.WindowChrome
+        {
+            CornerRadius = new CornerRadius(12),
+            GlassFrameThickness = new Thickness(0),
+            ResizeBorderThickness = new Thickness(0),
+            CaptionHeight = 0,
+        });
+
         var border = new Border
         {
-            Background = (Brush)FindResource("BgWindow"),
+            Background = Brushes.Transparent,
             BorderBrush = (Brush)FindResource("BgWindowBorder"),
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(12),
-            Margin = new Thickness(6),
-            AllowDrop = true, // 元素级接收拖放（layered 窗口 Window 级偶发失灵）
+            AllowDrop = true, // 元素级接收拖放（双保险）
         };
 
         var stack = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
@@ -85,6 +95,7 @@ public class DropDockWindow : Window
             var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
             DragAcceptFiles(hwnd, true);
             System.Windows.Interop.HwndSource.FromHwnd(hwnd)?.AddHook(WndProc);
+            Serilog.Log.Information("Drop dock ready (WM_DROPFILES enabled, hwnd=0x{Hwnd:X})", hwnd.ToInt64());
         }
         catch (Exception ex)
         {
@@ -180,10 +191,10 @@ public class DropDockWindow : Window
 
     private void Window_DragOver(object sender, DragEventArgs e)
     {
-        e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) || e.Data.GetDataPresent(DataFormats.Text)
-            ? DragDropEffects.Copy
-            : DragDropEffects.None;
+        var ok = e.Data.GetDataPresent(DataFormats.FileDrop) || e.Data.GetDataPresent(DataFormats.Text);
+        e.Effects = ok ? DragDropEffects.Copy : DragDropEffects.None;
         e.Handled = true;
+        Serilog.Log.Debug("Drop dock DragOver ok={Ok}", ok);
 
         // 拖入时高亮提示
         if (Content is Border b && e.Effects == DragDropEffects.Copy)
