@@ -1,4 +1,4 @@
-namespace QuickPalette.App;
+﻿namespace QuickPalette.App;
 
 using System.Diagnostics;
 using System.IO;
@@ -35,7 +35,7 @@ public partial class ClipboardHistoryWindow : Window
         System.Windows.Shell.WindowChrome.SetWindowChrome(this, new System.Windows.Shell.WindowChrome
         {
             CornerRadius = new CornerRadius(12),
-            GlassFrameThickness = new Thickness(0),
+            GlassFrameThickness = new Thickness(-1), // 关键：全窗玻璃区（=0 时 blur 被窗口自己盖住）
             ResizeBorderThickness = new Thickness(0),
             CaptionHeight = 0,
         });

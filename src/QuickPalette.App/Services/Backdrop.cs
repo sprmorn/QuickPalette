@@ -71,7 +71,8 @@ public static class Backdrop
     private const int AccentEnableAcrylicBlurBehind = 4;
     private const int WcaAccentPolicy = 19;
 
-    /// <summary>Win11 DWM 原生亚克力（DWMSBT_TRANSIENTWINDOW=3）；Win10 无效返回 false</summary>
+    /// <summary>Win11 DWM 亚克力（DWMSBT_TRANSIENTWINDOW=3）；
+    /// 旧版 Win11（22621-）回退 Mica(2)；全失败返回 false（调用方降级纯色）</summary>
     private static bool TrySetDwmBackdrop(IntPtr hwnd)
     {
         try
@@ -82,6 +83,12 @@ public static class Backdrop
             }
 
             var value = 3; // DWMSBT_TRANSIENTWINDOW = 亚克力磨砂
+            if (DwmSetWindowAttribute(hwnd, DwmwaSystemBackdropType, ref value, sizeof(int)) == 0)
+            {
+                return true;
+            }
+
+            value = 2; // DWMSBT_MAINWINDOW = Mica（旧版 Win11 回退）
             return DwmSetWindowAttribute(hwnd, DwmwaSystemBackdropType, ref value, sizeof(int)) == 0;
         }
         catch
