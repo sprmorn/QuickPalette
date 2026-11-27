@@ -63,9 +63,13 @@ public static class Backdrop
                 return;
             }
 
-            // 禁 DWM 自动圆角（Win11 对普通窗自动圆角与 WindowChrome 自绘圆角叠加=角部白点）
+            // 禁 DWM 自动圆角（自绘负责）
             var noRound = 1; // DWMWCP_DO_NOT_ROUND
             DwmSetWindowAttribute(hwnd, DwmwaWindowCornerPreference, ref noRound, sizeof(int));
+
+            // GDI 窗口区域圆角裁剪（Pane 同款 CreateRoundRectRgn）：
+            // accent 的 tint/blur 画在窗口矩形上——不裁区域=角部主题色直角块！
+            ApplyRoundRegion(window, hwnd);
 
             var ok = SetBackdrop(hwnd);
             Serilog.Log.Information("Backdrop applied to {Win}: {Ok}", window.Title, ok);
@@ -146,7 +150,51 @@ public static class Backdrop
         return ok;
     }
 
-    /// <summary>主题 tint（ABGR）：主题窗色 @39%（更透=磨砂显性）</summary>
+    /// <summary>GDI 圆角区域（Pane 同款）：窗口尺寸变化自动重设</summary>
+    private static void ApplyRoundRegion(Window window, IntPtr hwnd)
+    {
+        void Set()
+        {
+            try
+            {
+                var w = (int)(window.ActualWidth * GetDpiScale(window));
+                var h = (int)(window.ActualHeight * GetDpiScale(window));
+                if (w <= 0 || h <= 0)
+                {
+                    return;
+                }
+
+                var radius = (int)(20 * GetDpiScale(window)) * 2; // 与 Border CornerRadius=20 一致
+                var rgn = CreateRoundRectRgn(0, 0, w + 1, h + 1, radius, radius);
+                SetWindowRgn(hwnd, rgn, true);
+            }
+            catch
+            {
+            }
+        }
+
+        Set();
+        window.SizeChanged += (_, _) => Set();
+    }
+
+    private static double GetDpiScale(Window window)
+    {
+        try
+        {
+            var src = PresentationSource.FromVisual(window);
+            return src?.CompositionTarget?.TransformToDevice.M11 ?? 1.0;
+        }
+        catch
+        {
+            return 1.0;
+        }
+    }
+
+    [DllImport("gdi32.dll")]
+    private static extern IntPtr CreateRoundRectRgn(int nLeftRect, int nTopRect, int nRightRect, int nBottomRect, int nWidthEllipse, int nHeightEllipse);
+
+    [DllImport("user32.dll")]
+    private static extern int SetWindowRgn(IntPtr hWnd, IntPtr hRgn, bool bRedraw);
     private static uint GetTintAbgr()
     {
         try
