@@ -1,4 +1,4 @@
-﻿; 轻启 QuickPalette 安装脚本（Inno Setup 6，UTF-8 编码）
+; 轻启 QuickPalette 安装脚本（Inno Setup 6，UTF-8 编码）
 ; 使用：先运行 build\publish.ps1 产出 dist\轻启-<版本>\，再用 ISCC 编译本脚本
 #define MyAppName "轻启"
 ; 版本号由 build\publish.ps1 经 /DMyAppVersion 传入；此处仅为直接调用 ISCC 时的缺省值
@@ -25,6 +25,9 @@ UninstallDisplayName={#MyAppName} {#MyAppVersion}
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
+; 安装/升级时强制结束运行中的轻启（否则单实例锁让新安装跑的还是旧代码）
+AppMutex=QuickPalette-Lenovo, Local\QuickPalette-Lenovo
+CloseApplications=force
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 VersionInfoVersion={#MyAppVersion}.0
