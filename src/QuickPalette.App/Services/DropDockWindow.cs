@@ -206,17 +206,9 @@ public class DropDockWindow : Window
 
     private void Window_DragOver(object sender, DragEventArgs e)
     {
-        var ok = e.Data.GetDataPresent(DataFormats.FileDrop) || e.Data.GetDataPresent(DataFormats.Text);
-        e.Effects = ok ? DragDropEffects.Copy : DragDropEffects.None;
+        // 无条件接受（禁止符号=之前判断格式失败返回了 None）；格式在 Drop 里分支
+        e.Effects = DragDropEffects.Copy;
         e.Handled = true;
-        Serilog.Log.Debug("Drop dock DragOver ok={Ok}", ok);
-
-        // 拖入时高亮提示
-        if (Content is Border b && e.Effects == DragDropEffects.Copy)
-        {
-            b.BorderBrush = (Brush)FindResource("AccentBrush");
-            b.BorderThickness = new Thickness(2);
-        }
     }
 
     private void ResetHighlight(Border b)
@@ -229,6 +221,9 @@ public class DropDockWindow : Window
     {
         try
         {
+            var formats = e.Data.GetFormats();
+            Serilog.Log.Information("Drop dock Drop formats: {Formats}", string.Join(",", formats));
+
             var stored = false;
             if (e.Data.GetData(DataFormats.FileDrop) is string[] files && files.Length > 0)
             {
