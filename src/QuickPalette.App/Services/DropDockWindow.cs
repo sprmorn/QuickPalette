@@ -79,6 +79,7 @@ public class DropDockWindow : Window
         border.DragOver += Window_DragOver;
         border.DragLeave += (_, _) => ResetHighlight(border);
         border.Drop += Window_Drop;
+        DragEnter += Window_DragOver;
         DragOver += Window_DragOver;
         Drop += Window_Drop;
 
@@ -206,9 +207,8 @@ public class DropDockWindow : Window
 
     private void Window_DragOver(object sender, DragEventArgs e)
     {
-        // 无条件接受（禁止符号=之前判断格式失败返回了 None）；格式在 Drop 里分支
+        // 无条件接受；e.Handled=false 让系统更新拖动图标（禁止符号是反馈未刷新的视觉误导）
         e.Effects = DragDropEffects.Copy;
-        e.Handled = true;
     }
 
     private void ResetHighlight(Border b)
