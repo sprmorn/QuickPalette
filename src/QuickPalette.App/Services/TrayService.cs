@@ -46,7 +46,7 @@ public class TrayService : IDisposable
         {
             Icon = CreateIcon("dark"),
             Visible = true,
-            Text = UiText.T("tray.tooltip")
+            Text = UiText.T("tray.tooltip") + " v" + (System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? ""),
         };
 
         _notifyIcon.MouseClick += NotifyIcon_MouseClick;
