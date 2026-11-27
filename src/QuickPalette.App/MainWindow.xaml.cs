@@ -145,13 +145,6 @@ public partial class MainWindow : Window
         }
 
         // 普通窗 + 系统圆角（与 Border.CornerRadius 吻合=无黑边）
-        System.Windows.Shell.WindowChrome.SetWindowChrome(this, new System.Windows.Shell.WindowChrome
-        {
-            CornerRadius = new CornerRadius(20),
-            GlassFrameThickness = new Thickness(-1), // 关键：全窗玻璃区（=0 时 blur 被窗口自己盖住）
-            ResizeBorderThickness = new Thickness(0),
-            CaptionHeight = 0,
-        });
 
         _searchEngine = searchEngine;
         _systemToolSearch = new SystemToolSearch(SystemToolCatalog.Tools.Where(IsSystemToolAvailable));

@@ -1,4 +1,4 @@
-﻿namespace QuickPalette.App;
+namespace QuickPalette.App;
 
 using System.Diagnostics;
 using System.IO;
@@ -32,13 +32,6 @@ public partial class ClipboardHistoryWindow : Window
         InitializeComponent();
 
         // 普通窗 + WindowChrome 圆角（透明窗与拖放机制不兼容——实测拖入收不到）
-        System.Windows.Shell.WindowChrome.SetWindowChrome(this, new System.Windows.Shell.WindowChrome
-        {
-            CornerRadius = new CornerRadius(12),
-            GlassFrameThickness = new Thickness(-1), // 关键：全窗玻璃区（=0 时 blur 被窗口自己盖住）
-            ResizeBorderThickness = new Thickness(0),
-            CaptionHeight = 0,
-        });
 
         // SVG 图标（替换 Emoji）：钉住/关闭
         PinButton.Content = Screenshot.ToolbarIcons.Create("ui-pin", 15, (Brush)FindResource("TextSecondary"));
