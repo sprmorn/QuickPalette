@@ -53,9 +53,7 @@
             BorderBrush="{DynamicResource BgWindowBorder}"
             BorderThickness="0"
             CornerRadius="12">
-        <Border.Effect>
-            <DropShadowEffect BlurRadius="20" Opacity="0.5" ShadowDepth="0"/>
-        </Border.Effect>
+        <!-- 无手工阴影：普通窗 DWM 自带系统阴影（手工叠加在浅色下发脏） -->
 
         <DockPanel>
             <!-- 标题栏 -->
