@@ -54,8 +54,8 @@
     <SolidColorBrush x:Key="ChipBgBrush" Color="#1AFFFFFF"/>
     <!-- 玻璃双色罩（Pane 配方）：亮度层 38% -->
     <SolidColorBrush x:Key="BgLum" Color="#610A0A0C"/>
-    <!-- Pane 双色罩合成等效：深色 55%（压住亮壁纸 blur=深色玻璃，不再是白雾） -->
-    <SolidColorBrush x:Key="BgGlass" Color="#8C111113"/>
+    <!-- 深色玻璃 75%：明确深色+留 25% 壁纸暗染（55% 被亮壁纸拉成'深不深浅不浅'） -->
+    <SolidColorBrush x:Key="BgGlass" Color="#BF111113"/>
     <SolidColorBrush x:Key="HintBrush" Color="#6F6F6F"/>
     <SolidColorBrush x:Key="InputBrush" Color="#3C3C3C"/>
     <SolidColorBrush x:Key="InputBorderBrush" Color="#505050"/>
