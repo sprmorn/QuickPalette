@@ -567,6 +567,9 @@ public partial class App : System.Windows.Application
 
                             _logger.Information("home-shot saved: {Path}", path);
                         }
+
+                        // 留 20 秒真实可见窗口期（供真机屏幕抓拍验证 DWM 磨砂）
+                        await Task.Delay(20000);
                     }
                     catch (Exception ex)
                     {

@@ -6,7 +6,7 @@
         xmlns:local="clr-namespace:QuickPalette.App"
         Title="轻启 - 设置"
         WindowStyle="None"
-        AllowsTransparency="False"
+        AllowsTransparency="True"
         Background="Transparent"
         ShowInTaskbar="True"
         Width="750"

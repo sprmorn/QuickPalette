@@ -108,18 +108,85 @@ public static class Backdrop
         }
     }
 
-    /// <summary>Mica(2) 优先（Pane 的 HostBackdropBrush 同族=壁纸取色模糊），回退 Acrylic(3)</summary>
+    /// <summary>accent（SetWindowCompositionAttribute AcrylicBlurBehind）——
+    /// 实证链：accent 必须配透明窗（普通窗上被忽略）；透明窗+黑色 tint=黑边，
+    /// tint 改主题色（GradientColor=ABGR 半透明）=黑边消失、blur+tint 一体。
+    /// </summary>
     private static bool SetBackdrop(IntPtr hwnd)
     {
-        var value = 2; // DWMSBT_MAINWINDOW = Mica
-        if (DwmSetWindowAttribute(hwnd, DwmwaSystemBackdropType, ref value, sizeof(int)) == 0 && value == 2)
+        // tint 取当前主题色（BGRA→ABGR），深浅自适应
+        var tint = GetTintAbgr();
+
+        var accent = new AccentPolicy
         {
-            return true;
+            AccentState = AccentEnableAcrylicBlurBehind,
+            AccentFlags = 2,
+            GradientColor = tint,
+            AnimationId = 0,
+        };
+
+        var data = new WindowCompositionAttributeData
+        {
+            Attribute = WcaAccentPolicy,
+            SizeOfData = Marshal.SizeOf(accent),
+            Data = Marshal.AllocHGlobal(Marshal.SizeOf(accent)),
+        };
+
+        var ok = false;
+        try
+        {
+            Marshal.StructureToPtr(accent, data.Data, false);
+            ok = SetWindowCompositionAttribute(hwnd, ref data) == 0;
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(data.Data);
         }
 
-        value = 3; // DWMSBT_TRANSIENTWINDOW = Acrylic
-        return DwmSetWindowAttribute(hwnd, DwmwaSystemBackdropType, ref value, sizeof(int)) == 0;
+        return ok;
     }
+
+    /// <summary>主题 tint（ABGR）：主题窗色 @39%（更透=磨砂显性）</summary>
+    private static uint GetTintAbgr()
+    {
+        try
+        {
+            if (System.Windows.Application.Current?.Resources["BgWindow"] is System.Windows.Media.SolidColorBrush b)
+            {
+                var c = b.Color; // 主题窗色 RGB
+                const byte alpha = 100; // ≈39%（Pane 通透感）
+                return (uint)((alpha << 24) | (c.B << 16) | (c.G << 8) | c.R);
+            }
+        }
+        catch
+        {
+        }
+
+        return 0x6446342B; // 深色默认
+    }
+
+    private const int AccentEnableAcrylicBlurBehind = 4;
+    private const int WcaAccentPolicy = 19;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct AccentPolicy
+    {
+        public int AccentState;
+        public int AccentFlags;
+        public uint GradientColor;
+        public int AnimationId;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct WindowCompositionAttributeData
+    {
+        public int Attribute;
+        public IntPtr Data;
+        public int SizeOfData;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern int SetWindowCompositionAttribute(IntPtr hwnd, ref WindowCompositionAttributeData data);
 
     private const int DwmwaSystemBackdropType = 38;
     private const int DwmwaWindowCornerPreference = 33;

@@ -5,7 +5,7 @@
         behaviors:MouseWheelScrollBehavior.Enabled="True"
         Title="轻启"
         WindowStyle="None"
-        AllowsTransparency="False"
+        AllowsTransparency="True"
         Background="Transparent"
         ShowInTaskbar="False"
         Topmost="True"
