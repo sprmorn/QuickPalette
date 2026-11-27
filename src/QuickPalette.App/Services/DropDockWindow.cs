@@ -144,9 +144,14 @@ public class DropDockWindow : Window
         Serilog.Log.Information("DockState: Disarm(Hidden)");
     }
 
-    /// <summary>现形（仅 OLE DragEnter=真文件/文字拖动悬至坞上时调用）：真坞面板。窗口位置不动。</summary>
+    /// <summary>现形（真拖确认）：真坞面板。窗口位置不动。幂等（拖影轮询会重复调用）。</summary>
     public void ShowInPlace()
     {
+        if (Visibility == Visibility.Visible && _border.Visibility == Visibility.Visible)
+        {
+            return; // 已现形
+        }
+
         _hideTimer?.Stop();
         Visibility = Visibility.Visible;
         IsHitTestVisible = true;
@@ -469,7 +474,9 @@ public class DragDockWatcher : IDisposable
     private LowLevelMouseProc? _proc; // 防 GC 回收钩子委托
     private bool _pressTracked;
     private bool _armed;
+    private bool _shownForDrag;
     private DispatcherTimer? _settleTimer;
+    private DispatcherTimer? _dragWatch;
 
     public DragDockWatcher(ClipboardHistoryStore store, Action? onStored)
     {
@@ -497,6 +504,8 @@ public class DragDockWatcher : IDisposable
     /// <summary>强制收起（如设置关闭该功能）</summary>
     public void HideDock()
     {
+        _dragWatch?.Stop();
+        _shownForDrag = false;
         _dock.Disarm();
         _pressTracked = false;
         _armed = false;
@@ -508,8 +517,29 @@ public class DragDockWatcher : IDisposable
         {
             _armed = true;
             _dock.Arm();
-            Serilog.Log.Information("DragDock: armed (invisible, OLE-hit-testable)");
+            Serilog.Log.Information("DragDock: armed (底板伪装, OLE-hit-testable)");
+            StartDragImageWatch();
         }
+    }
+
+    /// <summary>拖影侦察：壳层拖动（文件/带拖影的文字拖）会创建 SysDragImage 窗口
+    /// 【2026-11-28 探针 v7 实证：拖动开始 ~300ms 诞生、结束即销毁；拖窗/选区拖永不出现】。
+    /// 武装期间 80ms 轮询，命中即现形——"确实拖的是文件时，拖动一开始就显示上传坞"。</summary>
+    private void StartDragImageWatch()
+    {
+        _dragWatch?.Stop();
+        _shownForDrag = false;
+        _dragWatch = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(80) };
+        _dragWatch.Tick += (_, _) =>
+        {
+            if (!_shownForDrag && FindWindow("SysDragImage", null) != IntPtr.Zero)
+            {
+                _shownForDrag = true;
+                _dock.ShowInPlace();
+                Serilog.Log.Information("DragDock: SysDragImage 检出 → 拖动开始即现形");
+            }
+        };
+        _dragWatch.Start();
     }
 
     private void OnDragEnd()
@@ -519,6 +549,8 @@ public class DragDockWatcher : IDisposable
         _settleTimer.Tick += (_, _) =>
         {
             _settleTimer.Stop();
+            _dragWatch?.Stop();
+            _shownForDrag = false;
             _armed = false;
             _dock.Disarm();
             Serilog.Log.Information("DragDock: button up, dock disarmed");
@@ -637,6 +669,9 @@ public class DragDockWatcher : IDisposable
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern IntPtr SetWindowsHookEx(int idHook, LowLevelMouseProc lpfn, IntPtr hMod, uint dwThreadId);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr FindWindow(string? lpClassName, string? lpWindowName);
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool UnhookWindowsHookEx(IntPtr hhk);

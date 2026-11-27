@@ -1,8 +1,8 @@
-// 暂存坞 E2E v2：像素级验证（状态判定在 accent 合成窗上不可靠，一律以 CopyFromScreen 像素为准）。
-// T1 启动零闪：进程启动前即监视坞区，2.5s 内逐帧比对参考帧，任何差异帧=闪现
-// T2 拖窗口（非 OLE）全程坞区应零差异（武装态隐形，白窗根治验证）
-// T3 真文件拖：途中坞区零差异（隐形武装）→ 悬停坞上坞区应显著变化（现形）→ 松手落库
-// T4 真文本拖同样验证现形
+// 暂存坞 E2E v3：像素级验证（含 T5 真壳层拖"拖动开始即现形"验收）。
+// T1 启动零闪（进程启动前逐帧监视坞区）      T2 拖窗口（非 OLE）全程坞区零差异
+// T3/T4 WPF 文件/文本拖：途中零差异（无拖影拖动只在悬停时现形）→ 悬停显著差异（现形）
+// T5 真壳层文件拖（资源管理器+UIA）：拖动开始（远离坞）即应现形 → 落到坞上入库
+// 判定=CopyFromScreen 像素比对 + App DockState 日志（双裁判）。
 using System;
 using System.Diagnostics;
 using System.Drawing;
@@ -27,6 +27,7 @@ class DockE2E
     static string _dragMode = "file";
     static string _dragFile;
     static RECT _dockRect;
+    static Bitmap _refBmp;
     static readonly string _outDir = @"D:\Desktop\轻启\.session-logs-prev";
 
     static void L(string msg)
@@ -86,17 +87,14 @@ class DockE2E
             _dragFile = Path.Combine(Path.GetTempPath(), "qp-e2e-src.txt");
             File.WriteAllText(_dragFile, "e2e drag source");
 
-            // 预知坞区：坞窗口创建前先猜右下角，找到后取真实矩形
-            var area = SystemParameters.WorkArea; // DIP，150% 下需换算——直接找窗口更稳
-            L("T0 启动 QuickPalette.App（启动前即监视坞区像素）…");
-            var proc = Process.Start(@"D:\Desktop\轻启\src\QuickPalette.App\bin\Debug\net9.0-windows10.0.22621.0\QuickPalette.App.exe");
-
-            // 启动监视窗口：先用工作区右下角估算区域，找到窗口后用真实矩形
             var scrW = GetSystemMetrics(0);
             var scrH = GetSystemMetrics(1);
             var guess = new RECT { Left = scrW - 480, Top = scrH - 240, Right = scrW - 20, Bottom = scrH - 20 };
 
-            // T1：50ms 一帧监视 2.5s（像素比对：任何与终帧显著不同的帧=闪现）
+            L("T0 启动 QuickPalette.App（启动前即监视坞区像素）…");
+            Process.Start(@"D:\Desktop\轻启\src\QuickPalette.App\bin\Debug\net9.0-windows10.0.22621.0\QuickPalette.App.exe");
+
+            // T1：50ms 一帧监视 2.5s
             var frames = new Bitmap[50];
             for (var i = 0; i < 50; i++)
             {
@@ -117,8 +115,7 @@ class DockE2E
             var flash = 0;
             for (var i = 0; i < 49; i++)
             {
-                var d = DiffRatio(frames[i], refFrame);
-                if (d > 0.02)
+                if (DiffRatio(frames[i], refFrame) > 0.02)
                 {
                     flash++;
                     if (flash == 1)
@@ -128,8 +125,6 @@ class DockE2E
                 }
                 frames[i].Dispose();
             }
-
-            refFrame.Save(Path.Combine(_outDir, "v2-t1-reference.png"), ImageFormat.Png);
             L($"T1 结论：49 帧中显著差异帧={flash} → {(flash == 0 ? "✓ 启动零闪" : "✗ 有快闪")}");
 
             if (_dockHwnd == IntPtr.Zero)
@@ -138,12 +133,10 @@ class DockE2E
                 return;
             }
 
-            // 参考帧 = 用真实坞矩形重新拍
             Task.Delay(500).Wait();
-            var refBmp = ShotBuf(_dockRect);
-            _refBmp = refBmp;
+            _refBmp = ShotBuf(_dockRect);
 
-            // T2：拖窗口（非 OLE）绕圈，坞区应零差异
+            // T2：拖窗口（非 OLE）
             L("T2 拖窗口（标题栏，非 OLE）…");
             if (GetWindowRect(_srcHwnd, out var sr))
             {
@@ -159,31 +152,34 @@ class DockE2E
                     RealMove(x0 + (int)(60 * Math.Sin(i * 0.9)), y0 + (int)(40 * Math.Cos(i * 0.9)));
                     Task.Delay(90).Wait();
                     using var f = ShotBuf(_dockRect);
-                    var d = DiffRatio(f, refBmp);
+                    var d = DiffRatio(f, _refBmp);
                     if (d > worst) worst = d;
                 }
 
                 mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero);
                 Task.Delay(300).Wait();
-                using (var f = ShotBuf(_dockRect)) f.Save(Path.Combine(_outDir, "v2-t2-window-drag.png"), ImageFormat.Png);
-                L($"T2 结论：拖窗全程坞区最大差异={worst:P1} → {(worst < 0.02 ? "✓ 武装态隐形（白窗已根治）" : "✗ 仍有可见渲染")}");
+                L($"T2 结论：拖窗全程坞区最大差异={worst:P1} → {(worst < 0.02 ? "✓ 不现形" : "✗ 误现形")}");
             }
 
             Task.Delay(600).Wait();
 
-            // T3：真文件拖——途中坞区隐形，悬停坞上现形
-            L("T3 真文件拖…");
+            // T3/T4：WPF 拖（无拖影 → 悬停才现形）
+            L("T3 真文件拖（WPF 源，无拖影→悬停兜底）…");
             var r3 = DragCheck(app, "file", "v2-t3-file-drag.png");
-            L($"T3 结论：途中差异={r3.pre:P1}（期望≈0）悬停差异={r3.at:P1}（期望大）→ {(r3.pre < 0.02 && r3.at > 0.2 ? "✓ 真拖才现形" : "✗ 异常")}");
+            L($"T3 结论：途中={r3.pre:P1}（期望≈0）悬停={r3.at:P1}（期望大）→ {(r3.pre < 0.02 && r3.at > 0.2 ? "✓" : "✗ 异常")}");
             Task.Delay(1500).Wait();
 
-            // T4：真文本拖
-            L("T4 真文本拖…");
+            L("T4 真文本拖（WPF 源）…");
             var r4 = DragCheck(app, "text", "v2-t4-text-drag.png");
-            L($"T4 结论：途中差异={r4.pre:P1} 悬停差异={r4.at:P1} → {(r4.pre < 0.02 && r4.at > 0.2 ? "✓ 真拖才现形" : "✗ 异常")}");
+            L($"T4 结论：途中={r4.pre:P1} 悬停={r4.at:P1} → {(r4.pre < 0.02 && r4.at > 0.2 ? "✓" : "✗ 异常")}");
+
+            // T5：真壳层拖（SysDragImage）→ 拖动开始即现形
+            L("T5 真壳层文件拖（资源管理器+UIA）…");
+            var r5 = ShellDragCheck();
+            L($"T5 结论：拖动开始即现形={r5.shownEarly}（期望 True）→ {(r5.shownEarly ? "✓ 拖动一开始就显示上传坞" : "✗ 未现形")}");
 
             try { File.Delete(_dragFile); } catch { }
-            L("════ E2E v2 完成 ════");
+            L("════ E2E 完成 ════");
         }
         catch (Exception ex)
         {
@@ -197,7 +193,7 @@ class DockE2E
 
     static (double pre, double at) DragCheck(Application app, string mode, string shotName)
     {
-        _src.Dispatcher.Invoke(() => _src.Activate());
+        app.Dispatcher.Invoke(() => _src.Activate());
         Task.Delay(300).Wait();
         GetWindowRect(_dockHwnd, out var dr);
         var dockCx = (dr.Left + dr.Right) / 2;
@@ -219,7 +215,6 @@ class DockE2E
 
         Task.Delay(500).Wait();
 
-        // 途中：拖到坞区外 200px 处悬停，坞区应零差异（武装隐形）
         var midX = dockCx - 260;
         var midY = dockCy - 160;
         RealMoveTo(midX, midY, 8, 70);
@@ -227,28 +222,112 @@ class DockE2E
         double pre;
         using (var f = ShotBuf(_dockRect))
         {
-            pre = DiffRatio(f, refBmpForCheck());
+            pre = DiffRatio(f, _refBmp);
             f.Save(Path.Combine(_outDir, shotName.Replace(".png", "-pre.png")), ImageFormat.Png);
         }
 
-        // 悬停坞上 → 应现形
         RealMoveTo(dockCx, dockCy, 8, 70);
         Task.Delay(700).Wait();
         double at;
         using (var f = ShotBuf(_dockRect))
         {
-            at = DiffRatio(f, refBmpForCheck());
+            at = DiffRatio(f, _refBmp);
             f.Save(Path.Combine(_outDir, shotName), ImageFormat.Png);
         }
 
-        // 松手落入（顺带验证落库）
         mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero);
         Task.Delay(900).Wait();
         return (pre, at);
     }
 
-    static Bitmap _refBmp;
-    static Bitmap refBmpForCheck() => _refBmp;
+    /// <summary>真壳层拖验证：资源管理器文件拖（UIA 定位条目），拖动开始（远离坞）即应现形</summary>
+    static (bool shownEarly, double at) ShellDragCheck()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "qp-e2e-shell-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(Path.Combine(dir, "壳拖测试.txt"), "x");
+        Process.Start("explorer.exe", dir);
+
+        IntPtr cab = IntPtr.Zero;
+        for (var i = 0; i < 40 && cab == IntPtr.Zero; i++)
+        {
+            Task.Delay(250).Wait();
+            EnumWindows((h, _) =>
+            {
+                var cls = new StringBuilder(256);
+                GetClassName(h, cls, 256);
+                if (cls.ToString() != "CabinetWClass") return true;
+                var t = new StringBuilder(512);
+                GetWindowText(h, t, 512);
+                if (t.ToString().Contains("qp-e2e-shell")) { cab = h; return false; }
+                return true;
+            }, IntPtr.Zero);
+        }
+
+        var shownEarly = false;
+        var at = 0.0;
+        if (cab != IntPtr.Zero)
+        {
+            Task.Delay(1500).Wait();
+            System.Windows.Point center = default;
+            var got = false;
+            try
+            {
+                var root = System.Windows.Automation.AutomationElement.FromHandle(cab);
+                var cond = new System.Windows.Automation.PropertyCondition(
+                    System.Windows.Automation.AutomationElement.ControlTypeProperty,
+                    System.Windows.Automation.ControlType.ListItem);
+                var items = root.FindAll(System.Windows.Automation.TreeScope.Descendants, cond);
+                if (items.Count > 0)
+                {
+                    var r = items[0].Current.BoundingRectangle;
+                    center = new System.Windows.Point(r.X + r.Width / 2, r.Y + r.Height / 2);
+                    got = true;
+                    L($"  壳拖条目中心=({center.X},{center.Y})");
+                }
+            }
+            catch (Exception ex)
+            {
+                L("  UIA 定位失败: " + ex.Message);
+            }
+
+            if (got)
+            {
+                SetCursorPos((int)center.X, (int)center.Y);
+                Task.Delay(250).Wait();
+                mouse_event(0x0002, 0, 0, 0, UIntPtr.Zero);
+                Task.Delay(150).Wait();
+                for (var i = 1; i <= 5; i++)
+                {
+                    RealMove((int)center.X + i * 12, (int)center.Y + i * 10);
+                    Task.Delay(90).Wait();
+                }
+
+                Task.Delay(900).Wait(); // 等拖影窗诞生+现形
+                using (var f = ShotBuf(_dockRect))
+                {
+                    var d = DiffRatio(f, _refBmp);
+                    shownEarly = d > 0.2;
+                    f.Save(Path.Combine(_outDir, "v2-t5-shell-drag-start.png"), ImageFormat.Png);
+                    L($"  拖动开始后坞区差异={d:P1}（>20%=已现形）");
+                }
+
+                GetWindowRect(_dockHwnd, out var dr);
+                RealMoveTo((dr.Left + dr.Right) / 2, (dr.Top + dr.Bottom) / 2, 10, 70);
+                Task.Delay(500).Wait();
+                using (var f = ShotBuf(_dockRect))
+                {
+                    at = DiffRatio(f, _refBmp);
+                }
+
+                mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero); // 松手落入
+                Task.Delay(700).Wait();
+            }
+        }
+
+        try { Directory.Delete(dir, true); } catch { }
+        return (shownEarly, at);
+    }
 
     static Bitmap ShotBuf(RECT r)
     {
