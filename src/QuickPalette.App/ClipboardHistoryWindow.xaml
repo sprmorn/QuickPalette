@@ -1,10 +1,10 @@
-<Window x:Class="QuickPalette.App.ClipboardHistoryWindow"
+﻿<Window x:Class="QuickPalette.App.ClipboardHistoryWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="超级中转窗"
         WindowStyle="None"
         AllowsTransparency="False"
-        Background="{DynamicResource BgWindow}"
+        Background="{DynamicResource BgGlass}"
         ShowInTaskbar="False"
         Topmost="True"
         AllowDrop="True"
@@ -15,7 +15,9 @@
         Deactivated="Window_Deactivated"
         Drop="Window_Drop"
         DragOver="Window_DragOver"
-        KeyDown="Window_KeyDown">
+        KeyDown="Window_KeyDown"
+        xmlns:acrylic="clr-namespace:QuickPalette.App.Services"
+        acrylic:Backdrop.IsEnabled="True">
 
     <Window.Resources>
         <Style x:Key="MiniButtonStyle" TargetType="Button">

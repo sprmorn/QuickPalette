@@ -51,6 +51,8 @@
     <!-- 代码构建元素用：卡片/按钮底色（深浅主题各适配） -->
     <SolidColorBrush x:Key="CardBgBrush" Color="#14FFFFFF"/>
     <SolidColorBrush x:Key="ChipBgBrush" Color="#1AFFFFFF"/>
+    <!-- 磨砂玻璃窗底色（Backdrop 开启时用，半透明让 acrylic 透出） -->
+    <SolidColorBrush x:Key="BgGlass" Color="#E62B3446"/>
     <SolidColorBrush x:Key="HintBrush" Color="#6F6F6F"/>
     <SolidColorBrush x:Key="InputBrush" Color="#3C3C3C"/>
     <SolidColorBrush x:Key="InputBorderBrush" Color="#505050"/>

@@ -1,4 +1,4 @@
-<Window x:Class="QuickPalette.App.CountdownAddWindow"
+﻿<Window x:Class="QuickPalette.App.CountdownAddWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="添加倒计时"
@@ -10,7 +10,9 @@
         Width="380"
         Height="330"
         ResizeMode="NoResize"
-        WindowStartupLocation="CenterOwner">
+        WindowStartupLocation="CenterOwner"
+        xmlns:acrylic="clr-namespace:QuickPalette.App.Services"
+        acrylic:Backdrop.IsEnabled="True">
 
     <Window.Resources>
         <!-- 输入框（主题资源，同 AddAppWindow） -->
@@ -58,7 +60,7 @@
         </Style>
     </Window.Resources>
 
-    <Border Background="{DynamicResource BgWindow}"
+    <Border Background="{DynamicResource BgGlass}"
             BorderBrush="{DynamicResource BgWindowBorder}"
             BorderThickness="1"
             CornerRadius="12"

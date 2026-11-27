@@ -85,6 +85,7 @@ public class DropDockWindow : Window
 
         Loaded += (_, _) =>
         {
+            Backdrop.Apply(this); // 磨砂玻璃（系统合成，零内存）
             // 常驻右下角真实位置（此后永不移动——拖动中移动窗口会让系统拖放命中失灵）
             var area = SystemParameters.WorkArea;
             Left = area.Right - Width - 16;
