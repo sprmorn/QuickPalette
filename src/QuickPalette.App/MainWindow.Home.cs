@@ -87,9 +87,15 @@ public partial class MainWindow
             ModulesContainer.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
             TopRowGrid.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
             AttachHost.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-            var contentH = 200 + AttachHost.DesiredSize.Height + TopRowGrid.DesiredSize.Height + ModulesContainer.DesiredSize.Height;
             var maxAllowed = Math.Min(680, Math.Max(MinHeight, SystemParameters.PrimaryScreenHeight * 0.75));
-            Height = Math.Clamp(contentH, MinHeight, maxAllowed);
+
+            // 精确校正：ScrollViewer 内容(Extent) vs 视口(Viewport)差值=留白/溢出量
+            var delta = HomePanel.ExtentHeight - HomePanel.ViewportHeight;
+            var old = Height;
+            Height = Math.Clamp(Height + delta, MinHeight, maxAllowed);
+            Serilog.Log.Information(
+                "FitHomeHeight: Extent={E:F0} Viewport={V:F0} delta={D:F0} Height {O:F0}->{N:F0}（负 delta=留白被收）",
+                HomePanel.ExtentHeight, HomePanel.ViewportHeight, delta, old, Height);
         }
         catch
         {
