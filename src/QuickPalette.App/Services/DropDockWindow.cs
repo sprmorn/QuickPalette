@@ -41,6 +41,7 @@ public class DropDockWindow : Window
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(12),
             Margin = new Thickness(6),
+            AllowDrop = true, // 元素级接收拖放（layered 窗口 Window 级偶发失灵）
         };
 
         var stack = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
@@ -50,26 +51,42 @@ public class DropDockWindow : Window
             Content = icon,
             HorizontalAlignment = HorizontalAlignment.Center,
         });
-        stack.Children.Add(new TextBlock
+        var hint = new TextBlock
         {
             Text = "拖动到此处暂存至中转站",
             Foreground = (Brush)FindResource("TextPrimary"),
             FontSize = 12.5,
             HorizontalAlignment = HorizontalAlignment.Center,
             Margin = new Thickness(0, 6, 0, 0),
-        });
+        };
+        stack.Children.Add(hint);
         border.Child = stack;
         Content = border;
 
+        // 拖放事件挂 Border（元素级最可靠）+ Window 级双保险
+        border.DragEnter += Window_DragOver;
+        border.DragOver += Window_DragOver;
+        border.DragLeave += (_, _) => ResetHighlight(border);
+        border.Drop += Window_Drop;
         DragOver += Window_DragOver;
         Drop += Window_Drop;
 
-        Loaded += (_, _) =>
-        {
-            var area = SystemParameters.WorkArea;
-            Left = area.Right - Width - 16;
-            Top = area.Bottom - Height - 16;
-        };
+        Loaded += (_, _) => MoveAway(); // 常驻屏外待命（OLE 拖放只认拖动开始前已存在的窗口）
+    }
+
+    /// <summary>移入右下角（拖动中调用）</summary>
+    public void ShowInPlace()
+    {
+        var area = SystemParameters.WorkArea;
+        Left = area.Right - Width - 16;
+        Top = area.Bottom - Height - 16;
+    }
+
+    /// <summary>移出屏幕（松手后调用；保持窗口存在=拖放目标始终有效）</summary>
+    public void MoveAway()
+    {
+        Left = -32000;
+        Top = -32000;
     }
 
     private void Window_DragOver(object sender, DragEventArgs e)
@@ -80,21 +97,28 @@ public class DropDockWindow : Window
         e.Handled = true;
 
         // 拖入时高亮提示
-        if (Content is Border b)
+        if (Content is Border b && e.Effects == DragDropEffects.Copy)
         {
             b.BorderBrush = (Brush)FindResource("AccentBrush");
             b.BorderThickness = new Thickness(2);
         }
     }
 
+    private void ResetHighlight(Border b)
+    {
+        b.BorderBrush = (Brush)FindResource("BgWindowBorder");
+        b.BorderThickness = new Thickness(1);
+    }
+
     private void Window_Drop(object sender, DragEventArgs e)
     {
         try
         {
+            var stored = false;
             if (e.Data.GetData(DataFormats.FileDrop) is string[] files && files.Length > 0)
             {
                 _store.Record("files", null, files.ToList(), null, "拖入暂存坞");
-                _onStored?.Invoke();
+                stored = true;
             }
             else if (e.Data.GetDataPresent(DataFormats.UnicodeText) || e.Data.GetDataPresent(DataFormats.Text))
             {
@@ -102,21 +126,70 @@ public class DropDockWindow : Window
                 if (!string.IsNullOrWhiteSpace(text))
                 {
                     _store.Record("text", text, null, null, "拖入暂存坞");
-                    _onStored?.Invoke();
+                    stored = true;
                 }
             }
 
-            // 拖入成功后短暂保持可见再由 Watcher 收起
+            e.Handled = true;
+
             if (Content is Border b)
             {
-                b.BorderBrush = (Brush)FindResource("BgWindowBorder");
-                b.BorderThickness = new Thickness(1);
+                ResetHighlight(b);
+                if (stored)
+                {
+                    // 落入成功视觉反馈：短暂"已暂存"确认
+                    var hint = FindHint(b);
+                    if (hint != null)
+                    {
+                        hint.Text = "已暂存 ✓";
+                        var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(900) };
+                        t.Tick += (_, _) =>
+                        {
+                            t.Stop();
+                            try
+                            {
+                                hint.Text = "拖动到此处暂存至中转站";
+                            }
+                            catch
+                            {
+                            }
+                        };
+                        t.Start();
+                    }
+
+                    Serilog.Log.Information("Drop dock stored {Kind}", e.Data.GetDataPresent(DataFormats.FileDrop) ? "files" : "text");
+                    _onStored?.Invoke();
+                }
+                else
+                {
+                    Serilog.Log.Information("Drop dock: unsupported data");
+                }
             }
         }
         catch (Exception ex)
         {
             Serilog.Log.Warning(ex, "Drop dock store failed");
         }
+    }
+
+    private static TextBlock? FindHint(DependencyObject root)
+    {
+        for (var i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = System.Windows.Media.VisualTreeHelper.GetChild(root, i);
+            if (child is TextBlock tb && tb.Text.Contains("暂存"))
+            {
+                return tb;
+            }
+
+            var found = FindHint(child);
+            if (found != null)
+            {
+                return found;
+            }
+        }
+
+        return null;
     }
 }
 
@@ -139,18 +212,24 @@ public class DragDockWatcher : IDisposable
         _timer.Tick += (_, _) => Poll();
     }
 
-    public void Start() => _timer.Start();
+    public void Start()
+    {
+        // 常驻（屏外）：拖放目标必须在拖动开始前就存在，OLE 才认
+        if (!_dock.IsVisible)
+        {
+            _dock.Show();
+        }
+
+        _timer.Start();
+    }
 
     public void Stop() => _timer.Stop();
 
-    /// <summary>强制隐藏（如设置关闭该功能）</summary>
+    /// <summary>强制收起（如设置关闭该功能）</summary>
     public void HideDock()
     {
-        if (_shown)
-        {
-            _dock.Hide();
-            _shown = false;
-        }
+        _dock.MoveAway();
+        _shown = false;
     }
 
     private void Poll()
@@ -173,7 +252,7 @@ public class DragDockWatcher : IDisposable
 
                 if (moved && !_shown)
                 {
-                    _dock.Show();
+                    _dock.ShowInPlace();
                     _shown = true;
                 }
             }
@@ -189,7 +268,7 @@ public class DragDockWatcher : IDisposable
                         t.Stop();
                         if (_shown && (GetAsyncKeyState(0x01) & 0x8000) == 0)
                         {
-                            _dock.Hide();
+                            _dock.MoveAway();
                             _shown = false;
                         }
                     };
