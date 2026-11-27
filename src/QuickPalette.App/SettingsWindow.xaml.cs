@@ -1,4 +1,4 @@
-﻿namespace QuickPalette.App;
+namespace QuickPalette.App;
 
 using System.Diagnostics;
 using System.Reflection;
@@ -28,6 +28,7 @@ public partial class SettingsWindow : Window
     private const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string RunValueName = "QuickPalette";
 
+    private Services.GlassShadowWindow? _glassShadow;
     private readonly JsonRepository _repository;
     private readonly ILogger _logger;
     private readonly HotkeyService _hotkeyService;
@@ -74,6 +75,13 @@ public partial class SettingsWindow : Window
             ResizeBorderThickness = new Thickness(0),
             CaptionHeight = 0,
         });
+
+        // Pane 影子窗（Win11）
+        if (Environment.OSVersion.Version.Build >= 22000)
+        {
+            _glassShadow = new Services.GlassShadowWindow(this);
+            _glassShadow.Show();
+        }
 
         // 关于页版本号跟随程序集版本（打包时由 publish.ps1 注入；不再写死版本）
         var version = Assembly.GetExecutingAssembly().GetName().Version;

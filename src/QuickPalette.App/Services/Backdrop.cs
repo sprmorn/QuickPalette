@@ -42,53 +42,25 @@ public static class Backdrop
     }
 
     /// <summary>对窗口开启磨砂（幂等）。
-    /// Win11：DWM 原生亚克力（DWMSBT_TRANSIENTWINDOW，系统真模糊=亚克力板质感）；
-    /// Win10：composition AcrylicBlurBehind。透明窗跳过旧 API（会渲染黑边）。</summary>
+    /// Win11：DWM 原生亚克力（DWMSBT_TRANSIENTWINDOW，系统真模糊）；
+    /// Win10：**不加磨砂**（产品规则：Win10 走纯色版）。</summary>
     public static void Apply(Window window)
     {
         try
         {
+            if (Environment.OSVersion.Version.Build < 22000)
+            {
+                return; // Win10 = 纯色版（不加任何模糊）
+            }
+
             var hwnd = new WindowInteropHelper(window).Handle;
             if (hwnd == IntPtr.Zero)
             {
                 return;
             }
 
-            // Win11 优先：DWM 原生亚克力 backdrop（真模糊；Win10 上调用无效自动回退）
-            if (TrySetDwmBackdrop(hwnd))
-            {
-                return;
-            }
-
-            // Win10 回退：composition acrylic blur behind
-            if (window.AllowsTransparency)
-            {
-                return; // 透明窗+accent=黑边（实测）
-            }
-            var accent = new AccentPolicy
-            {
-                AccentState = AccentEnableAcrylicBlurBehind,
-                AccentFlags = 2,
-                GradientColor = 0x00000000, // tint 由 WPF 半透明背景负责（深浅主题各配 BgGlass）
-                AnimationId = 0,
-            };
-
-            var data = new WindowCompositionAttributeData
-            {
-                Attribute = WcaAccentPolicy,
-                SizeOfData = Marshal.SizeOf(accent),
-                Data = Marshal.AllocHGlobal(Marshal.SizeOf(accent)),
-            };
-
-            try
-            {
-                Marshal.StructureToPtr(accent, data.Data, false);
-                SetWindowCompositionAttribute(hwnd, ref data);
-            }
-            finally
-            {
-                Marshal.FreeHGlobal(data.Data);
-            }
+            // Win11：DWM 原生亚克力 backdrop（真模糊）
+            TrySetDwmBackdrop(hwnd);
         }
         catch (Exception ex)
         {

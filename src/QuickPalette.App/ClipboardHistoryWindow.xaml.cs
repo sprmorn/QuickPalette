@@ -1,4 +1,4 @@
-﻿namespace QuickPalette.App;
+namespace QuickPalette.App;
 
 using System.Diagnostics;
 using System.IO;
@@ -44,8 +44,17 @@ public partial class ClipboardHistoryWindow : Window
         PinButton.Content = Screenshot.ToolbarIcons.Create("ui-pin", 15, (Brush)FindResource("TextSecondary"));
         CloseIconButton.Content = Screenshot.ToolbarIcons.Create("ui-close", 13, (Brush)FindResource("CloseButtonBrush"));
 
+        // Pane 影子窗（Win11）
+        if (Environment.OSVersion.Version.Build >= 22000)
+        {
+            _glassShadow = new Services.GlassShadowWindow(this);
+            _glassShadow.Show();
+        }
+
         Refresh();
     }
+
+    private Services.GlassShadowWindow? _glassShadow;
 
     /// <summary>外部记录新条目后刷新列表</summary>
     public void Refresh()

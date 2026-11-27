@@ -1270,6 +1270,14 @@ public partial class App : System.Windows.Application
                 _logger?.Information("Theme applied: {Theme} -> {Resolved}", theme, resolved);
             }
 
+            // Win10 纯色版（产品规则）：BgGlass 覆盖为 BgWindow 实色——无磨砂、纯色界面
+            if (Environment.OSVersion.Version.Build < 22000 &&
+                System.Windows.Application.Current.Resources["BgWindow"] is System.Windows.Media.Brush bg)
+            {
+                var color = (bg as System.Windows.Media.SolidColorBrush)?.Color ?? System.Windows.Media.Color.FromRgb(0x2B, 0x34, 0x46);
+                System.Windows.Application.Current.Resources["BgGlass"] = new System.Windows.Media.SolidColorBrush(color);
+            }
+
             // 同步窗口与托盘图标到对应主题版本（theme=system 时按实际生效主题选图标）
             _mainWindow?.ApplyIconTheme(theme);
             _trayService?.SetTheme(theme);

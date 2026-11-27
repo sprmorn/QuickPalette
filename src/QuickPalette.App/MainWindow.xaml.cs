@@ -1,4 +1,4 @@
-﻿namespace QuickPalette.App;
+namespace QuickPalette.App;
 
 using System.Diagnostics;
 using System.Globalization;
@@ -80,6 +80,7 @@ public partial class MainWindow : Window
     private readonly IconService _iconService;
     private readonly HiddenItemStore _hiddenItemStore;
     private readonly UsageStore _usageStore;
+    private Services.GlassShadowWindow? _glassShadow;
     private readonly PaletteHostActions _host;
 
     /// <summary>应用池：写时复制（替换整个列表，绝不在原列表上增删，避免与后台搜索枚举并发）</summary>
@@ -125,6 +126,23 @@ public partial class MainWindow : Window
         PaletteHostActions host)
     {
         InitializeComponent();
+
+        // Pane 全配方：Win11 启用玻璃影子窗（双层阴影+高光边+噪点，跟随本窗）
+        if (Environment.OSVersion.Version.Build >= 22000)
+        {
+            _glassShadow = new Services.GlassShadowWindow(this);
+            _glassShadow.Show();
+            IsVisibleChanged += (_, _) =>
+            {
+                try
+                {
+                    _glassShadow.Visibility = Visibility;
+                }
+                catch
+                {
+                }
+            };
+        }
 
         // 普通窗 + 系统圆角（与 Border.CornerRadius 吻合=无黑边）
         System.Windows.Shell.WindowChrome.SetWindowChrome(this, new System.Windows.Shell.WindowChrome
