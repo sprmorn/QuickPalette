@@ -104,7 +104,26 @@ public class FolderJumpPicker : Window
         border.Child = panel;
         Content = border;
 
-        Deactivated += (_, _) => Close();
+        // 失焦关闭——加 250ms 延迟确认（防"一打开就失焦"被瞬间秒杀=表现为不弹面板）
+        Deactivated += (_, _) =>
+        {
+            var t = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+            t.Tick += (_, _) =>
+            {
+                t.Stop();
+                if (!IsActive)
+                {
+                    try
+                    {
+                        Close();
+                    }
+                    catch
+                    {
+                    }
+                }
+            };
+            t.Start();
+        };
         Loaded += (_, _) =>
         {
             var hwnd = new WindowInteropHelper(this).Handle;
