@@ -105,6 +105,12 @@ public sealed class ClipboardLinkMonitor : IDisposable
                 }
             }
 
+            // 自写守卫：程序自己写剪贴板（粘贴/复制回）不记录，防重复条目
+            if (ClipboardWriteGuard.Consume())
+            {
+                return;
+            }
+
             // 复制即附件：无论是否链接都记录（首页呼出短窗口内展示）
             ClipboardAttachment.Record(text, files);
 

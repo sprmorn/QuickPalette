@@ -389,6 +389,12 @@ public partial class SettingsWindow : Window
             MappedFolderBox.Text = _settings.HomeMappedFolder;
             RefreshFoldersEditor();
             RefreshCountdownEditor();
+
+            // 超级中转窗
+            ClipboardHistoryCheckBox.IsChecked = _settings.ClipboardHistoryEnabled;
+            ClipboardHotkeyRecorder.Hotkey = _settings.ClipboardHotkey;
+            DragDockCheckBox.IsChecked = _settings.DragDockEnabled;
+            ClipboardExcludeBox.Text = string.Join(", ", _settings.ClipboardExcludePrograms);
             foreach (ComboBoxItem item in AttachmentWindowBox.Items)
             {
                 if (int.TryParse(item.Tag as string, out var sec) && sec == _settings.AttachmentWindowSeconds)
@@ -1238,6 +1244,16 @@ public partial class SettingsWindow : Window
             _settings.QueryActionsEnabled = QueryActionsCheckBox.IsChecked == true;
             _settings.HomeShowMappedFolder = HomeMappedFolderCheckBox.IsChecked == true;
             _settings.HomeMappedFolder = MappedFolderBox.Text.Trim();
+
+            // 超级中转窗
+            _settings.ClipboardHistoryEnabled = ClipboardHistoryCheckBox.IsChecked == true;
+            _settings.ClipboardHotkey = string.IsNullOrWhiteSpace(ClipboardHotkeyRecorder.Hotkey)
+                ? "Alt+V"
+                : ClipboardHotkeyRecorder.Hotkey.Trim();
+            _settings.DragDockEnabled = DragDockCheckBox.IsChecked == true;
+            _settings.ClipboardExcludePrograms = ClipboardExcludeBox.Text
+                .Split(new[] { ',', '，', ';', '；' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .ToList();
             _settings.AttachmentWindowSeconds = (AttachmentWindowBox.SelectedItem as ComboBoxItem)?.Tag is string tag
                 && int.TryParse(tag, out var sec) ? sec : 10;
 

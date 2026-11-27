@@ -914,6 +914,46 @@
                             </StackPanel>
                         </Border>
 
+                        <!-- 超级中转窗 -->
+                        <Border Background="{DynamicResource BgCard}"
+                                CornerRadius="8"
+                                Padding="15"
+                                Margin="0,0,0,15">
+                            <StackPanel>
+                                <TextBlock Text="超级中转窗"
+                                           Foreground="{DynamicResource TextPrimary}"
+                                           FontSize="14"
+                                           FontWeight="Medium"
+                                           Margin="0,0,0,5"/>
+
+                                <TextBlock Text="呼出后点击条目直接粘贴到原窗口；失焦自动关闭，可钉住；拖文件/文字入暂存坞或面板即可暂存。"
+                                           Foreground="{DynamicResource TextDim2}"
+                                           FontSize="12"
+                                           TextWrapping="Wrap"
+                                           Margin="0,0,0,10"/>
+
+                                <CheckBox x:Name="ClipboardHistoryCheckBox" Content="启用超级中转窗"/>
+
+                                <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                    <TextBlock Text="呼出热键" Foreground="{DynamicResource TextDim2}" FontSize="12"
+                                               VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                    <local:HotkeyRecorderControl x:Name="ClipboardHotkeyRecorder"
+                                                                 xmlns:local="clr-namespace:QuickPalette.App"/>
+                                </StackPanel>
+
+                                <CheckBox x:Name="DragDockCheckBox" Content="拖拽暂存坞（拖动文件/文字时右下角出现暂存窗）"
+                                          Margin="0,12,0,0"/>
+
+                                <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                                    <TextBlock Text="不记录的程序" Foreground="{DynamicResource TextDim2}" FontSize="12"
+                                               VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                    <TextBox x:Name="ClipboardExcludeBox" Width="300"
+                                             VerticalContentAlignment="Center" Padding="6,0" FontSize="12"
+                                             ToolTip="逗号分隔进程名，如 keepass.exe, 1password.exe"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
                     </StackPanel>
                     </ScrollViewer>
                 </TabItem>

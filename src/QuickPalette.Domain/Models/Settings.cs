@@ -197,6 +197,9 @@ public class Settings
     /// <summary>剪贴板历史：不记录的程序（进程名，如 keepass.exe）</summary>
     public List<string> ClipboardExcludePrograms { get; set; } = new();
 
+    /// <summary>超级中转窗：拖拽暂存坞（拖文件/文字时右下角出现暂存窗）</summary>
+    public bool DragDockEnabled { get; set; } = true;
+
     /// <summary>首页：已固定卡片区</summary>
     public bool HomeShowPinned { get; set; } = true;
 

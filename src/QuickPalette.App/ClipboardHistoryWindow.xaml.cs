@@ -30,6 +30,11 @@ public partial class ClipboardHistoryWindow : Window
         _targetHwnd = GetForegroundWindow();
 
         InitializeComponent();
+
+        // SVG 图标（替换 Emoji）：钉住/关闭
+        PinButton.Content = Screenshot.ToolbarIcons.Create("ui-pin", 15, (Brush)FindResource("TextSecondary"));
+        CloseIconButton.Content = Screenshot.ToolbarIcons.Create("ui-close", 13, (Brush)FindResource("CloseButtonBrush"));
+
         Refresh();
     }
 
@@ -85,7 +90,7 @@ public partial class ClipboardHistoryWindow : Window
         var ops = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 6, 0) };
         var pin = new Button
         {
-            Content = item.Pinned ? "📌" : "固定",
+            Content = Screenshot.ToolbarIcons.Create("ui-pin", 12, (Brush)FindResource("TextSecondary")),
             Style = (Style)FindResource("MiniButtonStyle"),
             ToolTip = "固定（不被清空）",
         };
@@ -94,7 +99,7 @@ public partial class ClipboardHistoryWindow : Window
 
         var del = new Button
         {
-            Content = "×",
+            Content = Screenshot.ToolbarIcons.Create("ui-close", 11, (Brush)FindResource("TextSecondary")),
             Style = (Style)FindResource("MiniButtonStyle"),
             Width = 26,
             ToolTip = "删除",
@@ -264,7 +269,7 @@ public partial class ClipboardHistoryWindow : Window
                             list.Add(f);
                         }
 
-                        Clipboard.SetFileDropList(list);
+                        Services.ClipboardWriteGuard.Suppress(); Clipboard.SetFileDropList(list);
                     }
 
                     break;
@@ -278,14 +283,14 @@ public partial class ClipboardHistoryWindow : Window
                         bi.UriSource = new Uri(imgPath);
                         bi.EndInit();
                         bi.Freeze();
-                        Clipboard.SetImage(bi);
+                        Services.ClipboardWriteGuard.Suppress(); Clipboard.SetImage(bi);
                     }
 
                     break;
                 default:
                     if (!string.IsNullOrEmpty(item.Text))
                     {
-                        Clipboard.SetText(item.Text);
+                        Services.ClipboardWriteGuard.Suppress(); Clipboard.SetText(item.Text);
                     }
 
                     break;
@@ -327,8 +332,7 @@ public partial class ClipboardHistoryWindow : Window
     private void Pin_Click(object sender, RoutedEventArgs e)
     {
         _pinned = !_pinned;
-        PinButton.Content = _pinned ? "📌" : "📍";
-        PinButton.Opacity = _pinned ? 1.0 : 0.6;
+        PinButton.Opacity = _pinned ? 1.0 : 0.55;
         ToolTip = _pinned ? "已钉住（点击面板外不关闭）" : "钉住（钉住后点击面板外不关闭）";
     }
 

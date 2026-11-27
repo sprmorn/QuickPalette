@@ -42,6 +42,37 @@ public partial class App : System.Windows.Application
     private HotkeyService? _clipboardHotkeyService;
     private ClipboardHistoryStore? _clipboardHistoryStore;
     private ClipboardHistoryWindow? _clipboardHistoryWindow;
+    private DragDockWatcher? _dragDockWatcher;
+
+    /// <summary>启用/停用拖拽暂存坞</summary>
+    private void ApplyDragDock(bool enabled)
+    {
+        try
+        {
+            if (!enabled)
+            {
+                _dragDockWatcher?.Dispose();
+                _dragDockWatcher = null;
+                return;
+            }
+
+            if (_dragDockWatcher != null)
+            {
+                _dragDockWatcher.Start();
+                return;
+            }
+
+            _dragDockWatcher = new DragDockWatcher(_clipboardHistoryStore!, () =>
+            {
+                Dispatcher.BeginInvoke(() => _clipboardHistoryWindow?.Refresh());
+            });
+            _dragDockWatcher.Start();
+        }
+        catch (Exception ex)
+        {
+            _logger.Warning(ex, "Apply drag dock failed");
+        }
+    }
 
     /// <summary>注册/注销剪贴板历史热键（默认 Alt+V）</summary>
     private void ApplyClipboardHotkey(string hotkey, bool enabled)
@@ -367,6 +398,7 @@ public partial class App : System.Windows.Application
             // 注意：ContentRecorded 接线在 _linkAssistant 创建后进行（见下文）
             _clipboardHistoryStore = new ClipboardHistoryStore(_repository.DataDirectory, _logger);
             ApplyClipboardHotkey(settings.ClipboardHotkey, settings.ClipboardHistoryEnabled);
+            ApplyDragDock(settings.DragDockEnabled);
 
             // 测试/运维入口：--record-test 直接录制一块区域（验证录制 UI/落盘）
             var argv = Environment.GetCommandLineArgs();
@@ -917,6 +949,8 @@ public partial class App : System.Windows.Application
             _deepSeekSearchEnabled = updated.DeepSeekSearchEnabled;
             _currentSettings = updated;
             ApplyFolderJumpHotkey(updated.FolderJumpEnabled);
+            ApplyClipboardHotkey(updated.ClipboardHotkey, updated.ClipboardHistoryEnabled);
+            ApplyDragDock(updated.DragDockEnabled);
 
             // 截图模块热更新（设置 + 截图热键）
             _screenshotService?.UpdateSettings(updated);

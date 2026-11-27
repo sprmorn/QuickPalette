@@ -69,12 +69,12 @@
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
                     <!-- 钉住（点击后失焦不关闭） -->
-                    <Button x:Name="PinButton" Content="📌" Background="Transparent" BorderThickness="0"
+                    <Button x:Name="PinButton" Content="" Background="Transparent" BorderThickness="0"
                             Foreground="{DynamicResource TextSecondary}" FontSize="13"
                             Width="28" Height="26" Cursor="Hand" Click="Pin_Click"
                             ToolTip="钉住（钉住后点击面板外不关闭）" Padding="0"/>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="6,0,0,0">
-                        <TextBlock Text="剪贴板中转站"
+                        <TextBlock Text="超级中转窗"
                                    Foreground="{DynamicResource TextPrimary}"
                                    FontSize="15"
                                    FontWeight="Medium"
@@ -85,9 +85,9 @@
                                    VerticalAlignment="Center"
                                    Margin="8,2,0,0"/>
                     </StackPanel>
-                    <Button Grid.Column="2" Content="×" Background="Transparent"
+                    <Button x:Name="CloseIconButton" Grid.Column="2" Content="" Background="Transparent"
                             Foreground="{DynamicResource CloseButtonBrush}" BorderThickness="0"
-                            FontSize="15" Width="26" Height="26" Cursor="Hand" Click="Close_Click"
+                            Width="26" Height="26" Cursor="Hand" Click="Close_Click"
                             HorizontalAlignment="Right" Padding="0"/>
                 </Grid>
             </Border>

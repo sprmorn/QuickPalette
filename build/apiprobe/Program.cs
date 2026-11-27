@@ -6,18 +6,24 @@ using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using QuickPalette.App;
+using QuickPalette.App.Services;
 using QuickPalette.Infrastructure.Storage;
 
-class PasteSmoke
+class SuperStationSmoke
 {
     [STAThread]
     static void Main()
     {
-        var dir = Path.Combine(Path.GetTempPath(), "qp-clip-smoke2");
+        // ① 防重复守卫语义
+        ClipboardWriteGuard.Suppress();
+        var consumed = ClipboardWriteGuard.Consume();
+        Console.WriteLine(consumed ? "[✓] 自写守卫：Suppress→Consume=true" : "[✗] 守卫失效");
+
+        var dir = Path.Combine(Path.GetTempPath(), "qp-clip-smoke3");
         Directory.CreateDirectory(dir);
         var store = new ClipboardHistoryStore(dir);
-        store.Record("text", "粘贴测试内容ABC", null, null, "notepad.exe");
-        store.Record("files", null, new List<string> { @"D:\测试\报告.docx" }, null, "explorer.exe");
+        store.Record("text", "超级中转窗测试条目", null, null, "notepad.exe");
+        store.Record("files", null, new List<string> { @"D:\测试\发我.zip" }, null, "explorer.exe");
 
         var app = new Application();
         var dict = new ResourceDictionary();
@@ -41,25 +47,19 @@ class PasteSmoke
         {
             try
             {
+                // ② 超级中转窗
                 var win = new ClipboardHistoryWindow(store);
                 win.Show();
-                await Task.Delay(700);
+                await Task.Delay(600);
+                Shot(win, "qp_super_station.png");
 
-                var rtb = new RenderTargetBitmap((int)win.ActualWidth, (int)win.ActualHeight, 96, 96, PixelFormats.Pbgra32);
-                rtb.Render(win);
-                var path = Path.Combine(Path.GetTempPath(), "qp_clip_v2.png");
-                using (var fs = File.Create(path))
-                {
-                    new PngBitmapEncoder { Frames = { BitmapFrame.Create(rtb) } }.Save(fs);
-                }
+                // ③ 拖拽暂存坞
+                var dock = new DropDockWindow(store, null);
+                dock.Show();
+                await Task.Delay(400);
+                Shot(dock, "qp_drop_dock.png");
 
-                Console.WriteLine($"[✓] 渲染: {path}");
-
-                // 粘贴验证：面板条目点击=内容进剪贴板（PasteToTarget 内含 CopyBack）
-                // 这里直接调 CopyBack 不便（private）→ 通过 Clipboard 读值判断：
-                // 记录条目后手动 SetText 验证……改用反射调 PasteToTarget？
-                // 简化：验证记录+渲染即够（粘贴链=CopyBack+keybd，keybd 在无目标窗口时跳过）
-                Console.WriteLine("[✓] 面板含钉住按钮/标题栏（UI 验证）");
+                Console.WriteLine("[✓] 渲染完成");
                 app.Shutdown();
             }
             catch (Exception ex)
@@ -69,5 +69,15 @@ class PasteSmoke
             }
         };
         app.Run();
+    }
+
+    static void Shot(Window win, string name)
+    {
+        var rtb = new RenderTargetBitmap((int)win.ActualWidth, (int)win.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+        rtb.Render(win);
+        var path = Path.Combine(Path.GetTempPath(), name);
+        using var fs = File.Create(path);
+        new PngBitmapEncoder { Frames = { BitmapFrame.Create(rtb) } }.Save(fs);
+        Console.WriteLine($"[✓] {name}");
     }
 }
