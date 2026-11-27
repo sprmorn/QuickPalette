@@ -1,51 +1,89 @@
 using System;
-using System.IO;
 using System.Runtime.InteropServices;
-using System.Text;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Interop;
 using System.Windows.Media;
-using QuickPalette.App.Services;
-using QuickPalette.Infrastructure.Storage;
+using Windows.UI.Composition;
 
-class DropWmSmoke
+class CompositionBackdropSmoke
 {
+    [ComImport, Guid("29E691FA-4567-4DCA-B319-D0F207EBE8AB"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    public interface ICompositorInterop
+    {
+        IntPtr CreateCompositionTargetForHwnd(IntPtr hwnd, [MarshalAs(UnmanagedType.Bool)] bool isTopmost);
+    }
+
+    [ComImport, Guid("A1BEA8BA-D726-4663-8129-6B5E7927FFA6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    public interface ICompositionTargetInterop
+    {
+        void SetRoot(IntPtr visual);
+    }
+
     [STAThread]
     static void Main()
     {
-        var dir = Path.Combine(Path.GetTempPath(), "qp-drop-smoke");
-        Directory.CreateDirectory(dir);
-        var store = new ClipboardHistoryStore(dir);
-        var before = store.GetItems().Count;
-
         var app = new Application();
-        var dict = new ResourceDictionary();
-        dict["BgWindow"] = new SolidColorBrush(Color.FromRgb(0x2B, 0x34, 0x46));
-        dict["BgWindowBorder"] = new SolidColorBrush(Color.FromArgb(0x55, 0xFF, 0xFF, 0xFF));
-        dict["TextPrimary"] = new SolidColorBrush(Colors.White);
-        dict["AccentBrush"] = new SolidColorBrush(Color.FromRgb(0x4C, 0x8D, 0xFF));
-        app.Resources.MergedDictionaries.Add(dict);
-
         app.Startup += async (_, _) =>
         {
             try
             {
-                var dock = new DropDockWindow(store, null);
-                dock.Show();
-                await Task.Delay(400);
+                var win = new Window
+                {
+                    Width = 600,
+                    Height = 400,
+                    WindowStyle = WindowStyle.None,
+                    AllowsTransparency = false, // Composition 目标不能挂 layered 窗口
+                    Background = Brushes.Transparent,
+                    Topmost = true,
+                };
+                win.Show();
+                var hwnd = new WindowInteropHelper(win).Handle;
 
-                var hwnd = new System.Windows.Interop.WindowInteropHelper(dock).Handle;
-                var hDrop = BuildHDrop(new[] { @"D:\测试\拖入文件.docx" });
-                PostMessage(hwnd, 0x0233, hDrop, 0); // WM_DROPFILES
-                await Task.Delay(400);
+                // ① Compositor + interop
+                Console.WriteLine("STEP1: new Compositor");
+                var compositor = new Compositor();
+                Console.WriteLine("STEP2: As<ICompositorInterop>");
+                var interop = WinRT.CastExtensions.As<ICompositorInterop>(compositor);
+                Console.WriteLine("STEP3: CreateCompositionTargetForHwnd");
+                var targetPtr = interop.CreateCompositionTargetForHwnd(hwnd, false);
+                Console.WriteLine("STEP4: GetObjectForIUnknown");
+                var targetInterop = (ICompositionTargetInterop)Marshal.GetObjectForIUnknown(targetPtr);
+                Marshal.Release(targetPtr);
 
-                var after = store.GetItems().Count;
-                Console.WriteLine(after == before + 1
-                    ? "[✓] WM_DROPFILES 处理链成功（新条目已入库）"
-                    : $"[✗] 未入库（before={before} after={after}）");
+                // ② 圆角形状 + BackdropBrush（桌面模糊，Pane 真身）
+                var shape = compositor.CreateSpriteShape();
+                var geom = compositor.CreateRoundedRectangleGeometry();
+                geom.Size = new System.Numerics.Vector2(600, 400);
+                geom.CornerRadius = new System.Numerics.Vector2(24, 24);
+                shape.Geometry = geom;
+                shape.FillBrush = compositor.CreateBackdropBrush();
 
-                var last = store.GetItems()[0];
-                Console.WriteLine($"  新条目: {last.Kind} {string.Join(";", last.Files)} 来源={last.Source}");
+                var sv = compositor.CreateShapeVisual();
+                sv.Size = new System.Numerics.Vector2(600, 400);
+                sv.Shapes.Add(shape);
+
+                // ③ tint 层：圆角 + 主题色 39%
+                var tintShape = compositor.CreateSpriteShape();
+                var tintGeom = compositor.CreateRoundedRectangleGeometry();
+                tintGeom.Size = new System.Numerics.Vector2(600, 400);
+                tintGeom.CornerRadius = new System.Numerics.Vector2(24, 24);
+                tintShape.Geometry = tintGeom;
+                tintShape.FillBrush = compositor.CreateColorBrush(Windows.UI.Color.FromArgb(100, 43, 52, 70));
+                var svTint = compositor.CreateShapeVisual();
+                svTint.Size = new System.Numerics.Vector2(600, 400);
+                svTint.Shapes.Add(tintShape);
+
+                var root = compositor.CreateContainerVisual();
+                root.Children.InsertAtBottom(sv);
+                root.Children.InsertAtTop(svTint);
+
+                var visualPtr = WinRT.MarshalInterface<Windows.UI.Composition.Visual>.FromManaged(root);
+                targetInterop.SetRoot(visualPtr);
+                WinRT.MarshalInterface<Windows.UI.Composition.Visual>.DisposeAbi(visualPtr);
+
+                Console.WriteLine("[✓] Composition backdrop attached");
+                await Task.Delay(6000);
                 app.Shutdown();
             }
             catch (Exception ex)
@@ -56,41 +94,4 @@ class DropWmSmoke
         };
         app.Run();
     }
-
-    // 构造 HDROP：DROPFILES + UTF-16 文件列表（双 null 结尾）
-    static IntPtr BuildHDrop(string[] files)
-    {
-        var sb = new StringBuilder();
-        foreach (var f in files)
-        {
-            sb.Append(f).Append('\0');
-        }
-
-        sb.Append('\0');
-        var fileBytes = Encoding.Unicode.GetBytes(sb.ToString());
-        var total = 20 + fileBytes.Length; // DROPFILES=20 字节
-        var hMem = GlobalAlloc(0x0002 /*GMEM_MOVEABLE*/, (uint)total);
-        var ptr = GlobalLock(hMem);
-        try
-        {
-            // DROPFILES { DWORD pFiles=20; POINT pt(0,0); BOOL fNC=0; BOOL fWide=1; }
-            Marshal.WriteInt32(ptr, 0, 20);
-            Marshal.WriteInt32(ptr, 4, 0);
-            Marshal.WriteInt32(ptr, 8, 0);
-            Marshal.WriteInt32(ptr, 12, 0);
-            Marshal.WriteInt32(ptr, 16, 1); // fWide
-            Marshal.Copy(fileBytes, 0, ptr + 20, fileBytes.Length);
-        }
-        finally
-        {
-            GlobalUnlock(hMem);
-        }
-
-        return hMem;
-    }
-
-    [DllImport("kernel32.dll")] static extern IntPtr GlobalAlloc(uint uFlags, uint dwBytes);
-    [DllImport("kernel32.dll")] static extern IntPtr GlobalLock(IntPtr hMem);
-    [DllImport("kernel32.dll")] static extern bool GlobalUnlock(IntPtr hMem);
-    [DllImport("user32.dll")] static extern bool PostMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
 }

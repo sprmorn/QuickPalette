@@ -47,7 +47,9 @@ public static class Backdrop
         }
     }
 
-    /// <summary>对窗口开启磨砂（幂等）。含三连刷新（100/500/1200ms）抗 DWM 合成时序。</summary>
+    /// <summary>对窗口开启磨砂（幂等）。
+    /// 普通窗：DWM 原生 backdrop + DWM 自动圆角（DWMWCP_ROUND=系统圆角，不可能直角）；
+    /// 透明窗（小窗）：accent。Win10：纯色。</summary>
     public static void Apply(Window window)
     {
         try
@@ -63,18 +65,23 @@ public static class Backdrop
                 return;
             }
 
-            // 禁 DWM 自动圆角（自绘负责）
-            var noRound = 1; // DWMWCP_DO_NOT_ROUND
-            DwmSetWindowAttribute(hwnd, DwmwaWindowCornerPreference, ref noRound, sizeof(int));
+            if (!window.AllowsTransparency)
+            {
+                // 普通窗：DWM 自动圆角 + DWM 原生亚克力（系统级，圆角由 DWM 裁剪）
+                var corner = 2; // DWMWCP_ROUND
+                DwmSetWindowAttribute(hwnd, DwmwaWindowCornerPreference, ref corner, sizeof(int));
 
-            // GDI 窗口区域圆角裁剪（Pane 同款 CreateRoundRectRgn）：
-            // accent 的 tint/blur 画在窗口矩形上——不裁区域=角部主题色直角块！
-            ApplyRoundRegion(window, hwnd);
+                var ok = SetDwmBackdrop(hwnd);
+                Serilog.Log.Information("Backdrop DWM applied to {Win}: {Ok}", window.Title, ok);
+            }
+            else
+            {
+                // 透明窗（小窗）：accent blur behind
+                SetAccent(hwnd);
+                Serilog.Log.Information("Backdrop accent applied to {Win}", window.Title);
+            }
 
-            var ok = SetBackdrop(hwnd);
-            Serilog.Log.Information("Backdrop applied to {Win}: {Ok}", window.Title, ok);
-
-            // 三连刷新：DWM 合成完成后再设一次（Show 瞬间会被 pending='纯色'的根因）
+            // 三连刷新：DWM 合成完成后再设一次（Show 瞬间会被 pending）
             if (Armed.TryAdd(hwnd, 0))
             {
                 var t = new DispatcherTimer();
@@ -91,7 +98,16 @@ public static class Backdrop
                             return;
                         }
 
-                        SetBackdrop(new WindowInteropHelper(window).Handle);
+                        var h = new WindowInteropHelper(window).Handle;
+                        if (!window.AllowsTransparency)
+                        {
+                            SetDwmBackdrop(h);
+                        }
+                        else
+                        {
+                            SetAccent(h);
+                        }
+
                         window.InvalidateVisual();
                         if (ticks >= 4)
                         {
@@ -109,6 +125,48 @@ public static class Backdrop
         catch (Exception ex)
         {
             Serilog.Log.Warning(ex, "Acrylic backdrop apply failed");
+        }
+    }
+
+    /// <summary>DWM backdrop：TRANSIENTWINDOW（Acrylic）→ Mica 回退</summary>
+    private static bool SetDwmBackdrop(IntPtr hwnd)
+    {
+        var v = 3; // DWMSBT_TRANSIENTWINDOW
+        if (DwmSetWindowAttribute(hwnd, DwmwaSystemBackdropType, ref v, sizeof(int)) == 0)
+        {
+            return true;
+        }
+
+        v = 2; // DWMSBT_MAINWINDOW
+        return DwmSetWindowAttribute(hwnd, DwmwaSystemBackdropType, ref v, sizeof(int)) == 0;
+    }
+
+    /// <summary>accent blur behind（透明窗）</summary>
+    private static void SetAccent(IntPtr hwnd)
+    {
+        var accent = new AccentPolicy
+        {
+            AccentState = AccentEnableAcrylicBlurBehind,
+            AccentFlags = 2,
+            GradientColor = GetTintAbgr(),
+            AnimationId = 0,
+        };
+
+        var data = new WindowCompositionAttributeData
+        {
+            Attribute = WcaAccentPolicy,
+            SizeOfData = Marshal.SizeOf(accent),
+            Data = Marshal.AllocHGlobal(Marshal.SizeOf(accent)),
+        };
+
+        try
+        {
+            Marshal.StructureToPtr(accent, data.Data, false);
+            SetWindowCompositionAttribute(hwnd, ref data);
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(data.Data);
         }
     }
 
@@ -157,15 +215,18 @@ public static class Backdrop
                 var h = (int)(window.ActualHeight * GetDpiScale(window));
                 if (w <= 0 || h <= 0)
                 {
+                    Serilog.Log.Warning("Rgn skip: ActualWidth={W} ActualHeight={H}", window.ActualWidth, window.ActualHeight);
                     return;
                 }
 
                 var radius = (int)(20 * GetDpiScale(window)) * 2; // 与 Border CornerRadius=20 一致
                 var rgn = CreateRoundRectRgn(0, 0, w + 1, h + 1, radius, radius);
-                SetWindowRgn(hwnd, rgn, true);
+                var ok = SetWindowRgn(hwnd, rgn, true);
+                Serilog.Log.Information("Rgn set: {W}x{H} radius={R} result={Ok}", w, h, radius, ok);
             }
-            catch
+            catch (Exception ex)
             {
+                Serilog.Log.Warning(ex, "Rgn failed");
             }
         }
 

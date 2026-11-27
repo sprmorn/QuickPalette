@@ -37,8 +37,15 @@ public partial class ClipboardHistoryWindow : Window
         PinButton.Content = Screenshot.ToolbarIcons.Create("ui-pin", 15, (Brush)FindResource("TextSecondary"));
         CloseIconButton.Content = Screenshot.ToolbarIcons.Create("ui-close", 13, (Brush)FindResource("CloseButtonBrush"));
 
-        // Pane 影子窗（Win11）
-        if (Environment.OSVersion.Version.Build >= 22000)
+                System.Windows.Shell.WindowChrome.SetWindowChrome(this, new System.Windows.Shell.WindowChrome
+        {
+            CornerRadius = new CornerRadius(0),
+            GlassFrameThickness = new Thickness(-1),
+            ResizeBorderThickness = new Thickness(0),
+            CaptionHeight = 0,
+        });
+// Pane 影子窗（Win11）
+        if (Environment.OSVersion.Version.Build >= 22000) // 隔离实验：临时禁用影子窗
         {
             _glassShadow = new Services.GlassShadowWindow(this);
             _glassShadow.Show();

@@ -127,8 +127,16 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
 
+        // 普通窗 + 全窗玻璃区（DWM backdrop 透出的关键）
+        System.Windows.Shell.WindowChrome.SetWindowChrome(this, new System.Windows.Shell.WindowChrome
+        {
+            CornerRadius = new CornerRadius(0),
+            GlassFrameThickness = new Thickness(-1),
+            ResizeBorderThickness = new Thickness(0),
+            CaptionHeight = 0,
+        });
         // Pane 全配方：Win11 启用玻璃影子窗（双层阴影+高光边+噪点，跟随本窗）
-        if (Environment.OSVersion.Version.Build >= 22000)
+        if (Environment.OSVersion.Version.Build >= 22000) // 隔离实验：临时禁用影子窗
         {
             _glassShadow = new Services.GlassShadowWindow(this);
             _glassShadow.Show();
@@ -250,7 +258,7 @@ public partial class MainWindow : Window
         UpdateEmptyState(); // 唤起即刷新空态/首页（否则首页只在搜索后才出现）
 
         // 磨砂 backdrop 幂等刷新（启动时机挂不上=纯色；每次唤起重刷确保生效）
-        if (Environment.OSVersion.Version.Build >= 22000)
+        if (Environment.OSVersion.Version.Build >= 22000) // 隔离实验：临时禁用影子窗
         {
             Services.Backdrop.Apply(this);
         }
