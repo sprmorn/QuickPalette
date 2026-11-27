@@ -64,7 +64,21 @@ public partial class App : System.Windows.Application
 
             _dragDockWatcher = new DragDockWatcher(_clipboardHistoryStore!, () =>
             {
-                Dispatcher.BeginInvoke(() => _clipboardHistoryWindow?.Refresh());
+                Dispatcher.BeginInvoke(() =>
+                {
+                    // 拖入暂存坞后：中转窗开着则刷新；被收起则自动现身展示新条目
+                    if (_clipboardHistoryWindow is { IsLoaded: true })
+                    {
+                        _clipboardHistoryWindow.Refresh();
+                    }
+                    else
+                    {
+                        _clipboardHistoryWindow = new ClipboardHistoryWindow(_clipboardHistoryStore!);
+                        _clipboardHistoryWindow.Closed += (_, _) => _clipboardHistoryWindow = null;
+                        _clipboardHistoryWindow.Show();
+                        _clipboardHistoryWindow.Activate();
+                    }
+                });
             });
             _dragDockWatcher.Start();
         }

@@ -394,7 +394,7 @@ public partial class SettingsWindow : Window
             ClipboardHistoryCheckBox.IsChecked = _settings.ClipboardHistoryEnabled;
             ClipboardHotkeyRecorder.Hotkey = _settings.ClipboardHotkey;
             DragDockCheckBox.IsChecked = _settings.DragDockEnabled;
-            ClipboardExcludeBox.Text = string.Join(", ", _settings.ClipboardExcludePrograms);
+            RefreshExcludeEditor();
             foreach (ComboBoxItem item in AttachmentWindowBox.Items)
             {
                 if (int.TryParse(item.Tag as string, out var sec) && sec == _settings.AttachmentWindowSeconds)
@@ -508,6 +508,166 @@ public partial class SettingsWindow : Window
     private void MappedFolderClear_Click(object sender, RoutedEventArgs e)
     {
         MappedFolderBox.Text = string.Empty;
+    }
+
+    /// <summary>刷新「不记录的程序」编辑器</summary>
+    private void RefreshExcludeEditor()
+    {
+        try
+        {
+            ExcludeEditorHost.Children.Clear();
+            foreach (var prog in _settings.ClipboardExcludePrograms.ToList())
+            {
+                var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 4) };
+                row.Children.Add(new TextBlock
+                {
+                    Text = prog,
+                    FontSize = 11.5,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    MaxWidth = 320,
+                    TextTrimming = TextTrimming.CharacterEllipsis,
+                });
+                var del = new Button
+                {
+                    Content = "移除",
+                    Width = 52,
+                    Height = 22,
+                    Margin = new Thickness(10, 0, 0, 0),
+                    Cursor = Cursors.Hand,
+                };
+                var target = prog;
+                del.Click += (_, _) =>
+                {
+                    _settings.ClipboardExcludePrograms.Remove(target);
+                    RefreshExcludeEditor();
+                };
+                row.Children.Add(del);
+                ExcludeEditorHost.Children.Add(row);
+            }
+
+            if (ExcludeEditorHost.Children.Count == 0)
+            {
+                ExcludeEditorHost.Children.Add(new TextBlock
+                {
+                    Text = "（暂无，点击下方添加）",
+                    FontSize = 11,
+                    Foreground = (Brush)FindResource("TextDim2"),
+                });
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.Warning(ex, "Refresh exclude editor failed");
+        }
+    }
+
+    /// <summary>添加排除程序：从运行进程选择 或 浏览 exe 文件</summary>
+    private void ExcludeAdd_Click(object sender, RoutedEventArgs e)
+    {
+        var win = new Window
+        {
+            Title = "添加排除程序",
+            Width = 380,
+            Height = 220,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Owner = this,
+            WindowStyle = WindowStyle.ToolWindow,
+            ResizeMode = ResizeMode.NoResize,
+            Background = (Brush)FindResource("BgWindow"),
+        };
+
+        var panel = new StackPanel { Margin = new Thickness(16) };
+        panel.Children.Add(new TextBlock
+        {
+            Text = "正在运行的程序",
+            FontSize = 12,
+            Foreground = (Brush)FindResource("TextDim2"),
+            Margin = new Thickness(0, 0, 0, 6),
+        });
+
+        // 运行进程下拉（进程名.exe 去重排序）
+        var combo = new ComboBox { Height = 30, FontSize = 12 };
+        try
+        {
+            var names = System.Diagnostics.Process.GetProcesses()
+                .Select(p =>
+                {
+                    try
+                    {
+                        return p.ProcessName + ".exe";
+                    }
+                    catch
+                    {
+                        return null;
+                    }
+                })
+                .Where(n => n != null)
+                .Select(n => n!)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            foreach (var n in names)
+            {
+                combo.Items.Add(n);
+            }
+
+            if (combo.Items.Count > 0)
+            {
+                combo.SelectedIndex = 0;
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.Warning(ex, "List processes failed");
+        }
+
+        panel.Children.Add(combo);
+
+        var browse = new Button
+        {
+            Content = "浏览 exe 文件…",
+            Width = 130,
+            Height = 26,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Margin = new Thickness(0, 10, 0, 0),
+            Cursor = Cursors.Hand,
+        };
+        browse.Click += (_, _) =>
+        {
+            var dlg = new Microsoft.Win32.OpenFileDialog
+            {
+                Title = "选择要排除的程序",
+                Filter = "程序 (*.exe)|*.exe",
+            };
+            if (dlg.ShowDialog() == true)
+            {
+                combo.Items.Add(System.IO.Path.GetFileName(dlg.FileName));
+                combo.SelectedIndex = combo.Items.Count - 1;
+            }
+        };
+        panel.Children.Add(browse);
+
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 16, 0, 0) };
+        var ok = new Button { Content = "添加", Width = 72, Height = 28, Margin = new Thickness(0, 0, 8, 0), Cursor = Cursors.Hand };
+        var cancel = new Button { Content = "取消", Width = 72, Height = 28, Cursor = Cursors.Hand };
+        buttons.Children.Add(ok);
+        buttons.Children.Add(cancel);
+        panel.Children.Add(buttons);
+        win.Content = panel;
+
+        ok.Click += (_, _) =>
+        {
+            if (combo.SelectedItem is string prog && !string.IsNullOrWhiteSpace(prog)
+                && !_settings.ClipboardExcludePrograms.Contains(prog, StringComparer.OrdinalIgnoreCase))
+            {
+                _settings.ClipboardExcludePrograms.Add(prog);
+                RefreshExcludeEditor();
+            }
+
+            win.Close();
+        };
+        cancel.Click += (_, _) => win.Close();
+        win.ShowDialog();
     }
 
     /// <summary>刷新「倒计时」编辑器列表</summary>
@@ -1251,9 +1411,7 @@ public partial class SettingsWindow : Window
                 ? "Alt+V"
                 : ClipboardHotkeyRecorder.Hotkey.Trim();
             _settings.DragDockEnabled = DragDockCheckBox.IsChecked == true;
-            _settings.ClipboardExcludePrograms = ClipboardExcludeBox.Text
-                .Split(new[] { ',', '，', ';', '；' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                .ToList();
+            // 排除程序列表由编辑器实时维护（RefreshExcludeEditor/ExcludeAdd_Click）
             _settings.AttachmentWindowSeconds = (AttachmentWindowBox.SelectedItem as ComboBoxItem)?.Tag is string tag
                 && int.TryParse(tag, out var sec) ? sec : 10;
 
