@@ -41,24 +41,30 @@ public static class Backdrop
         }
     }
 
-    /// <summary>对窗口开启 acrylic 磨砂（幂等）。
-    /// 注意：透明窗（AllowsTransparency）与 accent 冲突会渲染黑边——自动跳过。</summary>
+    /// <summary>对窗口开启磨砂（幂等）。
+    /// Win11：DWM 原生亚克力（DWMSBT_TRANSIENTWINDOW，系统真模糊=亚克力板质感）；
+    /// Win10：composition AcrylicBlurBehind。透明窗跳过旧 API（会渲染黑边）。</summary>
     public static void Apply(Window window)
     {
         try
         {
-            if (window.AllowsTransparency)
-            {
-                return; // 透明窗+accent=黑边（实测），保持原半透明样式
-            }
-
             var hwnd = new WindowInteropHelper(window).Handle;
             if (hwnd == IntPtr.Zero)
             {
                 return;
             }
 
-            // AcrylicBlurBehind：整窗背后系统级磨砂（Win10 1803+ / Win11 全支持）
+            // Win11 优先：DWM 原生亚克力 backdrop（真模糊；Win10 上调用无效自动回退）
+            if (TrySetDwmBackdrop(hwnd))
+            {
+                return;
+            }
+
+            // Win10 回退：composition acrylic blur behind
+            if (window.AllowsTransparency)
+            {
+                return; // 透明窗+accent=黑边（实测）
+            }
             var accent = new AccentPolicy
             {
                 AccentState = AccentEnableAcrylicBlurBehind,
@@ -92,6 +98,30 @@ public static class Backdrop
 
     private const int AccentEnableAcrylicBlurBehind = 4;
     private const int WcaAccentPolicy = 19;
+
+    /// <summary>Win11 DWM 原生亚克力（DWMSBT_TRANSIENTWINDOW=3）；Win10 无效返回 false</summary>
+    private static bool TrySetDwmBackdrop(IntPtr hwnd)
+    {
+        try
+        {
+            if (Environment.OSVersion.Version.Build < 22000)
+            {
+                return false; // Win10
+            }
+
+            var value = 3; // DWMSBT_TRANSIENTWINDOW = 亚克力磨砂
+            return DwmSetWindowAttribute(hwnd, DwmwaSystemBackdropType, ref value, sizeof(int)) == 0;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private const int DwmwaSystemBackdropType = 38;
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
 
     [StructLayout(LayoutKind.Sequential)]
     private struct AccentPolicy
