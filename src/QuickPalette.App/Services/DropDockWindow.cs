@@ -11,13 +11,18 @@ using QuickPalette.App.Screenshot;
 using QuickPalette.Infrastructure.Storage;
 
 /// <summary>
-/// 拖拽暂存坞（屏幕右下角小窗）：拖动文件/文字时出现"拖动到此处暂存至中转站"，
-/// 松手落入即记录。显示/隐藏由 DragDockWatcher 按鼠标拖动状态驱动。
+/// 拖拽暂存坞（屏幕右下角小窗）：真拖动（文件/文字 OLE 拖放）悬至坞上方时现形，
+/// 落入即记录。显示由 DragDockWatcher 鼠标钩子驱动"武装态"+ OLE DragEnter 确认：
+/// 【实证 2026-11-27 探针 v4】待命=Hidden（不吞角落点击）；拖动中=Visible+Opacity=0
+/// （隐形但 OLE 可命中，T2 实证 DragEnter 正常）；DragEnter=现形（只有真拖才会到这一步，
+/// 拖窗口/框选/拖滑块永不现形）；构造即 Opacity=0 → 启动零闪。
 /// </summary>
 public class DropDockWindow : Window
 {
     private readonly ClipboardHistoryStore _store;
     private readonly Action? _onStored;
+    private DateTime _lastStoredAt = DateTime.MinValue;
+    private DispatcherTimer? _hideTimer;
 
     public DropDockWindow(ClipboardHistoryStore store, Action? onStored = null)
     {
@@ -26,8 +31,9 @@ public class DropDockWindow : Window
 
         Title = "暂存坞";
         WindowStyle = WindowStyle.None;
-        // 关键：不用 AllowsTransparency（layered 窗口与拖放机制不兼容——
-        // 实测 OLE 与 WM_DROPFILES 在透明窗上均无法触发）
+        // （历史注释"透明窗拖放失效"已被 2026-11-27 探针 v4 证伪：AllowsTransparency/Opacity=0
+        // 窗口 OLE DragEnter 实测正常；当年真凶是"拖动中移动窗口"。此处保持 AllowsTransparency=false
+        // 只因无需透明，非拖放限制。）
         AllowsTransparency = false;
         Background = (Brush)FindResource("BgWindow");
         ShowInTaskbar = false;
@@ -35,7 +41,9 @@ public class DropDockWindow : Window
         AllowDrop = true;
         Width = 280;
         Height = 92;
-        ShowActivated = true;
+        // 启动零闪关键：构造即全透明，Show() 首帧渲染的就是透明（旧版 Opacity=1 起步 → 右下角一闪）
+        Opacity = 0;
+        Visibility = Visibility.Hidden;
 
         // Win11 系统圆角（普通窗口下自动；WindowChrome 显式保底）
         System.Windows.Shell.WindowChrome.SetWindowChrome(this, new System.Windows.Shell.WindowChrome
@@ -74,13 +82,15 @@ public class DropDockWindow : Window
         border.Child = stack;
         Content = border;
 
-        // 拖放事件挂 Border（元素级最可靠）+ Window 级双保险
-        border.DragEnter += Window_DragOver;
+        // 拖放事件挂 Border（元素级最可靠）+ Window 级双保险。
+        // DragEnter=真拖动确认（探针 v4 实证文件/文字拖均送达）→ 现形；DragLeave → 延迟收起
+        border.DragEnter += (_, e) => { Serilog.Log.Information("DockState: DragEnter(Border)"); Window_DragOver(this, e); ShowInPlace(); };
         border.DragOver += Window_DragOver;
-        border.DragLeave += (_, _) => ResetHighlight(border);
+        border.DragLeave += (_, _) => { ResetHighlight(border); Serilog.Log.Information("DockState: DragLeave(Border)"); ScheduleHide(); };
         border.Drop += Window_Drop;
-        DragEnter += Window_DragOver;
+        DragEnter += (_, e) => { Serilog.Log.Information("DockState: DragEnter(Window)"); Window_DragOver(this, e); ShowInPlace(); };
         DragOver += Window_DragOver;
+        DragLeave += (_, _) => { Serilog.Log.Information("DockState: DragLeave(Window)"); ScheduleHide(); };
         Drop += Window_Drop;
 
         Loaded += (_, _) =>
@@ -90,8 +100,58 @@ public class DropDockWindow : Window
             var area = SystemParameters.WorkArea;
             Left = area.Right - Width - 16;
             Top = area.Bottom - Height - 16;
-            MoveAway(); // 待命：全透明+不命中（对用户不可见、不挡任何拖放）
+            Disarm(); // 待命：Hidden（不吞角落点击；构造已 Opacity=0，启动零闪）
         };
+    }
+
+    /// <summary>武装态（鼠标按下并移动时由钩子延迟调用）：Visible+Opacity=0。
+    /// 不可见但可被 OLE 命中（探针 v4 T2 实证）——此刻鼠标按住不存在"点击透传"需求，无副作用。
+    /// 延迟一拍调用很重要：保证发起拖动的那次点击先送达原窗口。</summary>
+    public void Arm()
+    {
+        Visibility = Visibility.Visible;
+        IsHitTestVisible = true; // 不能 false——T1 实证 IsHitTestVisible=false 会挡 OLE 命中
+        Opacity = 0;
+        Serilog.Log.Information("DockState: Arm(Visible+alpha0)");
+    }
+
+    /// <summary>解除武装（松手后调用）：Hidden=不可见、不吞点击、不参与任何命中。</summary>
+    public void Disarm()
+    {
+        _hideTimer?.Stop();
+        Opacity = 0;
+        Visibility = Visibility.Hidden;
+        Serilog.Log.Information("DockState: Disarm(Hidden)");
+    }
+
+    /// <summary>现形（仅 OLE DragEnter=真文件/文字拖动悬至坞上时调用）：显示并接收命中。窗口位置不动。</summary>
+    public void ShowInPlace()
+    {
+        _hideTimer?.Stop();
+        Visibility = Visibility.Visible;
+        IsHitTestVisible = true;
+        Opacity = 1;
+        Serilog.Log.Information("DockState: ShowInPlace(alpha1) ★真拖确认");
+    }
+
+    /// <summary>视觉收起（拖出/落入后调用）：透明但保持武装，直到钩子 Disarm。</summary>
+    public void MoveAway()
+    {
+        Opacity = 0;
+        Serilog.Log.Information("DockState: MoveAway(alpha0)");
+    }
+
+    /// <summary>延迟视觉收起（拖出边缘的 Enter/Leave 抖动抑制）</summary>
+    private void ScheduleHide()
+    {
+        _hideTimer?.Stop();
+        _hideTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+        _hideTimer.Tick += (_, _) =>
+        {
+            _hideTimer.Stop();
+            MoveAway();
+        };
+        _hideTimer.Start();
     }
 
     /// <summary>Win32 shell 拖放（WM_DROPFILES）：对 layered/topmost 窗口 100% 可靠，
@@ -140,8 +200,9 @@ public class DropDockWindow : Window
 
                 DragFinish(hDrop);
 
-                if (files.Count > 0)
+                if (files.Count > 0 && (DateTime.Now - _lastStoredAt).TotalMilliseconds > 800)
                 {
+                    _lastStoredAt = DateTime.Now;
                     _store.Record("files", null, files, null, "拖入暂存坞");
                     Serilog.Log.Information("Drop dock stored {Count} files (WM_DROPFILES)", files.Count);
                     ShowStoredFeedback();
@@ -180,6 +241,8 @@ public class DropDockWindow : Window
                         catch
                         {
                         }
+
+                        MoveAway(); // 反馈结束视觉收起
                     };
                     t.Start();
                 }
@@ -188,22 +251,6 @@ public class DropDockWindow : Window
         catch
         {
         }
-    }
-
-    /// <summary>现形（拖动开始时调用）：显示并接收命中。窗口位置不动。</summary>
-    public void ShowInPlace()
-    {
-        Visibility = Visibility.Visible;
-        Opacity = 1;
-        IsHitTestVisible = true;
-    }
-
-    /// <summary>待命（松手后调用）：隐藏（Hidden=不渲染无黑块、不参与命中）。</summary>
-    public void MoveAway()
-    {
-        IsHitTestVisible = false;
-        Opacity = 0;
-        Visibility = Visibility.Hidden;
     }
 
     private void Window_DragOver(object sender, DragEventArgs e)
@@ -228,6 +275,7 @@ public class DropDockWindow : Window
             var stored = false;
             if (e.Data.GetData(DataFormats.FileDrop) is string[] files && files.Length > 0)
             {
+                _lastStoredAt = DateTime.Now;
                 _store.Record("files", null, files.ToList(), null, "拖入暂存坞");
                 stored = true;
             }
@@ -236,6 +284,7 @@ public class DropDockWindow : Window
                 var text = e.Data.GetData(DataFormats.UnicodeText) as string ?? e.Data.GetData(DataFormats.Text) as string;
                 if (!string.IsNullOrWhiteSpace(text))
                 {
+                    _lastStoredAt = DateTime.Now;
                     _store.Record("text", text, null, null, "拖入暂存坞");
                     stored = true;
                 }
@@ -324,18 +373,19 @@ public class DropDockWindow : Window
     private static extern void DragFinish(IntPtr hDrop);
 }
 /// <summary>
-/// 拖动状态观察者：**WH_MOUSE_LL 低级鼠标钩子**（豆包提示的方向）。
-/// GetAsyncKeyState 在 OLE 拖动期间会误报松手（暂存坞拖动中途消失的根因），
-/// 低级钩子直接收真实的 down/move/up 事件，拖动期间照样可靠。
+/// 拖动状态观察者：WH_MOUSE_LL 低级鼠标钩子只负责"武装/解除"，不再做拖动判定——
+/// 【探针 v4 定案】真拖动的确认信号是 OLE DragEnter（只有文件/文字真拖才会触发）。
+/// 钩子在"鼠标按下+移动"时把坞切成 Visible+Opacity=0（隐形但 OLE 可命中，拖动中无点击可吞），
+/// 真拖悬至坞上 → DragEnter 现形；拖窗口/框选等伪拖动全程隐形不现形。
+/// 触发必须延迟一拍（BeginInvoke），保证发起拖动的那次点击先送达原窗口。
 /// </summary>
 public class DragDockWatcher : IDisposable
 {
     private readonly DropDockWindow _dock;
     private IntPtr _hook;
     private LowLevelMouseProc? _proc; // 防 GC 回收钩子委托
-    private POINT _pressAt;
     private bool _pressTracked;
-    private bool _dragging;
+    private bool _armed;
     private DispatcherTimer? _settleTimer;
 
     public DragDockWatcher(ClipboardHistoryStore store, Action? onStored)
@@ -347,10 +397,10 @@ public class DragDockWatcher : IDisposable
     {
         if (!_dock.IsVisible)
         {
-            _dock.Show();
+            _dock.Show(); // 构造已 Opacity=0：首帧即透明，无启动闪现
         }
 
-        _dock.MoveAway(); // 初始待命
+        _dock.Disarm(); // 初始待命：Hidden
 
         if (_hook == IntPtr.Zero)
         {
@@ -367,33 +417,36 @@ public class DragDockWatcher : IDisposable
     /// <summary>强制收起（如设置关闭该功能）</summary>
     public void HideDock()
     {
-        _dock.MoveAway();
-        _dragging = false;
+        _dock.Disarm();
+        _pressTracked = false;
+        _armed = false;
     }
 
-    private void OnDragBegin()
+    private void OnArm()
     {
-        if (!_dragging)
+        if (!_armed)
         {
-            _dragging = true;
-            _dock.ShowInPlace();
-            Serilog.Log.Debug("DragDock: drag begin");
+            _armed = true;
+            _dock.Arm();
+            Serilog.Log.Information("DragDock: armed (invisible, OLE-hit-testable)");
         }
     }
 
     private void OnDragEnd()
     {
         _settleTimer?.Stop();
-        _settleTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(600) };
+        _settleTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
         _settleTimer.Tick += (_, _) =>
         {
             _settleTimer.Stop();
-            _dragging = false;
-            _dock.MoveAway();
-            Serilog.Log.Debug("DragDock: drag end, dock hidden");
+            _armed = false;
+            _dock.Disarm();
+            Serilog.Log.Information("DragDock: button up, dock disarmed");
         };
         _settleTimer.Start();
     }
+
+    private int _hookLogBudget = 8; // 诊断期采样：只记前几个事件
 
     private IntPtr MouseProc(int nCode, IntPtr wParam, IntPtr lParam)
     {
@@ -402,31 +455,32 @@ public class DragDockWatcher : IDisposable
             if (nCode >= 0)
             {
                 var msg = (int)wParam;
-                var data = Marshal.PtrToStructure<MSLLHOOKSTRUCT>(lParam);
+                if (_hookLogBudget > 0)
+                {
+                    _hookLogBudget--;
+                    Serilog.Log.Information("DragDock hook msg=0x{Msg:X4} press={Press} armed={Armed}", msg, _pressTracked, _armed);
+                }
 
                 switch (msg)
                 {
                     case WmLbuttondown:
-                        _pressAt = data.pt;
+                    case WmRbuttondown:
                         _pressTracked = true;
                         break;
                     case WmMousemove:
-                        if (_pressTracked && !_dragging)
+                        // 按下后首次移动 → 延迟武装（发起拖动的点击已先送达原窗口）
+                        if (_pressTracked && !_armed)
                         {
-                            var dx = data.pt.X - _pressAt.X;
-                            var dy = data.pt.Y - _pressAt.Y;
-                            if ((dx * dx) + (dy * dy) > 100 * 100)
-                            {
-                                _dock.Dispatcher.BeginInvoke(OnDragBegin);
-                            }
+                            _dock.Dispatcher.BeginInvoke(OnArm);
                         }
 
                         break;
                     case WmLbuttonup:
+                    case WmRbuttonup:
                         if (_pressTracked)
                         {
                             _pressTracked = false;
-                            if (_dragging)
+                            if (_armed)
                             {
                                 _dock.Dispatcher.BeginInvoke(OnDragEnd);
                             }
@@ -468,23 +522,8 @@ public class DragDockWatcher : IDisposable
     private const int WmMousemove = 0x0200;
     private const int WmLbuttondown = 0x0201;
     private const int WmLbuttonup = 0x0202;
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct POINT
-    {
-        public int X;
-        public int Y;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct MSLLHOOKSTRUCT
-    {
-        public POINT pt;
-        public uint mouseData;
-        public uint flags;
-        public uint time;
-        public nuint dwExtraInfo;
-    }
+    private const int WmRbuttondown = 0x0204;
+    private const int WmRbuttonup = 0x0205;
 
     private delegate IntPtr LowLevelMouseProc(int nCode, IntPtr wParam, IntPtr lParam);
 
