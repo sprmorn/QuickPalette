@@ -1,6 +1,7 @@
 namespace QuickPalette.App.Services;
 
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -72,6 +73,94 @@ public class DropDockWindow : Window
         Drop += Window_Drop;
 
         Loaded += (_, _) => MoveAway(); // 常驻屏外待命（OLE 拖放只认拖动开始前已存在的窗口）
+    }
+
+    /// <summary>Win32 shell 拖放（WM_DROPFILES）：对 layered/topmost 窗口 100% 可靠，
+    /// 不依赖 WPF OLE 拖放（本窗口上 OLE 实测不通）。</summary>
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        try
+        {
+            var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+            DragAcceptFiles(hwnd, true);
+            System.Windows.Interop.HwndSource.FromHwnd(hwnd)?.AddHook(WndProc);
+        }
+        catch (Exception ex)
+        {
+            Serilog.Log.Warning(ex, "DragAcceptFiles init failed");
+        }
+    }
+
+    private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg == WmDropfiles)
+        {
+            handled = true;
+            try
+            {
+                var hDrop = wParam;
+                var count = DragQueryFile(hDrop, 0xFFFFFFFF, null, 0);
+                var files = new List<string>();
+                for (uint i = 0; i < count; i++)
+                {
+                    var sb = new StringBuilder(1024);
+                    if (DragQueryFile(hDrop, i, sb, 1024) > 0)
+                    {
+                        files.Add(sb.ToString());
+                    }
+                }
+
+                DragFinish(hDrop);
+
+                if (files.Count > 0)
+                {
+                    _store.Record("files", null, files, null, "拖入暂存坞");
+                    Serilog.Log.Information("Drop dock stored {Count} files (WM_DROPFILES)", files.Count);
+                    ShowStoredFeedback();
+                    _onStored?.Invoke();
+                }
+            }
+            catch (Exception ex)
+            {
+                Serilog.Log.Warning(ex, "WM_DROPFILES handle failed");
+            }
+        }
+
+        return IntPtr.Zero;
+    }
+
+    /// <summary>落入成功视觉反馈："已暂存 ✓"</summary>
+    private void ShowStoredFeedback()
+    {
+        try
+        {
+            if (Content is Border b)
+            {
+                ResetHighlight(b);
+                var hint = FindHint(b);
+                if (hint != null)
+                {
+                    hint.Text = "已暂存 ✓";
+                    var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(900) };
+                    t.Tick += (_, _) =>
+                    {
+                        t.Stop();
+                        try
+                        {
+                            hint.Text = "拖动到此处暂存至中转站";
+                        }
+                        catch
+                        {
+                        }
+                    };
+                    t.Start();
+                }
+            }
+        }
+        catch
+        {
+        }
     }
 
     /// <summary>移入右下角（拖动中调用）</summary>
@@ -191,6 +280,17 @@ public class DropDockWindow : Window
 
         return null;
     }
+
+    private const int WmDropfiles = 0x0233;
+
+    [DllImport("shell32.dll")]
+    private static extern void DragAcceptFiles(IntPtr hWnd, bool fAccept);
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    private static extern uint DragQueryFile(IntPtr hDrop, uint iFile, StringBuilder? lpszFile, uint cch);
+
+    [DllImport("shell32.dll")]
+    private static extern void DragFinish(IntPtr hDrop);
 }
 
 /// <summary>
