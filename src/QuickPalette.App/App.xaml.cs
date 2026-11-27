@@ -206,6 +206,7 @@ public partial class App : System.Windows.Application
             }
 
             // 多窗口：选择器（失焦自动关；未选则不动对话框）
+            _logger.Information("Folder jump picker: {Count} explorers, dialog=0x{Dialog:X}", targets.Count, dialog.ToInt64());
             var picker = new FolderJumpPicker(targets, dialog);
             picker.Show();
             picker.Activate();
