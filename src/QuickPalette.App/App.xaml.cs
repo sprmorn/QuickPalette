@@ -62,6 +62,19 @@ public partial class App : System.Windows.Application
                 return;
             }
 
+            // 提权自检：管理员运行时 UIPI 拦截普通权限拖入（鼠标=禁止图标）——与安装器首次运行同根，日志直证
+            try
+            {
+                using var id = System.Security.Principal.WindowsIdentity.GetCurrent();
+                if (new System.Security.Principal.WindowsPrincipal(id).IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator))
+                {
+                    _logger.Warning("QuickPalette 正以管理员运行：UIPI 会拦截普通权限的拖入（暂存坞显示禁止图标），建议以普通权限运行");
+                }
+            }
+            catch
+            {
+            }
+
             _dragDockWatcher = new DragDockWatcher(_clipboardHistoryStore!, () =>
             {
                 Dispatcher.BeginInvoke(() =>

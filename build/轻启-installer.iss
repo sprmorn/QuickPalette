@@ -54,7 +54,9 @@ Name: "{autodesktop}\轻启"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopi
 ; 注册索引服务计划任务（按需触发 + 最高权限）：此后主程序启动索引服务走任务计划静默提权，不再弹 UAC；
 ; 任务缺失/不可用时主程序自动回退 UAC 启动（便携版场景）
 Filename: "{sys}\schtasks.exe"; Parameters: "/Create /F /TN ""QuickPalette\FileIndexWorker"" /TR ""\""{app}\QuickPalette.FileIndexWorker.exe\"" --parent auto"" /SC ONCE /ST 00:00 /RL HIGHEST"; Flags: runhidden
-Filename: "{app}\{#MyAppExeName}"; Description: "运行轻启"; Flags: nowait postinstall skipifsilent
+; "运行轻启"必须经 explorer.exe 降权启动：直接启动会继承安装器的管理员权限，
+; UIPI 将拦截普通权限窗口的拖入（暂存坞=禁止图标，1.8.97 实证根治，勿改回直启）
+Filename: "{sys}\explorer.exe"; Parameters: """{app}\{#MyAppExeName}"""; Description: "运行轻启"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]
 ; 卸载时尝试结束正在运行的实例（含索引服务，避免文件被占用）

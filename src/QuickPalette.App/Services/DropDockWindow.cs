@@ -21,6 +21,8 @@ public class DropDockWindow : Window
 {
     private readonly ClipboardHistoryStore _store;
     private readonly Action? _onStored;
+    private readonly Brush _solidBg;
+    private readonly Border _border;
     private DateTime _lastStoredAt = DateTime.MinValue;
     private DispatcherTimer? _hideTimer;
 
@@ -31,18 +33,19 @@ public class DropDockWindow : Window
 
         Title = "暂存坞";
         WindowStyle = WindowStyle.None;
-        // （历史注释"透明窗拖放失效"已被 2026-11-27 探针 v4 证伪：AllowsTransparency/Opacity=0
-        // 窗口 OLE DragEnter 实测正常；当年真凶是"拖动中移动窗口"。此处保持 AllowsTransparency=false
-        // 只因无需透明，非拖放限制。）
         AllowsTransparency = false;
-        Background = (Brush)FindResource("BgWindow");
+        _solidBg = (Brush)FindResource("BgWindow");
+        Background = _solidBg;
         ShowInTaskbar = false;
         Topmost = true;
         AllowDrop = true;
         Width = 280;
         Height = 92;
-        // 启动零闪关键：构造即全透明，Show() 首帧渲染的就是透明（旧版 Opacity=1 起步 → 右下角一闪）
-        Opacity = 0;
+        // 常驻右下角真实位置（构造即定，此后永不移动——拖动中移动窗口会让系统拖放命中失灵）
+        var area = SystemParameters.WorkArea;
+        Left = area.Right - Width - 16;
+        Top = area.Bottom - Height - 16;
+        // 启动零闪：构造即 Hidden，且永不 Show()（EnsureHandle 建句柄不显示）
         Visibility = Visibility.Hidden;
 
         // Win11 系统圆角（普通窗口下自动；WindowChrome 显式保底）
@@ -80,6 +83,7 @@ public class DropDockWindow : Window
         };
         stack.Children.Add(hint);
         border.Child = stack;
+        _border = border;
         Content = border;
 
         // 拖放事件挂 Border（元素级最可靠）+ Window 级双保险。
@@ -95,50 +99,69 @@ public class DropDockWindow : Window
 
         Loaded += (_, _) =>
         {
-            Backdrop.Apply(this); // 磨砂玻璃（系统合成，零内存）
-            // 常驻右下角真实位置（此后永不移动——拖动中移动窗口会让系统拖放命中失灵）
-            var area = SystemParameters.WorkArea;
-            Left = area.Right - Width - 16;
-            Top = area.Bottom - Height - 16;
-            Disarm(); // 待命：Hidden（不吞角落点击；构造已 Opacity=0，启动零闪）
+            // 不再 Backdrop.Apply（1.8.97 实证根治）：accent 合成层不受 WPF Opacity=0 管辖，
+            // 武装态（Visible+alpha0）会漏画成白色窗、启动 Show→Disarm 间隙快闪——白窗与快闪同根于此。
+            // 本窗背景 BgWindow 是不透明实色，blur 本就藏在底色之下，去掉零视觉损失。
+            // Win11 圆角由 WindowChrome CornerRadius=12 保障。
+            Disarm();
         };
     }
 
-    /// <summary>武装态（鼠标按下并移动时由钩子延迟调用）：Visible+Opacity=0。
-    /// 不可见但可被 OLE 命中（探针 v4 T2 实证）——此刻鼠标按住不存在"点击透传"需求，无副作用。
+    /// <summary>创建窗口句柄但不显示（EnsureHandle）——启动零闪的终极解法：
+    /// Show() 首帧会画出窗体底色（快闪实证帧），EnsureHandle 无 WS_VISIBLE，
+    /// 直到 Arm() 首次显示为止屏幕上零像素。OnSourceInitialized 在此触发（DragAcceptFiles/WndProc 就绪）。</summary>
+    public void CreateHidden()
+    {
+        _ = new System.Windows.Interop.WindowInteropHelper(this).EnsureHandle();
+    }
+
+    /// <summary>武装态（鼠标按下并移动时由钩子延迟调用）：贴"背景截图底板"伪装隐形。
+    /// 【1.8.97 根治实证】Windows 在 OLE 拖动循环期间挂起 layered 窗口的透明合成——
+    /// Opacity=0 武装态会露馅成白色窗体（用户实拍+探针双实证）；故放弃透明魔法，
+    /// 改用不透明窗口+身后像素底板：视觉=不存在，OLE 命中=正常。
     /// 延迟一拍调用很重要：保证发起拖动的那次点击先送达原窗口。</summary>
     public void Arm()
     {
+        var plate = CaptureBackground();
+        if (plate != null)
+        {
+            Background = new ImageBrush(plate) { Stretch = Stretch.Fill };
+        }
+
+        _border.Visibility = Visibility.Collapsed; // 藏起图标/文案，只留底板
         Visibility = Visibility.Visible;
-        IsHitTestVisible = true; // 不能 false——T1 实证 IsHitTestVisible=false 会挡 OLE 命中
-        Opacity = 0;
-        Serilog.Log.Information("DockState: Arm(Visible+alpha0)");
+        IsHitTestVisible = true; // 不能 false——探针 v4 T1 实证 IsHitTestVisible=false 会挡 OLE 命中
+        Serilog.Log.Information("DockState: Arm(底板伪装) plate={Has}", plate != null);
     }
 
     /// <summary>解除武装（松手后调用）：Hidden=不可见、不吞点击、不参与任何命中。</summary>
     public void Disarm()
     {
         _hideTimer?.Stop();
-        Opacity = 0;
         Visibility = Visibility.Hidden;
+        _border.Visibility = Visibility.Visible;
+        Background = _solidBg;
         Serilog.Log.Information("DockState: Disarm(Hidden)");
     }
 
-    /// <summary>现形（仅 OLE DragEnter=真文件/文字拖动悬至坞上时调用）：显示并接收命中。窗口位置不动。</summary>
+    /// <summary>现形（仅 OLE DragEnter=真文件/文字拖动悬至坞上时调用）：真坞面板。窗口位置不动。</summary>
     public void ShowInPlace()
     {
         _hideTimer?.Stop();
         Visibility = Visibility.Visible;
         IsHitTestVisible = true;
-        Opacity = 1;
-        Serilog.Log.Information("DockState: ShowInPlace(alpha1) ★真拖确认");
+        Background = _solidBg;
+        _border.Visibility = Visibility.Visible;
+        Serilog.Log.Information("DockState: ShowInPlace ★真拖确认");
     }
 
-    /// <summary>视觉收起（拖出/落入后调用）：透明但保持武装，直到钩子 Disarm。</summary>
+    /// <summary>视觉收起（拖出/落入后调用）：回到底板伪装（若仍武装），直到钩子 Disarm。</summary>
     public void MoveAway()
     {
-        Opacity = 0;
-        Serilog.Log.Information("DockState: MoveAway(alpha0)");
+        if (Visibility == Visibility.Visible && _border.Visibility == Visibility.Visible)
+        {
+            Arm(); // 回到底板
+        }
     }
 
     /// <summary>延迟视觉收起（拖出边缘的 Enter/Leave 抖动抑制）</summary>
@@ -152,6 +175,51 @@ public class DropDockWindow : Window
             MoveAway();
         };
         _hideTimer.Start();
+    }
+
+    /// <summary>截取窗口身后的屏幕像素作底板（武装态伪装用）</summary>
+    private ImageSource? CaptureBackground()
+    {
+        try
+        {
+            var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+            if (hwnd == IntPtr.Zero || !GetWindowRect(hwnd, out var r))
+            {
+                return null;
+            }
+
+            var w = r.Right - r.Left;
+            var h = r.Bottom - r.Top;
+            if (w <= 0 || h <= 0)
+            {
+                return null;
+            }
+
+            using var bmp = new System.Drawing.Bitmap(w, h);
+            using (var g = System.Drawing.Graphics.FromImage(bmp))
+            {
+                g.CopyFromScreen(r.Left, r.Top, 0, 0, new System.Drawing.Size(w, h));
+            }
+
+            var hBitmap = bmp.GetHbitmap();
+            try
+            {
+                var src = System.Windows.Interop.Imaging.CreateBitmapSourceFromHBitmap(
+                    hBitmap, IntPtr.Zero, Int32Rect.Empty,
+                    System.Windows.Media.Imaging.BitmapSizeOptions.FromEmptyOptions());
+                src.Freeze();
+                return src;
+            }
+            finally
+            {
+                DeleteObject(hBitmap);
+            }
+        }
+        catch (Exception ex)
+        {
+            Serilog.Log.Warning(ex, "Dock plate capture failed");
+            return null;
+        }
     }
 
     /// <summary>Win32 shell 拖放（WM_DROPFILES）：对 layered/topmost 窗口 100% 可靠，
@@ -363,6 +431,21 @@ public class DropDockWindow : Window
     [DllImport("user32.dll")]
     private static extern int SetWindowLong(IntPtr hWnd, int nIndex, int dwNewLong);
 
+    [DllImport("user32.dll")]
+    private static extern bool GetWindowRect(IntPtr hWnd, out NativeRect lpRect);
+
+    [DllImport("gdi32.dll")]
+    private static extern bool DeleteObject(IntPtr hObject);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeRect
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+    }
+
     [DllImport("shell32.dll")]
     private static extern void DragAcceptFiles(IntPtr hWnd, bool fAccept);
 
@@ -395,11 +478,8 @@ public class DragDockWatcher : IDisposable
 
     public void Start()
     {
-        if (!_dock.IsVisible)
-        {
-            _dock.Show(); // 构造已 Opacity=0：首帧即透明，无启动闪现
-        }
-
+        // 不调用 Show()：EnsureHandle 建句柄但不显示——Show() 首帧会画出窗体黑底（快闪实证帧）
+        _dock.CreateHidden();
         _dock.Disarm(); // 初始待命：Hidden
 
         if (_hook == IntPtr.Zero)
@@ -468,10 +548,19 @@ public class DragDockWatcher : IDisposable
                         _pressTracked = true;
                         break;
                     case WmMousemove:
-                        // 按下后首次移动 → 延迟武装（发起拖动的点击已先送达原窗口）
-                        if (_pressTracked && !_armed)
+                        // 按下后首次移动 → 延迟武装（发起拖动的点击已先送达原窗口）。
+                        // 拖动/缩放窗口（hwndMoveSize≠0，探针实证）不武装：被拖窗口不该在角落被底板顶住。
+                        if (_pressTracked && !_armed && !IsWindowDragLoop())
                         {
                             _dock.Dispatcher.BeginInvoke(OnArm);
+                        }
+                        else if (_armed && IsWindowDragLoop())
+                        {
+                            _dock.Dispatcher.BeginInvoke(() =>
+                            {
+                                _armed = false;
+                                _dock.Disarm();
+                            });
                         }
 
                         break;
@@ -505,6 +594,25 @@ public class DragDockWatcher : IDisposable
             _hook = IntPtr.Zero;
         }
     }
+
+    /// <summary>是否正在拖动/缩放窗口（GUI_INMOVESIZE 模态环）——拖窗场景不武装暂存坞</summary>
+    private static bool IsWindowDragLoop()
+    {
+        var gi = new GUITHREADINFO { cbSize = Marshal.SizeOf<GUITHREADINFO>() };
+        return GetGUIThreadInfo(0, ref gi) && gi.hwndMoveSize != IntPtr.Zero;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct GUITHREADINFO
+    {
+        public int cbSize;
+        public int flags;
+        public IntPtr hwndActive, hwndFocus, hwndCapture, hwndMenuOwner, hwndMoveSize, hwndCaret;
+        public int RcLeft, RcTop, RcRight, RcBottom;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern bool GetGUIThreadInfo(uint idThread, ref GUITHREADINFO info);
 
     public void Dispose()
     {
