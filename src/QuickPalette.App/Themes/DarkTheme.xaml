@@ -54,8 +54,8 @@
     <SolidColorBrush x:Key="ChipBgBrush" Color="#1AFFFFFF"/>
     <!-- 玻璃双色罩（Pane 配方）：亮度层 38% -->
     <SolidColorBrush x:Key="BgLum" Color="#610A0A0C"/>
-    <!-- Pane 双色罩（亮度38%+着色42%）的光学合成等效单层：64% #111113 -->
-    <SolidColorBrush x:Key="BgGlass" Color="#A3111113"/>
+    <!-- Pane 双色罩（亮度38%+着色42%）的光学合成等效单层：55%（降低以显出 blur） -->
+    <SolidColorBrush x:Key="BgGlass" Color="#8C111113"/>
     <SolidColorBrush x:Key="HintBrush" Color="#6F6F6F"/>
     <SolidColorBrush x:Key="InputBrush" Color="#3C3C3C"/>
     <SolidColorBrush x:Key="InputBorderBrush" Color="#505050"/>

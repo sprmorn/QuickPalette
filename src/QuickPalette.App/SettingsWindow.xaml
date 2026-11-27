@@ -217,8 +217,7 @@
 
     <Border CornerRadius="20"
             Background="{DynamicResource BgGlass}"
-            BorderBrush="{DynamicResource GlassHighlight}"
-            BorderThickness="1">
+            BorderThickness="0">
 
         <Grid>
             <Grid.RowDefinitions>
