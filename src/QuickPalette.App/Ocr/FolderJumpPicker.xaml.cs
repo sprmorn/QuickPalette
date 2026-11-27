@@ -22,7 +22,7 @@ public class FolderJumpPicker : Window
         WindowStyle = WindowStyle.None;
         AllowsTransparency = true;
         Background = Brushes.Transparent;
-        Topmost = true;
+        Topmost = true; // 关键：盖过模态"打开"对话框（非模态小窗会被它压在下面=表现为'不弹'）
         ShowInTaskbar = false;
         ResizeMode = ResizeMode.NoResize;
         SizeToContent = SizeToContent.WidthAndHeight;
@@ -104,25 +104,20 @@ public class FolderJumpPicker : Window
         border.Child = panel;
         Content = border;
 
-        // 失焦关闭——加 250ms 延迟确认（防"一打开就失焦"被瞬间秒杀=表现为不弹面板）
-        Deactivated += (_, _) =>
+        // 失焦不自动关闭（模态对话框会反复抢焦点→表现为'不弹'）；
+        // 显式关闭：Esc / 选择条目 / 标题区右上可关
+        PreviewKeyDown += (_, e) =>
         {
-            var t = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
-            t.Tick += (_, _) =>
+            if (e.Key == Key.Escape)
             {
-                t.Stop();
-                if (!IsActive)
+                try
                 {
-                    try
-                    {
-                        Close();
-                    }
-                    catch
-                    {
-                    }
+                    Close();
                 }
-            };
-            t.Start();
+                catch
+                {
+                }
+            }
         };
         Loaded += (_, _) =>
         {
@@ -133,6 +128,19 @@ public class FolderJumpPicker : Window
             var area = SystemParameters.WorkArea;
             Left = Math.Max(area.Left, Math.Min(area.Right - ActualWidth - 12, SystemParameters.PrimaryScreenWidth / 2 - ActualWidth / 2));
             Top = Math.Max(area.Top, area.Height / 3);
+
+            // 延迟再激活一次（防止模态对话框立刻抢回焦点）
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                try
+                {
+                    Activate();
+                    Focus();
+                }
+                catch
+                {
+                }
+            }), System.Windows.Threading.DispatcherPriority.Input);
         };
     }
 
