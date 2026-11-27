@@ -188,18 +188,20 @@ public class DropDockWindow : Window
         }
     }
 
-    /// <summary>现形（拖动中调用）：透明度恢复 + 接收命中。窗口位置不动。</summary>
+    /// <summary>现形（拖动开始时调用）：显示并接收命中。窗口位置不动。</summary>
     public void ShowInPlace()
     {
+        Visibility = Visibility.Visible;
         Opacity = 1;
         IsHitTestVisible = true;
     }
 
-    /// <summary>待命（松手后调用）：全透明+不命中。窗口位置不动。</summary>
+    /// <summary>待命（松手后调用）：隐藏（Hidden=不渲染无黑块、不参与命中）。</summary>
     public void MoveAway()
     {
-        Opacity = 0;
         IsHitTestVisible = false;
+        Opacity = 0;
+        Visibility = Visibility.Hidden;
     }
 
     private void Window_DragOver(object sender, DragEventArgs e)
@@ -325,99 +327,136 @@ public class DropDockWindow : Window
     [DllImport("shell32.dll")]
     private static extern void DragFinish(IntPtr hDrop);
 }
-
 /// <summary>
-/// 拖动状态观察者：左键按住且移动超过阈值 → 判定"正在拖动"→显示暂存坞；
-/// 松开后延迟收起。轮询 160ms，开销可忽略。
+/// 拖动状态观察者：**WH_MOUSE_LL 低级鼠标钩子**（豆包提示的方向）。
+/// GetAsyncKeyState 在 OLE 拖动期间会误报松手（暂存坞拖动中途消失的根因），
+/// 低级钩子直接收真实的 down/move/up 事件，拖动期间照样可靠。
 /// </summary>
 public class DragDockWatcher : IDisposable
 {
-    private readonly DispatcherTimer _timer;
     private readonly DropDockWindow _dock;
-    private bool _shown;
+    private IntPtr _hook;
     private POINT _pressAt;
     private bool _pressTracked;
+    private bool _dragging;
+    private DispatcherTimer? _settleTimer;
 
     public DragDockWatcher(ClipboardHistoryStore store, Action? onStored)
     {
         _dock = new DropDockWindow(store, onStored);
-        _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(160) };
-        _timer.Tick += (_, _) => Poll();
     }
 
     public void Start()
     {
-        // 常驻（右下角、待命态）：拖放目标必须在拖动开始前就存在，OLE/shell 才认
         if (!_dock.IsVisible)
         {
             _dock.Show();
         }
 
-        _timer.Start();
+        _dock.MoveAway(); // 初始待命
+
+        if (_hook == IntPtr.Zero)
+        {
+            using var curProc = System.Diagnostics.Process.GetCurrentProcess();
+            using var curModule = curProc.MainModule!;
+            _hook = SetWindowsHookEx(WH_MOUSE_LL, MouseProc, GetModuleHandle(curModule.ModuleName), 0);
+            Serilog.Log.Information("DragDock mouse hook installed: {Ok}", _hook != IntPtr.Zero);
+        }
     }
 
-    public void Stop() => _timer.Stop();
+    public void Stop() => Unhook();
 
     /// <summary>强制收起（如设置关闭该功能）</summary>
     public void HideDock()
     {
         _dock.MoveAway();
-        _shown = false;
+        _dragging = false;
     }
 
-    private void Poll()
+    private void OnDragBegin()
+    {
+        if (!_dragging)
+        {
+            _dragging = true;
+            _dock.ShowInPlace();
+            Serilog.Log.Debug("DragDock: drag begin");
+        }
+    }
+
+    private void OnDragEnd()
+    {
+        _settleTimer?.Stop();
+        _settleTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(600) };
+        _settleTimer.Tick += (_, _) =>
+        {
+            _settleTimer.Stop();
+            _dragging = false;
+            _dock.MoveAway();
+            Serilog.Log.Debug("DragDock: drag end, dock hidden");
+        };
+        _settleTimer.Start();
+    }
+
+    private IntPtr MouseProc(int nCode, IntPtr wParam, IntPtr lParam)
     {
         try
         {
-            var lDown = (GetAsyncKeyState(0x01) & 0x8000) != 0;
-            if (lDown)
+            if (nCode >= 0)
             {
-                GetCursorPos(out var p);
-                if (!_pressTracked)
-                {
-                    _pressAt = p;
-                    _pressTracked = true;
-                }
+                var msg = (int)wParam;
+                var data = Marshal.PtrToStructure<MSLLHOOKSTRUCT>(lParam);
 
-                var dx = p.X - _pressAt.X;
-                var dy = p.Y - _pressAt.Y;
-                var moved = (dx * dx) + (dy * dy) > 100 * 100; // 移动超 100px 视为拖动
-
-                if (moved && !_shown)
+                switch (msg)
                 {
-                    _dock.ShowInPlace();
-                    _shown = true;
-                }
-            }
-            else
-            {
-                _pressTracked = false;
-                if (_shown)
-                {
-                    // 松开后延迟收起（给 Drop 留时间）
-                    var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(600) };
-                    t.Tick += (_, _) =>
-                    {
-                        t.Stop();
-                        if (_shown && (GetAsyncKeyState(0x01) & 0x8000) == 0)
+                    case WmLbuttondown:
+                        _pressAt = data.pt;
+                        _pressTracked = true;
+                        break;
+                    case WmMousemove:
+                        if (_pressTracked && !_dragging)
                         {
-                            _dock.MoveAway();
-                            _shown = false;
+                            var dx = data.pt.X - _pressAt.X;
+                            var dy = data.pt.Y - _pressAt.Y;
+                            if ((dx * dx) + (dy * dy) > 100 * 100)
+                            {
+                                _dock.Dispatcher.BeginInvoke(OnDragBegin);
+                            }
                         }
-                    };
-                    t.Start();
+
+                        break;
+                    case WmLbuttonup:
+                        if (_pressTracked)
+                        {
+                            _pressTracked = false;
+                            if (_dragging)
+                            {
+                                _dock.Dispatcher.BeginInvoke(OnDragEnd);
+                            }
+                        }
+
+                        break;
                 }
             }
         }
         catch
         {
-            // 轮询异常不影响主程序
+        }
+
+        return CallNextHookEx(_hook, nCode, wParam, lParam);
+    }
+
+    private void Unhook()
+    {
+        if (_hook != IntPtr.Zero)
+        {
+            UnhookWindowsHookEx(_hook);
+            _hook = IntPtr.Zero;
         }
     }
 
     public void Dispose()
     {
-        _timer.Stop();
+        Unhook();
         try
         {
             _dock.Close();
@@ -427,6 +466,11 @@ public class DragDockWatcher : IDisposable
         }
     }
 
+    private const int WH_MOUSE_LL = 14;
+    private const int WmMousemove = 0x0200;
+    private const int WmLbuttondown = 0x0201;
+    private const int WmLbuttonup = 0x0202;
+
     [StructLayout(LayoutKind.Sequential)]
     private struct POINT
     {
@@ -434,9 +478,27 @@ public class DragDockWatcher : IDisposable
         public int Y;
     }
 
-    [DllImport("user32.dll")]
-    private static extern bool GetCursorPos(out POINT lpPoint);
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MSLLHOOKSTRUCT
+    {
+        public POINT pt;
+        public uint mouseData;
+        public uint flags;
+        public uint time;
+        public nuint dwExtraInfo;
+    }
+
+    private delegate IntPtr LowLevelMouseProc(int nCode, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern IntPtr SetWindowsHookEx(int idHook, LowLevelMouseProc lpfn, IntPtr hMod, uint dwThreadId);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool UnhookWindowsHookEx(IntPtr hhk);
 
     [DllImport("user32.dll")]
-    private static extern short GetAsyncKeyState(int vKey);
+    private static extern IntPtr CallNextHookEx(IntPtr hhk, int nCode, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr GetModuleHandle(string lpModuleName);
 }

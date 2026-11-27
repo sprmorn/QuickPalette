@@ -31,6 +31,15 @@ public partial class ClipboardHistoryWindow : Window
 
         InitializeComponent();
 
+        // 普通窗 + WindowChrome 圆角（透明窗与拖放机制不兼容——实测拖入收不到）
+        System.Windows.Shell.WindowChrome.SetWindowChrome(this, new System.Windows.Shell.WindowChrome
+        {
+            CornerRadius = new CornerRadius(12),
+            GlassFrameThickness = new Thickness(0),
+            ResizeBorderThickness = new Thickness(0),
+            CaptionHeight = 0,
+        });
+
         // SVG 图标（替换 Emoji）：钉住/关闭
         PinButton.Content = Screenshot.ToolbarIcons.Create("ui-pin", 15, (Brush)FindResource("TextSecondary"));
         CloseIconButton.Content = Screenshot.ToolbarIcons.Create("ui-close", 13, (Brush)FindResource("CloseButtonBrush"));
