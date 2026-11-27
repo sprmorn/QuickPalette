@@ -144,7 +144,7 @@
             </Border>
 
             <!-- 结果区域：结果列表 + 空态引导 -->
-            <Grid Grid.Row="1">
+            <Grid x:Name="ResultsAreaGrid" Grid.Row="1">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="*"/>

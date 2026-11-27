@@ -867,8 +867,8 @@ public partial class MainWindow : Window
             // 首页：空查询即显示（BuildHomePanelAsync 内部决定空内容时退回引导语）
             EmptyHint.Visibility = Visibility.Collapsed;
             HomePanel.Visibility = Visibility.Visible;
-            // 结果行（*=空白带=底部留白根因）收起
-            RootGrid.RowDefinitions[1].Height = new GridLength(0);
+            // 只收 ResultsList 的 * 行（=红框空白带）；HomePanel 在同 Grid 的 Auto 行不受影响
+            ResultsAreaGrid.RowDefinitions[1].Height = new GridLength(0);
             _ = BuildHomePanelAsync();
             // 首页内容较高（模块区），面板按首页高度展开（不按结果数收缩）
             var maxAllowed = Math.Max(MinHeight, Math.Min(MaxPanelHeight, _workAreaBottom - Top - 12));
@@ -876,7 +876,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        RootGrid.RowDefinitions[1].Height = new GridLength(1, GridUnitType.Star);
+        ResultsAreaGrid.RowDefinitions[1].Height = new GridLength(1, GridUnitType.Star);
         HomePanel.Visibility = Visibility.Collapsed;
         EmptyHint.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
         EmptyHint.Text = _webSearch != null
