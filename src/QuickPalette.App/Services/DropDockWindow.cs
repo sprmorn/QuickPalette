@@ -35,7 +35,7 @@ public class DropDockWindow : Window
         AllowDrop = true;
         Width = 280;
         Height = 92;
-        ShowActivated = false;
+        ShowActivated = true;
 
         // Win11 系统圆角（普通窗口下自动；WindowChrome 显式保底）
         System.Windows.Shell.WindowChrome.SetWindowChrome(this, new System.Windows.Shell.WindowChrome
@@ -82,7 +82,14 @@ public class DropDockWindow : Window
         DragOver += Window_DragOver;
         Drop += Window_Drop;
 
-        Loaded += (_, _) => MoveAway(); // 常驻屏外待命（OLE 拖放只认拖动开始前已存在的窗口）
+        Loaded += (_, _) =>
+        {
+            // 常驻右下角真实位置（此后永不移动——拖动中移动窗口会让系统拖放命中失灵）
+            var area = SystemParameters.WorkArea;
+            Left = area.Right - Width - 16;
+            Top = area.Bottom - Height - 16;
+            MoveAway(); // 待命：全透明+不命中（对用户不可见、不挡任何拖放）
+        };
     }
 
     /// <summary>Win32 shell 拖放（WM_DROPFILES）：对 layered/topmost 窗口 100% 可靠，
@@ -174,19 +181,18 @@ public class DropDockWindow : Window
         }
     }
 
-    /// <summary>移入右下角（拖动中调用）</summary>
+    /// <summary>现形（拖动中调用）：透明度恢复 + 接收命中。窗口位置不动。</summary>
     public void ShowInPlace()
     {
-        var area = SystemParameters.WorkArea;
-        Left = area.Right - Width - 16;
-        Top = area.Bottom - Height - 16;
+        Opacity = 1;
+        IsHitTestVisible = true;
     }
 
-    /// <summary>移出屏幕（松手后调用；保持窗口存在=拖放目标始终有效）</summary>
+    /// <summary>待命（松手后调用）：全透明+不命中。窗口位置不动。</summary>
     public void MoveAway()
     {
-        Left = -32000;
-        Top = -32000;
+        Opacity = 0;
+        IsHitTestVisible = false;
     }
 
     private void Window_DragOver(object sender, DragEventArgs e)
@@ -325,7 +331,7 @@ public class DragDockWatcher : IDisposable
 
     public void Start()
     {
-        // 常驻（屏外）：拖放目标必须在拖动开始前就存在，OLE 才认
+        // 常驻（右下角、待命态）：拖放目标必须在拖动开始前就存在，OLE/shell 才认
         if (!_dock.IsVisible)
         {
             _dock.Show();
