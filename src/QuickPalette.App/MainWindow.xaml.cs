@@ -126,6 +126,15 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
 
+        // 磨砂窗圆角（Border Margin 边距处同色底+窗口圆角=无黑边/黑角）
+        System.Windows.Shell.WindowChrome.SetWindowChrome(this, new System.Windows.Shell.WindowChrome
+        {
+            CornerRadius = new CornerRadius(17),
+            GlassFrameThickness = new Thickness(0),
+            ResizeBorderThickness = new Thickness(0),
+            CaptionHeight = 0,
+        });
+
         _searchEngine = searchEngine;
         _systemToolSearch = new SystemToolSearch(SystemToolCatalog.Tools.Where(IsSystemToolAvailable));
         _fileSearchManager = fileSearchManager;
