@@ -141,14 +141,15 @@ public static class Backdrop
         return DwmSetWindowAttribute(hwnd, DwmwaSystemBackdropType, ref v, sizeof(int)) == 0;
     }
 
-    /// <summary>accent blur behind（透明窗）</summary>
+    /// <summary>accent blur behind（透明窗）：AccentState=3 纯模糊无 tint——
+    /// tint 是矩形（角部=深色直角块），纯 blur 的角部=模糊桌面=视觉上无边界。</summary>
     private static void SetAccent(IntPtr hwnd)
     {
         var accent = new AccentPolicy
         {
-            AccentState = AccentEnableAcrylicBlurBehind,
+            AccentState = AccentEnableAcrylicBlurBehind, // 4（3 在 Win11 不渲染）
             AccentFlags = 2,
-            GradientColor = GetTintAbgr(),
+            GradientColor = 0x00FFFFFF, // 实验：A=0（关 tint）RGB=白——验证 blur 是否独立于 tint
             AnimationId = 0,
         };
 
@@ -270,6 +271,7 @@ public static class Backdrop
         return 0x6446342B; // 深色默认
     }
 
+    private const int AccentEnableBlurBehind = 3; // 纯模糊无 tint（角部=模糊桌面=视觉融合，无直角色块！）
     private const int AccentEnableAcrylicBlurBehind = 4;
     private const int WcaAccentPolicy = 19;
 

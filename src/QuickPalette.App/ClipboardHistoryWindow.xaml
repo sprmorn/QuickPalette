@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="超级中转窗"
         WindowStyle="None"
-        AllowsTransparency="False"
+        AllowsTransparency="True"
         Background="{DynamicResource BgGlass}"
         ShowInTaskbar="False"
         Topmost="True"
