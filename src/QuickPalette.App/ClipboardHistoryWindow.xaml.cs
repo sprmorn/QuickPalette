@@ -1,6 +1,8 @@
 namespace QuickPalette.App;
 
+using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -9,16 +11,24 @@ using System.Windows.Media.Imaging;
 using QuickPalette.Infrastructure.Storage;
 
 /// <summary>
-/// 剪贴板历史面板（Alt+V）：文字/图片/文件三类历史，搜索/筛选/固定/删除；
-/// 点击条目复制回剪贴板（可连贴，不自动关闭）。
+/// 剪贴板中转站（Alt+V）：
+/// · 点击条目 = **直接粘贴到呼出前的原窗口**（复制→目标前台→Ctrl+V）
+/// · 失焦自动关闭；左上角 📌 钉住后失焦不关；标题栏可拖动
+/// · 支持拖文件入面板存为中转条目；右键：复制/打开/打开路径/固定/删除
 /// </summary>
 public partial class ClipboardHistoryWindow : Window
 {
     private readonly ClipboardHistoryStore _store;
+    private readonly IntPtr _targetHwnd;
+    private bool _pinned;
 
     public ClipboardHistoryWindow(ClipboardHistoryStore store)
     {
         _store = store;
+
+        // 目标窗口 = 呼出前的前台窗口（热键触发时前台即用户正用的窗口）
+        _targetHwnd = GetForegroundWindow();
+
         InitializeComponent();
         Refresh();
     }
@@ -31,7 +41,6 @@ public partial class ClipboardHistoryWindow : Window
             var filter = SearchBox.Text.Trim();
             var items = _store.GetItems(filter.Length > 0 ? filter : null);
 
-            // 类别筛选
             items = items.Where(i =>
                 (i.Kind == "text" && FilterText.IsChecked == true) ||
                 (i.Kind == "image" && FilterImage.IsChecked == true) ||
@@ -49,7 +58,7 @@ public partial class ClipboardHistoryWindow : Window
             {
                 ListHost.Children.Add(new TextBlock
                 {
-                    Text = "暂无历史（复制内容后出现在这里）",
+                    Text = "暂无内容（复制内容或拖文件进来）",
                     Foreground = (Brush)FindResource("TextSecondary"),
                     FontSize = 12,
                     Margin = new Thickness(6, 20, 6, 0),
@@ -158,7 +167,7 @@ public partial class ClipboardHistoryWindow : Window
         });
         textPanel.Children.Add(new TextBlock
         {
-            Text = (item.Source ?? "未知来源") + " · " + item.Created.ToString("MM-dd HH:mm"),
+            Text = (item.Source ?? "手动添加") + " · " + item.Created.ToString("MM-dd HH:mm"),
             Foreground = (Brush)FindResource("TextSecondary"),
             FontSize = 10.5,
             Margin = new Thickness(0, 2, 0, 0),
@@ -166,11 +175,80 @@ public partial class ClipboardHistoryWindow : Window
         content.Children.Add(textPanel);
         row.Children.Add(content);
 
-        // 点击整行 = 复制回剪贴板
-        row.MouseLeftButtonUp += (_, _) => CopyBack(item);
+        // 左键 = 直接粘贴到原窗口
+        row.MouseLeftButtonUp += (_, _) => PasteToTarget(item);
+
+        // 右键 = 更多操作
+        var menu = new ContextMenu();
+        var paste = new MenuItem { Header = "粘贴到原窗口" };
+        paste.Click += (_, _) => PasteToTarget(item);
+        menu.Items.Add(paste);
+
+        var copy = new MenuItem { Header = "仅复制到剪贴板" };
+        copy.Click += (_, _) => CopyBack(item);
+        menu.Items.Add(copy);
+
+        if (item.Kind == "files" && item.Files.Count > 0)
+        {
+            var open = new MenuItem { Header = "打开" };
+            open.Click += (_, _) => OpenPath(item.Files[0]);
+            menu.Items.Add(open);
+
+            var loc = new MenuItem { Header = "打开所在位置" };
+            loc.Click += (_, _) =>
+            {
+                try
+                {
+                    Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{item.Files[0]}\"") { UseShellExecute = true });
+                }
+                catch (Exception ex)
+                {
+                    Serilog.Log.Warning(ex, "Open location failed");
+                }
+            };
+            menu.Items.Add(loc);
+        }
+
+        var pinItem = new MenuItem { Header = item.Pinned ? "取消固定" : "固定" };
+        pinItem.Click += (_, _) => { _store.TogglePin(item.Id); Refresh(); };
+        menu.Items.Add(pinItem);
+
+        var delItem = new MenuItem { Header = "删除" };
+        delItem.Click += (_, _) => { _store.Remove(item.Id); Refresh(); };
+        menu.Items.Add(delItem);
+
+        row.ContextMenu = menu;
         return row;
     }
 
+    /// <summary>内容→剪贴板→目标窗口前台→Ctrl+V（面板未钉住则关闭）</summary>
+    private void PasteToTarget(ClipboardHistoryStore.ClipboardItem item)
+    {
+        CopyBack(item);
+        try
+        {
+            if (_targetHwnd != IntPtr.Zero && IsWindow(_targetHwnd))
+            {
+                SetForegroundWindow(_targetHwnd);
+                Thread.Sleep(80); // 等目标窗口获得焦点
+                keybd_event(0x11, 0, 0, 0); // Ctrl down
+                keybd_event(0x56, 0, 0, 0); // V down
+                keybd_event(0x56, 0, 2, 0); // V up
+                keybd_event(0x11, 0, 2, 0); // Ctrl up
+            }
+
+            if (!_pinned)
+            {
+                Close();
+            }
+        }
+        catch (Exception ex)
+        {
+            Serilog.Log.Warning(ex, "Paste to target failed");
+        }
+    }
+
+    /// <summary>内容放回剪贴板</summary>
     private void CopyBack(ClipboardHistoryStore.ClipboardItem item)
     {
         try
@@ -213,12 +291,53 @@ public partial class ClipboardHistoryWindow : Window
                     break;
             }
 
-            CountText.Text = "已复制回剪贴板";
+            CountText.Text = "已粘贴";
         }
         catch (Exception ex)
         {
             Serilog.Log.Warning(ex, "Clipboard copy back failed");
-            CountText.Text = "复制失败";
+            CountText.Text = "粘贴失败";
+        }
+    }
+
+    /// <summary>拖文件入面板 → 存为中转条目</summary>
+    private void Window_DragOver(object sender, DragEventArgs e)
+    {
+        e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private void Window_Drop(object sender, DragEventArgs e)
+    {
+        try
+        {
+            if (e.Data.GetData(DataFormats.FileDrop) is string[] files && files.Length > 0)
+            {
+                _store.Record("files", null, files.ToList(), null, "拖入中转站");
+                Refresh();
+            }
+        }
+        catch (Exception ex)
+        {
+            Serilog.Log.Warning(ex, "Drop into clipboard history failed");
+        }
+    }
+
+    /// <summary>钉住开关（钉住后失焦不关闭）</summary>
+    private void Pin_Click(object sender, RoutedEventArgs e)
+    {
+        _pinned = !_pinned;
+        PinButton.Content = _pinned ? "📌" : "📍";
+        PinButton.Opacity = _pinned ? 1.0 : 0.6;
+        ToolTip = _pinned ? "已钉住（点击面板外不关闭）" : "钉住（钉住后点击面板外不关闭）";
+    }
+
+    /// <summary>失焦自动关闭（搜索框同逻辑）；钉住时保留</summary>
+    private void Window_Deactivated(object? sender, EventArgs e)
+    {
+        if (!_pinned)
+        {
+            Close();
         }
     }
 
@@ -264,4 +383,28 @@ public partial class ClipboardHistoryWindow : Window
             Close();
         }
     }
+
+    private void OpenPath(string path)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            Serilog.Log.Warning(ex, "Open path failed");
+        }
+    }
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern bool IsWindow(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, nuint dwExtraInfo);
 }

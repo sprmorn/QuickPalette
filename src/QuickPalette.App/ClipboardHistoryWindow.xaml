@@ -7,10 +7,14 @@
         Background="Transparent"
         ShowInTaskbar="False"
         Topmost="True"
+        AllowDrop="True"
         Width="420"
         Height="560"
         ResizeMode="NoResize"
         WindowStartupLocation="CenterScreen"
+        Deactivated="Window_Deactivated"
+        Drop="Window_Drop"
+        DragOver="Window_DragOver"
         KeyDown="Window_KeyDown">
 
     <Window.Resources>
@@ -59,8 +63,18 @@
             <Border DockPanel.Dock="Top" Background="{DynamicResource BgTitle}" CornerRadius="12,12,0,0" Padding="14,10"
                     MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
                 <Grid>
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="剪贴板历史"
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <!-- 钉住（点击后失焦不关闭） -->
+                    <Button x:Name="PinButton" Content="📌" Background="Transparent" BorderThickness="0"
+                            Foreground="{DynamicResource TextSecondary}" FontSize="13"
+                            Width="28" Height="26" Cursor="Hand" Click="Pin_Click"
+                            ToolTip="钉住（钉住后点击面板外不关闭）" Padding="0"/>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="6,0,0,0">
+                        <TextBlock Text="剪贴板中转站"
                                    Foreground="{DynamicResource TextPrimary}"
                                    FontSize="15"
                                    FontWeight="Medium"
@@ -71,7 +85,7 @@
                                    VerticalAlignment="Center"
                                    Margin="8,2,0,0"/>
                     </StackPanel>
-                    <Button Content="×" Background="Transparent"
+                    <Button Grid.Column="2" Content="×" Background="Transparent"
                             Foreground="{DynamicResource CloseButtonBrush}" BorderThickness="0"
                             FontSize="15" Width="26" Height="26" Cursor="Hand" Click="Close_Click"
                             HorizontalAlignment="Right" Padding="0"/>
@@ -110,7 +124,7 @@
             <Border DockPanel.Dock="Bottom" Padding="14,8">
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                     <Button Content="清空（保留固定）" Style="{StaticResource MiniButtonStyle}" Click="Clear_Click"/>
-                    <TextBlock Text="点击条目复制回剪贴板 · Esc 关闭"
+                    <TextBlock Text="点击=粘贴到原窗口 · 右键更多 · 可拖文件入面板 · Esc 关闭"
                                Foreground="{DynamicResource TextSecondary}"
                                FontSize="10.5"
                                VerticalAlignment="Center"
