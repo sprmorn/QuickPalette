@@ -112,20 +112,15 @@ public static class Backdrop
         }
     }
 
-    /// <summary>accent（SetWindowCompositionAttribute AcrylicBlurBehind）——
-    /// 实证链：accent 必须配透明窗（普通窗上被忽略）；透明窗+黑色 tint=黑边，
-    /// tint 改主题色（GradientColor=ABGR 半透明）=黑边消失、blur+tint 一体。
-    /// </summary>
+    /// <summary>accent tint=0（不画）：tint 是 DWM 合成层（整窗矩形）会从 Rgn 角部溢出=红圈残角。
+    /// 色罩交给 WPF Border（被 SetWindowRgn 干净裁剪）。</summary>
     private static bool SetBackdrop(IntPtr hwnd)
     {
-        // tint 取当前主题色（BGRA→ABGR），深浅自适应
-        var tint = GetTintAbgr();
-
         var accent = new AccentPolicy
         {
             AccentState = AccentEnableAcrylicBlurBehind,
             AccentFlags = 2,
-            GradientColor = tint,
+            GradientColor = 0x00000000, // 关键：tint=0（矩形 tint 会溢出圆角），色罩由 Border 负责
             AnimationId = 0,
         };
 
