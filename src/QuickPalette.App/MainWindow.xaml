@@ -286,9 +286,10 @@
                            Visibility="Collapsed"/>
 
                 <!-- 首页（空查询时显示）：固定 → 最近文件 → 快捷动作 → 模块 -->
+                <!-- 注意：不可设 MaxHeight——滚动区必须撑满行高，否则窗口与滚动区双封顶之间的差值
+                     会变成页脚上方的固定空白横条（留白横条根因，1.8.95 根治） -->
                 <ScrollViewer x:Name="HomePanel" Grid.Row="0" Visibility="Collapsed"
                               VerticalScrollBarVisibility="Auto"
-                              MaxHeight="520"
                               Padding="10,8">
                     <StackPanel>
                         <StackPanel x:Name="AttachHost" Margin="0,0,0,8"/>

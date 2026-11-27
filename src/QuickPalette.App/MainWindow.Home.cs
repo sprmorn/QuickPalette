@@ -234,6 +234,20 @@ public partial class MainWindow
             HomePanel.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
             EmptyHint.Visibility = any ? Visibility.Collapsed : Visibility.Visible;
 
+            // 行分配随内容自洽：有内容→滚动区撑满（行0=*、行1=0，杜绝页脚上方空白横条）；
+            // 无内容→收起滚动区、引导语居中（行0=Auto、行1=*）
+            if (any)
+            {
+                ResultsAreaGrid.RowDefinitions[0].Height = new GridLength(1, GridUnitType.Star);
+                ResultsAreaGrid.RowDefinitions[1].Height = new GridLength(0);
+            }
+            else
+            {
+                ResultsAreaGrid.RowDefinitions[0].Height = GridLength.Auto;
+                ResultsAreaGrid.RowDefinitions[1].Height = new GridLength(1, GridUnitType.Star);
+                EmptyHint.Text = UiText.T("main.empty.guide");
+            }
+
             // 面板高度自适应内容（内容不满=下方留白问题；上限 680）
             Dispatcher.BeginInvoke(new Action(FitHomeHeight), System.Windows.Threading.DispatcherPriority.Background);
         }

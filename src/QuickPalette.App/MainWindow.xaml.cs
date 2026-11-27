@@ -867,7 +867,9 @@ public partial class MainWindow : Window
             // 首页：空查询即显示（BuildHomePanelAsync 内部决定空内容时退回引导语）
             EmptyHint.Visibility = Visibility.Collapsed;
             HomePanel.Visibility = Visibility.Visible;
-            // 只收 ResultsList 的 * 行（=红框空白带）；HomePanel 在同 Grid 的 Auto 行不受影响
+            // 首页：滚动区撑满整个结果区（行0=*），绝不留无人认领的空行：
+            // 窗口 680 封顶 × 滚动区若被封顶 = 页脚上方固定空白横条（1.8.95 根治，勿回退）
+            ResultsAreaGrid.RowDefinitions[0].Height = new GridLength(1, GridUnitType.Star);
             ResultsAreaGrid.RowDefinitions[1].Height = new GridLength(0);
             ResultsList.Visibility = Visibility.Collapsed;
             _ = BuildHomePanelAsync();
@@ -877,6 +879,8 @@ public partial class MainWindow : Window
             return;
         }
 
+        // 查询态恢复：行0=Auto（动作条/折叠的首页），行1=*（结果列表）
+        ResultsAreaGrid.RowDefinitions[0].Height = GridLength.Auto;
         ResultsAreaGrid.RowDefinitions[1].Height = new GridLength(1, GridUnitType.Star);
         ResultsList.Visibility = Visibility.Visible;
         HomePanel.Visibility = Visibility.Collapsed;
