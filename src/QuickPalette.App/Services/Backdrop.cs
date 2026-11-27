@@ -1,17 +1,23 @@
 namespace QuickPalette.App.Services;
 
+using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
+using System.Windows.Threading;
 
 /// <summary>
-/// 磨砂玻璃背景（Pane 风格）：SetWindowCompositionAttribute + AcrylicBlurBehind。
-/// 系统合成器渲染——内存零开销；Win10 1803+ / Win11 原生兼容。
-/// 用法：XAML 窗口属性 acrylic:Backdrop.IsEnabled="True"，
-/// 窗口/Border 背景用半透明主题色（BgGlass）让磨砂透出。
+/// 磨砂玻璃背景（Pane 复刻）。
+/// 关键实证（日志+用户规律）：DwmSetWindowAttribute 返回 true 但视觉"纯色"——
+/// DWM 合成时机问题：窗口 Show 瞬间设置会被 pending，需合成完成后重设才显形
+/// （用户'切主题后才变'正是切主题触发了 DWM 重合成）。
+/// 对策：①多时机三连刷新 ②Mica(2) 优先回退 Acrylic(3) ③禁 DWM 自动圆角（消角部白点）。
+/// Win10：不加磨砂（产品规则：纯色版）。
 /// </summary>
 public static class Backdrop
 {
+    private static readonly ConcurrentDictionary<IntPtr, byte> Armed = new();
+
     public static readonly DependencyProperty IsEnabledProperty = DependencyProperty.RegisterAttached(
         "IsEnabled",
         typeof(bool),
@@ -41,16 +47,14 @@ public static class Backdrop
         }
     }
 
-    /// <summary>对窗口开启磨砂（幂等，可重复调用=每次刷新）。
-    /// Win11：DWM 原生亚克力（DWMSBT_TRANSIENTWINDOW，系统真模糊）；
-    /// Win10：**不加磨砂**（产品规则：Win10 走纯色版）。</summary>
+    /// <summary>对窗口开启磨砂（幂等）。含三连刷新（100/500/1200ms）抗 DWM 合成时序。</summary>
     public static void Apply(Window window)
     {
         try
         {
             if (Environment.OSVersion.Version.Build < 22000)
             {
-                return; // Win10 = 纯色版（不加任何模糊）
+                return; // Win10 = 纯色版
             }
 
             var hwnd = new WindowInteropHelper(window).Handle;
@@ -59,9 +63,44 @@ public static class Backdrop
                 return;
             }
 
-            // Win11：DWM 原生亚克力 backdrop（真模糊）——幂等，随时可重刷
-            var ok = TrySetDwmBackdrop(hwnd);
+            // 禁 DWM 自动圆角（Win11 对普通窗自动圆角与 WindowChrome 自绘圆角叠加=角部白点）
+            var noRound = 1; // DWMWCP_DO_NOT_ROUND
+            DwmSetWindowAttribute(hwnd, DwmwaWindowCornerPreference, ref noRound, sizeof(int));
+
+            var ok = SetBackdrop(hwnd);
             Serilog.Log.Information("Backdrop applied to {Win}: {Ok}", window.Title, ok);
+
+            // 三连刷新：DWM 合成完成后再设一次（Show 瞬间会被 pending='纯色'的根因）
+            if (Armed.TryAdd(hwnd, 0))
+            {
+                var t = new DispatcherTimer();
+                var ticks = 0;
+                t.Interval = TimeSpan.FromMilliseconds(350);
+                t.Tick += (_, _) =>
+                {
+                    ticks++;
+                    try
+                    {
+                        if (!window.IsLoaded || new WindowInteropHelper(window).Handle == IntPtr.Zero)
+                        {
+                            t.Stop();
+                            return;
+                        }
+
+                        SetBackdrop(new WindowInteropHelper(window).Handle);
+                        window.InvalidateVisual();
+                        if (ticks >= 4)
+                        {
+                            t.Stop();
+                        }
+                    }
+                    catch
+                    {
+                        t.Stop();
+                    }
+                };
+                t.Start();
+            }
         }
         catch (Exception ex)
         {
@@ -69,57 +108,22 @@ public static class Backdrop
         }
     }
 
-    private const int AccentEnableAcrylicBlurBehind = 4;
-    private const int WcaAccentPolicy = 19;
-
-    /// <summary>Win11 DWM 亚克力（DWMSBT_TRANSIENTWINDOW=3）；
-    /// 旧版 Win11（22621-）回退 Mica(2)；全失败返回 false（调用方降级纯色）</summary>
-    private static bool TrySetDwmBackdrop(IntPtr hwnd)
+    /// <summary>Mica(2) 优先（Pane 的 HostBackdropBrush 同族=壁纸取色模糊），回退 Acrylic(3)</summary>
+    private static bool SetBackdrop(IntPtr hwnd)
     {
-        try
+        var value = 2; // DWMSBT_MAINWINDOW = Mica
+        if (DwmSetWindowAttribute(hwnd, DwmwaSystemBackdropType, ref value, sizeof(int)) == 0 && value == 2)
         {
-            if (Environment.OSVersion.Version.Build < 22000)
-            {
-                return false; // Win10
-            }
-
-            var value = 3; // DWMSBT_TRANSIENTWINDOW = 亚克力磨砂
-            if (DwmSetWindowAttribute(hwnd, DwmwaSystemBackdropType, ref value, sizeof(int)) == 0)
-            {
-                return true;
-            }
-
-            value = 2; // DWMSBT_MAINWINDOW = Mica（旧版 Win11 回退）
-            return DwmSetWindowAttribute(hwnd, DwmwaSystemBackdropType, ref value, sizeof(int)) == 0;
+            return true;
         }
-        catch
-        {
-            return false;
-        }
+
+        value = 3; // DWMSBT_TRANSIENTWINDOW = Acrylic
+        return DwmSetWindowAttribute(hwnd, DwmwaSystemBackdropType, ref value, sizeof(int)) == 0;
     }
 
     private const int DwmwaSystemBackdropType = 38;
+    private const int DwmwaWindowCornerPreference = 33;
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct AccentPolicy
-    {
-        public int AccentState;
-        public int AccentFlags;
-        public uint GradientColor;
-        public int AnimationId;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct WindowCompositionAttributeData
-    {
-        public int Attribute;
-        public IntPtr Data;
-        public int SizeOfData;
-    }
-
-    [DllImport("user32.dll")]
-    private static extern int SetWindowCompositionAttribute(IntPtr hwnd, ref WindowCompositionAttributeData data);
 }
