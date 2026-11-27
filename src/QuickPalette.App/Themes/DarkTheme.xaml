@@ -24,8 +24,8 @@
     <SolidColorBrush x:Key="TextPrimary" Color="#FFFFFF"/>
     <SolidColorBrush x:Key="TextSecondary" Color="#888888"/>
     <SolidColorBrush x:Key="TextHint" Color="#6F6F6F"/>
-    <SolidColorBrush x:Key="TextDim" Color="#666666"/>
-    <SolidColorBrush x:Key="TextDim2" Color="#AAAAAA"/>
+    <SolidColorBrush x:Key="TextDim" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="TextDim2" Color="#E8E8E8"/>
 
     <!-- 图标 / 强调 -->
     <SolidColorBrush x:Key="IconBrush" Color="#8A8A8A"/>
