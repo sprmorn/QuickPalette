@@ -94,7 +94,7 @@
     <Border CornerRadius="8"
             Background="{DynamicResource BgGlass}"
                         BorderThickness="0">
-        <Grid>
+        <Grid x:Name="RootGrid">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
