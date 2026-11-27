@@ -100,9 +100,16 @@ public class DropDockWindow : Window
         try
         {
             var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+
+            // 关键：WS_EX_NOACTIVATE=永不激活——拖动经过时若窗口被激活，
+            // 拖动源（资源管理器）会立即取消拖动（拖动图=文件图标随即消失！）
+            // WS_EX_TOOLWINDOW=不进任务栏/Alt+Tab
+            var exStyle = GetWindowLong(hwnd, GwlExstyle);
+            SetWindowLong(hwnd, GwlExstyle, exStyle | WsExNoActivate | WsExToolWindow);
+
             DragAcceptFiles(hwnd, true);
             System.Windows.Interop.HwndSource.FromHwnd(hwnd)?.AddHook(WndProc);
-            Serilog.Log.Information("Drop dock ready (WM_DROPFILES enabled, hwnd=0x{Hwnd:X})", hwnd.ToInt64());
+            Serilog.Log.Information("Drop dock ready (WM_DROPFILES+NOACTIVATE, hwnd=0x{Hwnd:X})", hwnd.ToInt64());
         }
         catch (Exception ex)
         {
@@ -299,6 +306,15 @@ public class DropDockWindow : Window
     }
 
     private const int WmDropfiles = 0x0233;
+    private const int GwlExstyle = -20;
+    private const int WsExNoActivate = 0x08000000;
+    private const int WsExToolWindow = 0x00000080;
+
+    [DllImport("user32.dll")]
+    private static extern int GetWindowLong(IntPtr hWnd, int nIndex);
+
+    [DllImport("user32.dll")]
+    private static extern int SetWindowLong(IntPtr hWnd, int nIndex, int dwNewLong);
 
     [DllImport("shell32.dll")]
     private static extern void DragAcceptFiles(IntPtr hWnd, bool fAccept);
