@@ -364,30 +364,8 @@ public partial class App : System.Windows.Application
             ApplyFolderJumpHotkey(settings.FolderJumpEnabled);
 
             // 12b-5. 剪贴板历史（P1：Alt+V 呼出，记录文字/图片/文件）
+            // 注意：ContentRecorded 接线在 _linkAssistant 创建后进行（见下文）
             _clipboardHistoryStore = new ClipboardHistoryStore(_repository.DataDirectory, _logger);
-            _linkAssistant.ContentRecorded += (text, files, imagePng, source) =>
-            {
-                try
-                {
-                    // 排除列表（密码管理器等，设置里配置）
-                    if (!string.IsNullOrWhiteSpace(source))
-                    {
-                        var excluded = (_currentSettings?.ClipboardExcludePrograms ?? new List<string>())
-                            .Any(p => string.Equals(p.Trim(), source, StringComparison.OrdinalIgnoreCase));
-                        if (excluded)
-                        {
-                            return;
-                        }
-                    }
-
-                    var kind = imagePng != null ? "image" : files is { Count: > 0 } ? "files" : "text";
-                    _clipboardHistoryStore.Record(kind, text, files?.ToList(), imagePng, source);
-                }
-                catch (Exception ex)
-                {
-                    _logger.Warning(ex, "Clipboard history record failed");
-                }
-            };
             ApplyClipboardHotkey(settings.ClipboardHotkey, settings.ClipboardHistoryEnabled);
 
             // 测试/运维入口：--record-test 直接录制一块区域（验证录制 UI/落盘）
@@ -455,6 +433,31 @@ public partial class App : System.Windows.Application
 
                 // 小助手：链接助手（复制链接 → 右上角提示跳转）
                 _linkAssistant = new LinkAssistantService(_logger);
+
+            // 剪贴板历史接线（依赖 _linkAssistant，必须在其创建之后）
+            _linkAssistant.ContentRecorded += (text, files, imagePng, source) =>
+            {
+                try
+                {
+                    // 排除列表（密码管理器等，设置里配置）
+                    if (!string.IsNullOrWhiteSpace(source))
+                    {
+                        var excluded = (_currentSettings?.ClipboardExcludePrograms ?? new List<string>())
+                            .Any(p => string.Equals(p.Trim(), source, StringComparison.OrdinalIgnoreCase));
+                        if (excluded)
+                        {
+                            return;
+                        }
+                    }
+
+                    var kind = imagePng != null ? "image" : files is { Count: > 0 } ? "files" : "text";
+                    _clipboardHistoryStore?.Record(kind, text, files?.ToList(), imagePng, source);
+                }
+                catch (Exception ex)
+                {
+                    _logger.Warning(ex, "Clipboard history record failed");
+                }
+            };
                 _linkAssistant.Start(settings);
                 Exit += (_, _) => _linkAssistant?.Dispose();
             }
