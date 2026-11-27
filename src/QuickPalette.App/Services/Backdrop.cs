@@ -120,7 +120,8 @@ public static class Backdrop
         {
             AccentState = AccentEnableAcrylicBlurBehind,
             AccentFlags = 2,
-            GradientColor = 0x00000000, // 关键：tint=0（矩形 tint 会溢出圆角），色罩由 Border 负责
+            // tint=主题色@39%（blur+tint 同层渲染——alpha=0/1 会把整个 blur 关掉！）
+            GradientColor = GetTintAbgr(),
             AnimationId = 0,
         };
 

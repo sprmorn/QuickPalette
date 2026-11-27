@@ -215,7 +215,7 @@
         </Style>
     </Window.Resources>
 
-    <Border CornerRadius="0"
+    <Border CornerRadius="20"
             Background="{DynamicResource BgGlass}"
             BorderThickness="0">
 
