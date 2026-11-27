@@ -1,4 +1,4 @@
-﻿namespace QuickPalette.App;
+namespace QuickPalette.App;
 
 using System.Diagnostics;
 using System.Globalization;
@@ -255,6 +255,12 @@ public partial class MainWindow : Window
         Activate();
         SearchBox.Focus();
         UpdateEmptyState(); // 唤起即刷新空态/首页（否则首页只在搜索后才出现）
+
+        // 磨砂 backdrop 幂等刷新（启动时机挂不上=纯色；每次唤起重刷确保生效）
+        if (Environment.OSVersion.Version.Build >= 22000)
+        {
+            Services.Backdrop.Apply(this);
+        }
     }
 
     /// <summary>隐藏面板（联动隐藏文档预览）</summary>
