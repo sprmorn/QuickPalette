@@ -336,6 +336,7 @@ public class DragDockWatcher : IDisposable
 {
     private readonly DropDockWindow _dock;
     private IntPtr _hook;
+    private LowLevelMouseProc? _proc; // 防 GC 回收钩子委托
     private POINT _pressAt;
     private bool _pressTracked;
     private bool _dragging;
@@ -357,9 +358,10 @@ public class DragDockWatcher : IDisposable
 
         if (_hook == IntPtr.Zero)
         {
+            _proc = MouseProc; // 固化委托（被 GC 则钩子崩）
             using var curProc = System.Diagnostics.Process.GetCurrentProcess();
             using var curModule = curProc.MainModule!;
-            _hook = SetWindowsHookEx(WH_MOUSE_LL, MouseProc, GetModuleHandle(curModule.ModuleName), 0);
+            _hook = SetWindowsHookEx(WH_MOUSE_LL, _proc, GetModuleHandle(curModule.ModuleName), 0);
             Serilog.Log.Information("DragDock mouse hook installed: {Ok}", _hook != IntPtr.Zero);
         }
     }
