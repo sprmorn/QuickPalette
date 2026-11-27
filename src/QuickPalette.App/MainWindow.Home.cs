@@ -167,25 +167,21 @@ public partial class MainWindow
             grid.Children.Add(left);
             grid.Children.Add(right);
 
-            // 顺序：左列 待办/剪贴板/文件夹映射；右列 倒计时/最近截图/常用文件夹
+            // 瀑布列动态平衡：模块按当前高度放"矮列"（消除列高差=底部留白真身）
+            var modules = new List<FrameworkElement>();
             if (settings.HomeShowTodo)
             {
-                left.Children.Add(BuildTodoModule());
-            }
-
-            if (settings.HomeShowClipboard)
-            {
-                left.Children.Add(BuildClipboardModule());
-            }
-
-            if (settings.HomeShowMappedFolder)
-            {
-                left.Children.Add(BuildMappedFolderModule());
+                modules.Add(BuildTodoModule());
             }
 
             if (settings.HomeShowCountdown)
             {
-                right.Children.Add(BuildCountdownModule());
+                modules.Add(BuildCountdownModule());
+            }
+
+            if (settings.HomeShowClipboard)
+            {
+                modules.Add(BuildClipboardModule());
             }
 
             if (settings.HomeShowRecentShots)
@@ -193,13 +189,36 @@ public partial class MainWindow
                 var shots = BuildRecentShotsModule();
                 if (shots != null)
                 {
-                    right.Children.Add(shots);
+                    modules.Add(shots);
                 }
+            }
+
+            if (settings.HomeShowMappedFolder)
+            {
+                modules.Add(BuildMappedFolderModule());
             }
 
             if (settings.HomeShowFolders)
             {
-                right.Children.Add(BuildFoldersModule());
+                modules.Add(BuildFoldersModule());
+            }
+
+            var leftH = 0.0;
+            var rightH = 0.0;
+            foreach (var m in modules)
+            {
+                m.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                var h = m.DesiredSize.Height;
+                if (leftH <= rightH)
+                {
+                    left.Children.Add(m);
+                    leftH += h;
+                }
+                else
+                {
+                    right.Children.Add(m);
+                    rightH += h;
+                }
             }
 
             if (left.Children.Count + right.Children.Count > 0)
