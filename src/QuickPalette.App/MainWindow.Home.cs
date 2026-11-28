@@ -369,13 +369,17 @@ public partial class MainWindow
 
     // ─────────────── 行3：应用模块（整行） ───────────────
 
-    /// <summary>应用模块：固定优先 + 最近使用，4 列小卡（图标+名称无路径）</summary>
+    /// <summary>应用模块：固定优先 + 最近使用，4 列小卡（图标+名称无路径）。
+    /// 2.0.1：byId 必须大小写不敏感——UsageStore 的键是小写化的，敏感字典会把 12 条
+    /// 最近使用只配上 2 条（应用列表越用越少的总根源）。上限 12=4 列×3 行，正好填满模块。</summary>
     private Border? BuildAppsModule()
     {
         var apps = new List<AppItem>();
         try
         {
-            var byId = _appPool.GroupBy(a => a.Id).ToDictionary(g => g.Key, g => g.First());
+            var byId = _appPool
+                .GroupBy(a => a.Id, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
 
             // 固定优先
             foreach (var id in Pinned.GetIds())
@@ -386,12 +390,18 @@ public partial class MainWindow
                 }
             }
 
-            // 最近使用补足
-            foreach (var id in _usageStore.GetRecentIds(12))
+            // 最近使用补足（2.0.1：拉宽到 60 再过滤——usage.json 里混有【打开过的文件路径】
+            // （LaunchFile 也记 usage，用于文件搜索排序），直接 Take(12) 会被文件键挤掉应用
+            // =应用列表越用越少的总根源；byId 过滤天然丢弃非应用键，取满 12 个应用为止）
+            foreach (var id in _usageStore.GetRecentIds(60))
             {
                 if (byId.TryGetValue(id, out var app) && apps.All(a => a.Id != app.Id))
                 {
                     apps.Add(app);
+                    if (apps.Count >= 12)
+                    {
+                        break;
+                    }
                 }
             }
 
@@ -440,7 +450,7 @@ public partial class MainWindow
 
             var card = new Border
             {
-                Width = 196,
+                Width = 192,
                 Height = 40,
                 CornerRadius = new CornerRadius(8),
                 Background = (Brush)FindResource("ChipBgBrush"),
@@ -464,7 +474,8 @@ public partial class MainWindow
             Content = grid,
         };
 
-        return ModuleCard("nav-apps", "📦", "应用", body, width: double.NaN, height: 168);
+        // 高度=表头20+内边距20+3行×48+余量4=188：12 张卡（4列×3行）正好填满、无截断无滚动条（2.0.1）
+        return ModuleCard("nav-apps", "📦", "应用", body, width: double.NaN, height: 188);
     }
 
     // ─────────────── 行3：两列模块 ───────────────
