@@ -6,9 +6,9 @@ namespace QuickPalette.Domain.Models;
 public class Settings
 {
     /// <summary>
-    /// 全局热键（默认 Ctrl+Alt+Space）
+    /// 全局热键（默认 Alt+S）
     /// </summary>
-    public string Hotkey { get; set; } = "Ctrl+Alt+Space";
+    public string Hotkey { get; set; } = "Alt+S";
 
     /// <summary>
     /// 开机自启

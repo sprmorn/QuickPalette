@@ -144,7 +144,7 @@ public partial class HotkeyService : IDisposable
     }
 
     /// <summary>
-    /// 解析热键字符串（如 "Ctrl+Alt+Space"）。
+    /// 解析热键字符串（如 "Alt+S"）。
     /// 键名与 Key.ToString() 输出对齐（D0-D9 / NumPad0-9 / OemX / F1-F24 / Space ...），
     /// 同时兼容 esc/del/pgup 等常用别名与单字符键。
     /// </summary>
