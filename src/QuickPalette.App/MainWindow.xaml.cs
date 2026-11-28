@@ -131,7 +131,7 @@ public partial class MainWindow : Window
         System.Windows.Shell.WindowChrome.SetWindowChrome(this, new System.Windows.Shell.WindowChrome
         {
             CornerRadius = new CornerRadius(0),
-            GlassFrameThickness = new Thickness(-1),
+            GlassFrameThickness = new Thickness(0), // 1.9.1：材质由 GlassMaterialWindow 提供，DWM 玻璃区留 0（-1 会在透明角部画白）
             ResizeBorderThickness = new Thickness(0),
             CaptionHeight = 0,
         });
@@ -150,6 +150,9 @@ public partial class MainWindow : Window
                 {
                 }
             };
+            // 1.9.1 四角补片：accent tint 直角残块的补丁（跟随移动/缩放刷新）
+            LocationChanged += (_, _) => RefreshCornerPlates();
+            SizeChanged += (_, _) => RefreshCornerPlates();
         }
 
         // 普通窗 + 系统圆角（与 Border.CornerRadius 吻合=无黑边）
@@ -257,10 +260,12 @@ public partial class MainWindow : Window
         SearchBox.Focus();
         UpdateEmptyState(); // 唤起即刷新空态/首页（否则首页只在搜索后才出现）
 
-        // 磨砂 backdrop 幂等刷新（启动时机挂不上=纯色；每次唤起重刷确保生效）
-        if (Environment.OSVersion.Version.Build >= 22000) // 隔离实验：临时禁用影子窗
+        // 1.9.1：accent 材质（本机唯一真出材的磨砂——DWM backdrop 假成功已实证）+ 四角补片。
+        // 每次唤起：重刷 accent + 四角补片
+        if (Environment.OSVersion.Version.Build >= 22000)
         {
             Services.Backdrop.Apply(this);
+            RefreshCornerPlates();
         }
     }
 
@@ -270,6 +275,90 @@ public partial class MainWindow : Window
         _previewWindow?.HidePreview();
         Hide();
     }
+
+    /// <summary>四角补片（1.9.1）：accent tint 是矩形、SetWindowRgn 裁不动（实证）→ 四角直角残块；
+    /// 补片取窗口外对角邻域的真实背景像素盖住四角，观感=完美圆角。跟随移动/缩放/唤起刷新。</summary>
+    private void RefreshCornerPlates()
+    {
+        try
+        {
+            var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+            if (hwnd == IntPtr.Zero || !CornerPlateGetWindowRect(hwnd, out var r))
+            {
+                return;
+            }
+
+            const int size = 24; // 物理像素补片
+            var plates = new (System.Windows.Controls.Image Img, int X, int Y)[]
+            {
+                (CornerPlateTL, r.Left - size - 2, r.Top - size - 2),
+                (CornerPlateTR, r.Right + 2, r.Top - size - 2),
+                (CornerPlateBL, r.Left - size - 2, r.Bottom + 2),
+                (CornerPlateBR, r.Right + 2, r.Bottom + 2),
+            };
+
+            // 色调变换：材质=bg×0.35+tint×0.65（V7 像素实测：红块 220→78 精确吻合）
+            // 补片与材质同调 → 四角无缝（否则原色补片=亮方块，比直角还难看）
+            var dark = SystemParameters.WindowGlassColor.R < 128;
+
+            var tr = dark ? 16 : 248;
+            var tg = dark ? 16 : 246;
+            var tb = dark ? 18 : 246;
+
+            foreach (var (img, x, y) in plates)
+            {
+                using var bmp = new System.Drawing.Bitmap(size, size);
+                using (var g = System.Drawing.Graphics.FromImage(bmp))
+                {
+                    g.CopyFromScreen(x, y, 0, 0, new System.Drawing.Size(size, size));
+                }
+
+                for (var py = 0; py < size; py++)
+                {
+                    for (var px = 0; px < size; px++)
+                    {
+                        var c = bmp.GetPixel(px, py);
+                        bmp.SetPixel(px, py, System.Drawing.Color.FromArgb(
+                            (int)((c.R * 0.35) + (tr * 0.65)),
+                            (int)((c.G * 0.35) + (tg * 0.65)),
+                            (int)((c.B * 0.35) + (tb * 0.65))));
+                    }
+                }
+
+                var hBitmap = bmp.GetHbitmap();
+                try
+                {
+                    var src = System.Windows.Interop.Imaging.CreateBitmapSourceFromHBitmap(
+                        hBitmap, IntPtr.Zero, Int32Rect.Empty,
+                        System.Windows.Media.Imaging.BitmapSizeOptions.FromEmptyOptions());
+                    src.Freeze();
+                    img.Source = src;
+                }
+                finally
+                {
+                    CornerPlateDeleteObject(hBitmap);
+                }
+            }
+        }
+        catch
+        {
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct CornerPlateRect
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "GetWindowRect")]
+    private static extern bool CornerPlateGetWindowRect(IntPtr hWnd, out CornerPlateRect r);
+
+    [System.Runtime.InteropServices.DllImport("gdi32.dll", EntryPoint = "DeleteObject")]
+    private static extern bool CornerPlateDeleteObject(IntPtr hObject);
 
     /// <summary>真正关闭窗口（App 退出时调用；绕过 Closing 拦截）</summary>
     public void ForceClose()
