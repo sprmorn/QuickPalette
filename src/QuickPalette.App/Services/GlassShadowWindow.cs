@@ -79,7 +79,9 @@ public class GlassShadowWindow : Window
         {
             var hwnd = new WindowInteropHelper(this).Handle;
             var ex = GetWindowLong(hwnd, GwlExstyle);
-            SetWindowLong(hwnd, GwlExstyle, ex | WsExNoActivate | WsExToolWindow);
+            // WS_EX_TRANSPARENT=鼠标穿透：影子窗只是视觉层，输入永远不归它——
+            // z 序竞态（影子窗残留在主窗之上）曾随机吞点击/拖动（1.9.3 实证非确定性故障）
+            SetWindowLong(hwnd, GwlExstyle, ex | WsExNoActivate | WsExToolWindow | WsExTransparent);
             SetWindowDisplayAffinity(hwnd, 0x11); // 不入截图（影子层不该出现在截图里）
             Sync();
         };
@@ -185,6 +187,7 @@ public class GlassShadowWindow : Window
     private const int GwlExstyle = -20;
     private const int WsExNoActivate = 0x08000000;
     private const int WsExToolWindow = 0x00000080;
+    private const int WsExTransparent = 0x00000020;
     private const uint SwpNoActivate = 0x0010;
     private const uint SwpNoMove = 0x0002;
     private const uint SwpNoSize = 0x0001;

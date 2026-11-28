@@ -323,43 +323,15 @@ public partial class MainWindow : Window
                 (CornerPlateBR, r.Right + 2, r.Bottom + 2),
             };
 
-            // 色调变换：材质=bg×0.35+tint×0.65（V7 像素实测：红块 220→78 精确吻合）
-            // 补片与材质同调 → 四角无缝。主题判定必须与 accent tint 同源（BgWindow 亮度）——
-            // 用系统主题（WindowGlassColor）会在应用主题不一致时偏色（1.9.2 实证）
-            var dark = true;
-            try
-            {
-                if (System.Windows.Application.Current?.Resources["BgWindow"] is System.Windows.Media.SolidColorBrush bgb)
-                {
-                    dark = (0.299 * bgb.Color.R) + (0.587 * bgb.Color.G) + (0.114 * bgb.Color.B) < 128;
-                }
-            }
-            catch
-            {
-            }
-
-            var tr = dark ? 16 : 248;
-            var tg = dark ? 16 : 246;
-            var tb = dark ? 18 : 246;
-
             foreach (var (img, x, y) in plates)
             {
                 using var bmp = new System.Drawing.Bitmap(size, size);
                 using (var g = System.Drawing.Graphics.FromImage(bmp))
                 {
+                    // 角尖=面板之外=应显示背景本身（原样，零变换）——
+                    // 1.9.3 顿悟：此前的色调变换把补片调暗成'小黑点'，方向本身就错了。
+                    // 取窗口外对角邻域的真实背景；平滑壁纸下与窗角背后无缝（边界情形可接受）。
                     g.CopyFromScreen(x, y, 0, 0, new System.Drawing.Size(size, size));
-                }
-
-                for (var py = 0; py < size; py++)
-                {
-                    for (var px = 0; px < size; px++)
-                    {
-                        var c = bmp.GetPixel(px, py);
-                        bmp.SetPixel(px, py, System.Drawing.Color.FromArgb(
-                            (int)((c.R * 0.35) + (tr * 0.65)),
-                            (int)((c.G * 0.35) + (tg * 0.65)),
-                            (int)((c.B * 0.35) + (tb * 0.65))));
-                    }
                 }
 
                 var hBitmap = bmp.GetHbitmap();
