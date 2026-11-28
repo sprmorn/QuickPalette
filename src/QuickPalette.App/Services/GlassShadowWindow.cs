@@ -36,10 +36,11 @@ public class GlassShadowWindow : Window
         var canvas = new Canvas();
 
         // 主体：圆角形状（阴影挂在它上）+ 外描边 + 内高光渐变 + 噪点
+        // 圆角=8 与主窗 Border CornerRadius=8 一致（1.9.2：20 时代影子环在角部错位=小黑点）
         var dark = IsDarkTheme();
         var body = new Border
         {
-            CornerRadius = new CornerRadius(20),
+            CornerRadius = new CornerRadius(8),
             Margin = new Thickness(60),
             Background = Brushes.Transparent,
             BorderBrush = new LinearGradientBrush(
@@ -50,7 +51,7 @@ public class GlassShadowWindow : Window
             Effect = BuildShadow(),
             Child = new Border
             {
-                CornerRadius = new CornerRadius(19),
+                CornerRadius = new CornerRadius(7),
                 Margin = new Thickness(1),
                 Background = BuildNoiseBrush(dark),
             },

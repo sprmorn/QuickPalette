@@ -81,6 +81,7 @@ public partial class MainWindow : Window
     private readonly HiddenItemStore _hiddenItemStore;
     private readonly UsageStore _usageStore;
     private Services.GlassShadowWindow? _glassShadow;
+    private System.Windows.Threading.DispatcherTimer? _cornerPlateTimer;
     private readonly PaletteHostActions _host;
 
     /// <summary>应用池：写时复制（替换整个列表，绝不在原列表上增删，避免与后台搜索枚举并发）</summary>
@@ -140,19 +141,31 @@ public partial class MainWindow : Window
         {
             _glassShadow = new Services.GlassShadowWindow(this);
             _glassShadow.Show();
+            // 1.9.2 z 序根治：影子窗在本窗构造期创建（此刻本窗 HWND 未出生，Sync 的 z 序修正会提前
+            // 返回）→ 影子窗可能残留主窗之上吞点击/拖动（深色点空白关闭、拖不动的根因）。
+            // SourceInitialized 后再钉一次 z 序；显示/激活时同样补钉。
+            SourceInitialized += (_, _) => _glassShadow.Sync();
+            Activated += (_, _) => _glassShadow.Sync();
             IsVisibleChanged += (_, _) =>
             {
                 try
                 {
                     _glassShadow.Visibility = Visibility;
+                    _glassShadow.Sync();
                 }
                 catch
                 {
                 }
             };
-            // 1.9.1 四角补片：accent tint 直角残块的补丁（跟随移动/缩放刷新）
-            LocationChanged += (_, _) => RefreshCornerPlates();
-            SizeChanged += (_, _) => RefreshCornerPlates();
+            // 1.9.1 四角补片：accent tint 直角残块的补丁（移动防抖 150ms 刷新，避免拖动卡顿）
+            _cornerPlateTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
+            _cornerPlateTimer.Tick += (_, _) =>
+            {
+                _cornerPlateTimer.Stop();
+                RefreshCornerPlates();
+            };
+            LocationChanged += (_, _) => QueueCornerPlates();
+            SizeChanged += (_, _) => QueueCornerPlates();
         }
 
         // 普通窗 + 系统圆角（与 Border.CornerRadius 吻合=无黑边）
@@ -276,6 +289,19 @@ public partial class MainWindow : Window
         Hide();
     }
 
+    /// <summary>四角补片防抖排队（移动/缩放时 150ms 合并一次刷新）</summary>
+    private void QueueCornerPlates()
+    {
+        if (_cornerPlateTimer == null)
+        {
+            RefreshCornerPlates();
+            return;
+        }
+
+        _cornerPlateTimer.Stop();
+        _cornerPlateTimer.Start();
+    }
+
     /// <summary>四角补片（1.9.1）：accent tint 是矩形、SetWindowRgn 裁不动（实证）→ 四角直角残块；
     /// 补片取窗口外对角邻域的真实背景像素盖住四角，观感=完美圆角。跟随移动/缩放/唤起刷新。</summary>
     private void RefreshCornerPlates()
@@ -298,8 +324,19 @@ public partial class MainWindow : Window
             };
 
             // 色调变换：材质=bg×0.35+tint×0.65（V7 像素实测：红块 220→78 精确吻合）
-            // 补片与材质同调 → 四角无缝（否则原色补片=亮方块，比直角还难看）
-            var dark = SystemParameters.WindowGlassColor.R < 128;
+            // 补片与材质同调 → 四角无缝。主题判定必须与 accent tint 同源（BgWindow 亮度）——
+            // 用系统主题（WindowGlassColor）会在应用主题不一致时偏色（1.9.2 实证）
+            var dark = true;
+            try
+            {
+                if (System.Windows.Application.Current?.Resources["BgWindow"] is System.Windows.Media.SolidColorBrush bgb)
+                {
+                    dark = (0.299 * bgb.Color.R) + (0.587 * bgb.Color.G) + (0.114 * bgb.Color.B) < 128;
+                }
+            }
+            catch
+            {
+            }
 
             var tr = dark ? 16 : 248;
             var tg = dark ? 16 : 246;
@@ -473,11 +510,13 @@ public partial class MainWindow : Window
 
     #endregion
 
-    /// <summary>标题栏（窗口背景空白处）按下左键拖动窗口</summary>
+    /// <summary>标题栏（窗口背景空白处）按下左键拖动窗口。
+    /// 1.9.2 判定反转：旧白名单（Border/Grid/Path）漏掉了空白区的真实事件源
+    /// （ScrollViewer 间隙、TextBlock 标签）→ 拖不动还被失焦隐藏；改为"交互控件上不拖，
+    /// 其余一律可拖"（点按钮/输入框/列表行/复选框不拖 ✓ 点空白/标签/图标=拖动 ✓）。</summary>
     private void Window_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        // 只有落在窗口装饰面上才拖动；点在输入框/列表行上不算
-        if (e.OriginalSource is not (Border or Grid or System.Windows.Shapes.Path))
+        if (IsOverInteractiveControl(e.OriginalSource as DependencyObject))
             return;
 
         try
@@ -488,6 +527,28 @@ public partial class MainWindow : Window
         {
             // 鼠标键已释放等竞态，忽略
         }
+    }
+
+    /// <summary>命中点是否落在交互控件上（按钮/输入框/选择器/滚动条等——这些点击语义优先，不拖窗）</summary>
+    private static bool IsOverInteractiveControl(DependencyObject? d)
+    {
+        while (d != null)
+        {
+            if (d is System.Windows.Controls.Primitives.ButtonBase
+                or System.Windows.Controls.Primitives.TextBoxBase
+                or System.Windows.Controls.Primitives.Selector
+                or System.Windows.Controls.ComboBox
+                or System.Windows.Controls.Primitives.ScrollBar
+                or System.Windows.Controls.Slider
+                or System.Windows.Controls.Primitives.Thumb)
+            {
+                return true;
+            }
+
+            d = VisualTreeHelper.GetParent(d);
+        }
+
+        return false;
     }
 
     /// <summary>把面板定位到光标所在屏幕（显示器）的中上方：水平居中、垂直靠上（约屏幕高度 15% 处）</summary>

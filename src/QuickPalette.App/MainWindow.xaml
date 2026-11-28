@@ -20,7 +20,7 @@
         Closing="Window_Closing"
         DragOver="Window_DragOver"
         Drop="Window_Drop"
-        MouseLeftButtonDown="Window_MouseLeftButtonDown"
+        PreviewMouseLeftButtonDown="Window_MouseLeftButtonDown"
         xmlns:acrylic="clr-namespace:QuickPalette.App.Services"
         acrylic:Backdrop.IsEnabled="True">
 
