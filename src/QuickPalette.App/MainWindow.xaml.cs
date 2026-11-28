@@ -356,15 +356,15 @@ public partial class MainWindow : Window
             }
 
             var size = (int)Math.Ceiling(8 * GetDpiForWindow(hwnd) / 96.0); // 物理像素=8 DIP 精确楔形
-            var plates = new (System.Windows.Shapes.Path Img, int X, int Y)[]
+            var plates = new (System.Windows.Controls.Image Img, int X, int Y, int IX, int IY)[]
             {
-                (CornerPlateTL, r.Left, r.Top),
-                (CornerPlateTR, r.Right - size, r.Top),
-                (CornerPlateBL, r.Left, r.Bottom - size),
-                (CornerPlateBR, r.Right - size, r.Bottom - size),
+                (CornerPlateTL, r.Left, r.Top, size, size),
+                (CornerPlateTR, r.Right - size, r.Top, 0, size),
+                (CornerPlateBL, r.Left, r.Bottom - size, size, 0),
+                (CornerPlateBR, r.Right - size, r.Bottom - size, 0, 0),
             };
 
-            foreach (var (img, x, y) in plates)
+            foreach (var (img, x, y, ix, iy) in plates)
             {
                 using var bmp = new System.Drawing.Bitmap(size, size);
                 var filled = false;
@@ -385,36 +385,41 @@ public partial class MainWindow : Window
 
                 if (!filled)
                 {
-                    // 兜底：本块均色（窗口已盖住目标且无快照时）
                     using var g = System.Drawing.Graphics.FromImage(bmp);
                     g.CopyFromScreen(x, y, 0, 0, new System.Drawing.Size(size, size));
-                    int sr = 0, sg = 0, sb = 0, n = 0;
-                    for (var py = 0; py < size; py += 3)
-                    {
-                        for (var px = 0; px < size; px += 3)
-                        {
-                            var pc = bmp.GetPixel(px, py);
-                            sr += pc.R;
-                            sg += pc.G;
-                            sb += pc.B;
-                            n++;
-                        }
-                    }
-                    g.FillRectangle(new System.Drawing.SolidBrush(System.Drawing.Color.FromArgb(sr / n, sg / n, sb / n)), 0, 0, size, size);
                 }
 
-                var hBitmap = bmp.GetHbitmap();
+                // 楔形裁剪做进位图：内弧扇区（圆心=角内点、半径=size）置 alpha=0——
+                // 位图 alpha WPF 必然遵守（Path/几何 API 三连翻车后的可靠通道）
+                var rr = size * size;
+                for (var py = 0; py < size; py++)
+                {
+                    for (var px = 0; px < size; px++)
+                    {
+                        var dx = px - ix;
+                        var dy = py - iy;
+                        if ((dx * dx) + (dy * dy) <= rr)
+                        {
+                            var c = bmp.GetPixel(px, py);
+                            bmp.SetPixel(px, py, System.Drawing.Color.FromArgb(0, c.R, c.G, c.B));
+                        }
+                    }
+                }
+
+                var data = bmp.LockBits(new System.Drawing.Rectangle(0, 0, size, size),
+                    System.Drawing.Imaging.ImageLockMode.ReadOnly, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
                 try
                 {
-                    var src = System.Windows.Interop.Imaging.CreateBitmapSourceFromHBitmap(
-                        hBitmap, IntPtr.Zero, Int32Rect.Empty,
-                        System.Windows.Media.Imaging.BitmapSizeOptions.FromEmptyOptions());
+                    var bytes = new byte[size * size * 4];
+                    System.Runtime.InteropServices.Marshal.Copy(data.Scan0, bytes, 0, bytes.Length);
+                    var src = System.Windows.Media.Imaging.BitmapSource.Create(
+                        size, size, 96, 96, System.Windows.Media.PixelFormats.Bgra32, null, bytes, size * 4);
                     src.Freeze();
-                    img.Fill = new System.Windows.Media.ImageBrush(src) { Stretch = System.Windows.Media.Stretch.Fill };
+                    img.Source = src;
                 }
                 finally
                 {
-                    CornerPlateDeleteObject(hBitmap);
+                    bmp.UnlockBits(data);
                 }
             }
         }

@@ -338,13 +338,14 @@
         </Grid>
     </Border>
 
-        <!-- 四角楔形（1.9.7 折线楔形·零几何 API）：5 点折线逼近 8px 圆弧（8px 尺度下视觉=弧）。
-             几何=角盒减去以角内点为心的弧；内容=背景快照真背景像素 → 圆弧干净、角外与桌面连续 -->
+        <!-- 四角楔形（1.9.8 位图 alpha 裁剪·渲染零风险）：楔形形状直接做进位图——
+             快照真背景 + 内弧扇区 alpha=0（WPF 必然遵守位图 alpha，Path/几何 API 曾三连翻车）。
+             内弧圆心=朝向窗口中心的角点、半径=8 DIP=与 Border CornerRadius=8 同心 -->
         <Grid x:Name="CornerFix" IsHitTestVisible="False">
-            <Path x:Name="CornerPlateTL" Width="8" Height="8" HorizontalAlignment="Left" VerticalAlignment="Top" Stretch="Fill" Data="M0,0 L8,0 L5.1,1.5 L2.3,2.3 L1.5,5.1 L0,8 Z"/>
-            <Path x:Name="CornerPlateTR" Width="8" Height="8" HorizontalAlignment="Right" VerticalAlignment="Top" Stretch="Fill" Data="M8,0 L0,0 L2.9,1.5 L5.7,2.3 L6.5,5.1 L8,8 Z"/>
-            <Path x:Name="CornerPlateBL" Width="8" Height="8" HorizontalAlignment="Left" VerticalAlignment="Bottom" Stretch="Fill" Data="M0,8 L8,8 L5.1,6.5 L2.3,5.7 L1.5,2.9 L0,0 Z"/>
-            <Path x:Name="CornerPlateBR" Width="8" Height="8" HorizontalAlignment="Right" VerticalAlignment="Bottom" Stretch="Fill" Data="M8,8 L0,8 L2.9,6.5 L5.7,5.7 L6.5,2.9 L8,0 Z"/>
+            <Image x:Name="CornerPlateTL" Width="8" Height="8" HorizontalAlignment="Left" VerticalAlignment="Top" Stretch="Fill"/>
+            <Image x:Name="CornerPlateTR" Width="8" Height="8" HorizontalAlignment="Right" VerticalAlignment="Top" Stretch="Fill"/>
+            <Image x:Name="CornerPlateBL" Width="8" Height="8" HorizontalAlignment="Left" VerticalAlignment="Bottom" Stretch="Fill"/>
+            <Image x:Name="CornerPlateBR" Width="8" Height="8" HorizontalAlignment="Right" VerticalAlignment="Bottom" Stretch="Fill"/>
         </Grid>
     </Grid>
 </Window>

@@ -77,9 +77,8 @@ public static class Backdrop
             }
             else
             {
-                // 透明窗：accent 纯 blur（tint=0）+ Rgn 裁 blur 矩形=真圆角
-                // （tint 不受 Rgn 裁=之前直角根因；纯 blur 受 Rgn 裁 ✓）
-                ApplyRoundRegion(window, hwnd);
+                // 透明窗：accent（1.9.8 移除 Rgn——Rgn 会裁掉 WPF 补片内容（尖角被裁没），
+                // 而 tint 恰恰逃过 Rgn=黑尖露出；圆角视觉=Border 弧+四角楔形补片已完备）
                 SetAccent(hwnd);
                 Serilog.Log.Information("Backdrop accent applied to {Win}", window.Title);
             }
