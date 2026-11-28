@@ -55,8 +55,10 @@ Name: "{autodesktop}\轻启"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopi
 ; 任务缺失/不可用时主程序自动回退 UAC 启动（便携版场景）
 Filename: "{sys}\schtasks.exe"; Parameters: "/Create /F /TN ""QuickPalette\FileIndexWorker"" /TR ""\""{app}\QuickPalette.FileIndexWorker.exe\"" --parent auto"" /SC ONCE /ST 00:00 /RL HIGHEST"; Flags: runhidden
 ; "运行轻启"必须经 explorer.exe 降权启动：直接启动会继承安装器的管理员权限，
-; UIPI 将拦截普通权限窗口的拖入（暂存坞=禁止图标，1.8.97 实证根治，勿改回直启）
-Filename: "{sys}\explorer.exe"; Parameters: """{app}\{#MyAppExeName}"""; Description: "运行轻启"; Flags: nowait postinstall skipifsilent
+; UIPI 将拦截普通权限窗口的拖入（暂存坞=禁止图标，1.8.97 实证根治，勿改回直启）。
+; 必须用 {win}\explorer.exe 而非 {sys}：部分 Windows（实测本机）system32\explorer.exe 不存在，
+; {sys} 会 CreateProcess 失败错误代码 2（1.8.98 装机实证）；{win}\explorer.exe 全系统必在。
+Filename: "{win}\explorer.exe"; Parameters: """{app}\{#MyAppExeName}"""; Description: "运行轻启"; Flags: nowait postinstall skipifsilent skipifdoesntexist
 
 [UninstallRun]
 ; 卸载时尝试结束正在运行的实例（含索引服务，避免文件被占用）
