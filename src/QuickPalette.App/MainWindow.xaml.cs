@@ -355,8 +355,8 @@ public partial class MainWindow : Window
                 return;
             }
 
-            const int size = 24; // 物理像素补片
-            var plates = new (System.Windows.Controls.Image Img, int X, int Y)[]
+            var size = (int)Math.Ceiling(8 * GetDpiForWindow(hwnd) / 96.0); // 物理像素=8 DIP 精确楔形
+            var plates = new (System.Windows.Shapes.Path Img, int X, int Y)[]
             {
                 (CornerPlateTL, r.Left, r.Top),
                 (CornerPlateTR, r.Right - size, r.Top),
@@ -410,7 +410,7 @@ public partial class MainWindow : Window
                         hBitmap, IntPtr.Zero, Int32Rect.Empty,
                         System.Windows.Media.Imaging.BitmapSizeOptions.FromEmptyOptions());
                     src.Freeze();
-                    img.Source = src;
+                    img.Fill = new System.Windows.Media.ImageBrush(src) { Stretch = System.Windows.Media.Stretch.Fill };
                 }
                 finally
                 {
