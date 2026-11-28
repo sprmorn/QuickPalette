@@ -338,20 +338,20 @@
         </Grid>
     </Border>
 
-        <!-- 四角补片（1.9.1）：accent tint 是矩形、Rgn 裁不动=四角直角残块；
-             补片=窗口外对角背景像素×色调变换（材质=bg×0.35+tint×0.65，实测吻合）+外角圆角，
-             与材质同调=无缝观感（代码后置随移动刷新） -->
+        <!-- 四角补片（1.9.4）：accent tint 矩形的直角残块补丁。
+             形状=角部楔形（外角方=盖住黑尖尖，内角圆 8=贴合 Border 弧）；
+             内容=窗边邻边采样均色（与周围渐变连续，无异物纹理） -->
         <Grid x:Name="CornerFix" IsHitTestVisible="False">
-            <Border Width="14" Height="14" HorizontalAlignment="Left" VerticalAlignment="Top" CornerRadius="8,0,0,0" ClipToBounds="True">
+            <Border Width="16" Height="16" HorizontalAlignment="Left" VerticalAlignment="Top" CornerRadius="0,0,8,0" ClipToBounds="True">
                 <Image x:Name="CornerPlateTL" Stretch="Fill"/>
             </Border>
-            <Border Width="14" Height="14" HorizontalAlignment="Right" VerticalAlignment="Top" CornerRadius="0,8,0,0" ClipToBounds="True">
+            <Border Width="16" Height="16" HorizontalAlignment="Right" VerticalAlignment="Top" CornerRadius="0,0,0,8" ClipToBounds="True">
                 <Image x:Name="CornerPlateTR" Stretch="Fill"/>
             </Border>
-            <Border Width="14" Height="14" HorizontalAlignment="Left" VerticalAlignment="Bottom" CornerRadius="0,0,0,8" ClipToBounds="True">
+            <Border Width="16" Height="16" HorizontalAlignment="Left" VerticalAlignment="Bottom" CornerRadius="0,8,0,0" ClipToBounds="True">
                 <Image x:Name="CornerPlateBL" Stretch="Fill"/>
             </Border>
-            <Border Width="14" Height="14" HorizontalAlignment="Right" VerticalAlignment="Bottom" CornerRadius="0,0,8,0" ClipToBounds="True">
+            <Border Width="16" Height="16" HorizontalAlignment="Right" VerticalAlignment="Bottom" CornerRadius="8,0,0,0" ClipToBounds="True">
                 <Image x:Name="CornerPlateBR" Stretch="Fill"/>
             </Border>
         </Grid>

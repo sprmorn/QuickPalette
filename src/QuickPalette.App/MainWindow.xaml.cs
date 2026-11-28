@@ -315,23 +315,48 @@ public partial class MainWindow : Window
             }
 
             const int size = 24; // 物理像素补片
-            var plates = new (System.Windows.Controls.Image Img, int X, int Y)[]
+            // 邻边采样条（窗外紧邻窗口边缘）：TL=上条+左条 …——均色与周围渐变连续、无异物纹理
+            var plates = new (System.Windows.Controls.Image Img, int[] S1, int[] S2)[]
             {
-                (CornerPlateTL, r.Left - size - 2, r.Top - size - 2),
-                (CornerPlateTR, r.Right + 2, r.Top - size - 2),
-                (CornerPlateBL, r.Left - size - 2, r.Bottom + 2),
-                (CornerPlateBR, r.Right + 2, r.Bottom + 2),
+                (CornerPlateTL, new[] { r.Left + 2, r.Top - 8, 26, 5 }, new[] { r.Left - 8, r.Top + 2, 5, 26 }),
+                (CornerPlateTR, new[] { r.Right - 28, r.Top - 8, 26, 5 }, new[] { r.Right + 3, r.Top + 2, 5, 26 }),
+                (CornerPlateBL, new[] { r.Left + 2, r.Bottom + 3, 26, 5 }, new[] { r.Left - 8, r.Bottom - 28, 5, 26 }),
+                (CornerPlateBR, new[] { r.Right - 28, r.Bottom + 3, 26, 5 }, new[] { r.Right + 3, r.Bottom - 28, 5, 26 }),
             };
 
-            foreach (var (img, x, y) in plates)
+            foreach (var (img, s1, s2) in plates)
             {
+                int sr = 0, sg = 0, sb = 0, n = 0;
+                foreach (var s in new[] { s1, s2 })
+                {
+                    using var strip = new System.Drawing.Bitmap(s[2], s[3]);
+                    using (var g = System.Drawing.Graphics.FromImage(strip))
+                    {
+                        g.CopyFromScreen(s[0], s[1], 0, 0, new System.Drawing.Size(s[2], s[3]));
+                    }
+                    for (var py = 0; py < s[3]; py++)
+                    {
+                        for (var px = 0; px < s[2]; px++)
+                        {
+                            var pc = strip.GetPixel(px, py);
+                            sr += pc.R;
+                            sg += pc.G;
+                            sb += pc.B;
+                            n++;
+                        }
+                    }
+                }
+
+                if (n == 0)
+                {
+                    continue;
+                }
+
                 using var bmp = new System.Drawing.Bitmap(size, size);
                 using (var g = System.Drawing.Graphics.FromImage(bmp))
                 {
-                    // 角尖=面板之外=应显示背景本身（原样，零变换）——
-                    // 1.9.3 顿悟：此前的色调变换把补片调暗成'小黑点'，方向本身就错了。
-                    // 取窗口外对角邻域的真实背景；平滑壁纸下与窗角背后无缝（边界情形可接受）。
-                    g.CopyFromScreen(x, y, 0, 0, new System.Drawing.Size(size, size));
+                    // 角尖=面板之外=显示背景均色（零变换零纹理——1.9.4：对角图块在鲜艳壁纸下'割裂'）
+                    g.FillRectangle(new System.Drawing.SolidBrush(System.Drawing.Color.FromArgb(sr / n, sg / n, sb / n)), 0, 0, size, size);
                 }
 
                 var hBitmap = bmp.GetHbitmap();
