@@ -82,6 +82,43 @@ public partial class MainWindow : Window
     private readonly UsageStore _usageStore;
     private Services.GlassShadowWindow? _glassShadow;
     private System.Windows.Threading.DispatcherTimer? _cornerPlateTimer;
+    private System.Drawing.Bitmap? _bgSnapshot;
+    private int _bgOriginX;
+    private int _bgOriginY;
+
+    /// <summary>抓全屏背景快照（物理像素）——四角补片从这里裁真实背景。
+    /// 时机=窗口未盖住目标处：启动/隐藏后/拖动按下瞬间。</summary>
+    private void CaptureBgSnapshot()
+    {
+        try
+        {
+            var x = GetSystemMetrics(76); // SM_XVIRTUALSCREEN
+            var y = GetSystemMetrics(77);
+            var w = GetSystemMetrics(78);
+            var h = GetSystemMetrics(79);
+            if (w <= 0 || h <= 0)
+            {
+                return;
+            }
+
+            var bmp = new System.Drawing.Bitmap(w, h);
+            using (var g = System.Drawing.Graphics.FromImage(bmp))
+            {
+                g.CopyFromScreen(x, y, 0, 0, new System.Drawing.Size(w, h));
+            }
+
+            _bgSnapshot?.Dispose();
+            _bgSnapshot = bmp;
+            _bgOriginX = x;
+            _bgOriginY = y;
+        }
+        catch
+        {
+        }
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "GetSystemMetrics")]
+    private static extern int GetSystemMetrics(int idx);
     private readonly PaletteHostActions _host;
 
     /// <summary>应用池：写时复制（替换整个列表，绝不在原列表上增删，避免与后台搜索枚举并发）</summary>
@@ -268,6 +305,7 @@ public partial class MainWindow : Window
         ScheduleSearch();
 
         PositionAtCursorScreen();
+        CaptureBgSnapshot(); // 呼出前抓背景（窗口隐藏=真背景，四角补片的首选来源）
         Show();
         Activate();
         SearchBox.Focus();
@@ -287,6 +325,7 @@ public partial class MainWindow : Window
     {
         _previewWindow?.HidePreview();
         Hide();
+        CaptureBgSnapshot(); // 隐藏后抓背景（窗口不在场=真背景，供下次唤起的四角补片）
     }
 
     /// <summary>四角补片防抖排队（移动/缩放时 150ms 合并一次刷新）</summary>
@@ -302,8 +341,10 @@ public partial class MainWindow : Window
         _cornerPlateTimer.Start();
     }
 
-    /// <summary>四角补片（1.9.1）：accent tint 是矩形、SetWindowRgn 裁不动（实证）→ 四角直角残块；
-    /// 补片取窗口外对角邻域的真实背景像素盖住四角，观感=完美圆角。跟随移动/缩放/唤起刷新。</summary>
+    /// <summary>四角补片（1.9.5 终版·背景快照）：从【背景快照】裁真实背景像素——颜色纹理 100% 正确。
+    /// 快照时机=窗口未盖住目标处的时刻：①启动/隐藏时（窗口不在场）②拖动按下瞬间（窗口还在原位，
+    /// 新角落区域=干净背景）。补片=快照裁剪 → 角外即桌面本身，仅剩圆弧边界=完美圆角。
+    /// 无快照时退回邻边均色兜底。</summary>
     private void RefreshCornerPlates()
     {
         try
@@ -315,47 +356,50 @@ public partial class MainWindow : Window
             }
 
             const int size = 24; // 物理像素补片
-            // 邻边采样条（窗外紧邻窗口边缘）：TL=上条+左条 …——均色与周围渐变连续、无异物纹理
-            var plates = new (System.Windows.Controls.Image Img, int[] S1, int[] S2)[]
+            var plates = new (System.Windows.Controls.Image Img, int X, int Y)[]
             {
-                (CornerPlateTL, new[] { r.Left + 2, r.Top - 8, 26, 5 }, new[] { r.Left - 8, r.Top + 2, 5, 26 }),
-                (CornerPlateTR, new[] { r.Right - 28, r.Top - 8, 26, 5 }, new[] { r.Right + 3, r.Top + 2, 5, 26 }),
-                (CornerPlateBL, new[] { r.Left + 2, r.Bottom + 3, 26, 5 }, new[] { r.Left - 8, r.Bottom - 28, 5, 26 }),
-                (CornerPlateBR, new[] { r.Right - 28, r.Bottom + 3, 26, 5 }, new[] { r.Right + 3, r.Bottom - 28, 5, 26 }),
+                (CornerPlateTL, r.Left, r.Top),
+                (CornerPlateTR, r.Right - size, r.Top),
+                (CornerPlateBL, r.Left, r.Bottom - size),
+                (CornerPlateBR, r.Right - size, r.Bottom - size),
             };
 
-            foreach (var (img, s1, s2) in plates)
+            foreach (var (img, x, y) in plates)
             {
-                int sr = 0, sg = 0, sb = 0, n = 0;
-                foreach (var s in new[] { s1, s2 })
+                using var bmp = new System.Drawing.Bitmap(size, size);
+                var filled = false;
+
+                // 首选：背景快照裁剪（真实背景=颜色纹理零偏差）
+                if (_bgSnapshot != null)
                 {
-                    using var strip = new System.Drawing.Bitmap(s[2], s[3]);
-                    using (var g = System.Drawing.Graphics.FromImage(strip))
+                    var sx = x - _bgOriginX;
+                    var sy = y - _bgOriginY;
+                    if (sx >= 0 && sy >= 0 && sx + size <= _bgSnapshot.Width && sy + size <= _bgSnapshot.Height)
                     {
-                        g.CopyFromScreen(s[0], s[1], 0, 0, new System.Drawing.Size(s[2], s[3]));
+                        using var g = System.Drawing.Graphics.FromImage(bmp);
+                        g.DrawImage(_bgSnapshot, new System.Drawing.Rectangle(0, 0, size, size),
+                            new System.Drawing.Rectangle(sx, sy, size, size), System.Drawing.GraphicsUnit.Pixel);
+                        filled = true;
                     }
-                    for (var py = 0; py < s[3]; py++)
+                }
+
+                if (!filled)
+                {
+                    // 兜底：本块均色（窗口已盖住目标且无快照时）
+                    using var g = System.Drawing.Graphics.FromImage(bmp);
+                    g.CopyFromScreen(x, y, 0, 0, new System.Drawing.Size(size, size));
+                    int sr = 0, sg = 0, sb = 0, n = 0;
+                    for (var py = 0; py < size; py += 3)
                     {
-                        for (var px = 0; px < s[2]; px++)
+                        for (var px = 0; px < size; px += 3)
                         {
-                            var pc = strip.GetPixel(px, py);
+                            var pc = bmp.GetPixel(px, py);
                             sr += pc.R;
                             sg += pc.G;
                             sb += pc.B;
                             n++;
                         }
                     }
-                }
-
-                if (n == 0)
-                {
-                    continue;
-                }
-
-                using var bmp = new System.Drawing.Bitmap(size, size);
-                using (var g = System.Drawing.Graphics.FromImage(bmp))
-                {
-                    // 角尖=面板之外=显示背景均色（零变换零纹理——1.9.4：对角图块在鲜艳壁纸下'割裂'）
                     g.FillRectangle(new System.Drawing.SolidBrush(System.Drawing.Color.FromArgb(sr / n, sg / n, sb / n)), 0, 0, size, size);
                 }
 
@@ -516,6 +560,7 @@ public partial class MainWindow : Window
         if (IsOverInteractiveControl(e.OriginalSource as DependencyObject))
             return;
 
+        CaptureBgSnapshot(); // 拖动起点抓背景（窗口还在原位→新角落=干净背景，供四角补片）
         try
         {
             DragMove();
