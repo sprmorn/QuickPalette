@@ -150,9 +150,9 @@ public static class Backdrop
     {
         var accent = new AccentPolicy
         {
-            AccentState = AccentEnableAcrylicBlurBehind, // 4（3 在 Win11 不渲染）
+            AccentState = AccentEnableAcrylicBlurBehind, // 4
             AccentFlags = 2,
-            GradientColor = 0x00FFFFFF, // 实验：A=0（关 tint）RGB=白——验证 blur 是否独立于 tint
+            GradientColor = GetAccentTintAbgr(), // V7 定妆：深/浅主题自适应 tint（勿用 A=0——实测=厚白纱）
             AnimationId = 0,
         };
 
@@ -256,6 +256,26 @@ public static class Backdrop
 
     [DllImport("user32.dll")]
     private static extern int SetWindowRgn(IntPtr hWnd, IntPtr hRgn, bool bRedraw);
+    /// <summary>accent tint（V7 实证）：accent 的 GradientColor alpha 语义异常（A=0=厚白纱），
+    /// 必须用中段 alpha+主题色；深色=(16,16,18)@20%，浅色=(248,246,246)@20%。Pane 通透感的关键一环。</summary>
+    private static uint GetAccentTintAbgr()
+    {
+        try
+        {
+            if (System.Windows.Application.Current?.Resources["BgWindow"] is System.Windows.Media.SolidColorBrush b)
+            {
+                var c = b.Color;
+                var lum = (0.299 * c.R) + (0.587 * c.G) + (0.114 * c.B);
+                return lum < 128 ? 0x32101012u : 0x32F6F6F8u;
+            }
+        }
+        catch
+        {
+        }
+
+        return 0x32101012u;
+    }
+
     private static uint GetTintAbgr()
     {
         try
