@@ -259,15 +259,19 @@ public partial class MainWindow
 
     // ─────────────── 行2 ───────────────
 
-    /// <summary>最近文件（左，2/3 宽）：不显示全名，最多 4 个</summary>
+    /// <summary>最近文件（左，2/3 宽）：1.9.9 换血——只列搜索框【搜索过/点开过】的文件，
+    /// 8 个两行排布（与右侧快捷工具同为两行）。</summary>
     private void BuildRecentFilesHost()
     {
         RecentFilesHost.Children.Add(SectionTitle("最近文件"));
 
-        var files = RecentFiles.Get(3);
+        var files = RecentSearchFiles.Get(8);
         if (files.Count == 0)
         {
-            RecentFilesHost.Children.Add(ModuleHint("暂无最近文件"));
+            var hint = ModuleHint("暂无搜索或打开过的文件");
+            hint.MinHeight = 64; // 空态与两行内容等高（1.9.9 统一空态观感）
+            hint.VerticalAlignment = VerticalAlignment.Center;
+            RecentFilesHost.Children.Add(hint);
             return;
         }
 
@@ -295,7 +299,7 @@ public partial class MainWindow
                 Foreground = (Brush)FindResource("TextBrush"),
                 FontSize = 12.5,
                 TextTrimming = TextTrimming.CharacterEllipsis,
-                MaxWidth = 130,
+                MaxWidth = 96,
                 VerticalAlignment = VerticalAlignment.Center,
             });
 
@@ -533,7 +537,7 @@ public partial class MainWindow
         };
         body.Children.Add(input);
 
-        return ModuleCard("module-notes", "📋", "待办", body);
+        return ModuleCard("module-notes", "📋", "待办", body, isEmpty: items.Count == 0);
     }
 
     /// <summary>倒计时模块（闹钟 SVG）</summary>
@@ -623,7 +627,7 @@ public partial class MainWindow
             body.Children.Add(row);
         }
 
-        return ModuleCard("module-alarm", "⏳", "倒计时", body);
+        return ModuleCard("module-alarm", "⏳", "倒计时", body, isEmpty: items.Count == 0);
     }
 
     /// <summary>自定义倒计时：名称 + 日期选择</summary>
@@ -734,7 +738,7 @@ public partial class MainWindow
             body.Children.Add(text);
         }
 
-        return ModuleCard("module-clipboard", "📋", "剪贴板", body);
+        return ModuleCard("module-clipboard", "📋", "剪贴板", body, isEmpty: history.Count == 0);
     }
 
     private static void CopyBackToClipboard(ClipboardAttachmentItem item)
@@ -788,7 +792,9 @@ public partial class MainWindow
 
             if (files.Count == 0)
             {
-                return null;
+                var emptyBody = new StackPanel();
+                emptyBody.Children.Add(ModuleHint("暂无截图或录屏"));
+                return ModuleCard("nav-screenshot", "🖼", "最近截图/录屏", emptyBody, isEmpty: true);
             }
 
             var body = new StackPanel();
@@ -858,7 +864,14 @@ public partial class MainWindow
             }
         }
 
-        return ModuleCard("module-map", "📁", "文件夹映射", body);
+        // 空模块（未设置/空文件夹）：统一最小高度 + 站位提示（1.9.9）
+        var emptyFolder = body.Children.Count <= 1;
+        if (emptyFolder)
+        {
+            body.Children.Add(ModuleHint(string.IsNullOrWhiteSpace(folder) ? "在设置中选择映射文件夹" : "该文件夹暂无内容"));
+        }
+
+        return ModuleCard("module-map", "📁", "文件夹映射", body, isEmpty: emptyFolder);
     }
 
     /// <summary>递归列出映射文件夹条目（文件夹在前，展开的文件夹追加子项）</summary>
@@ -970,7 +983,7 @@ public partial class MainWindow
         if (folders.Count == 0)
         {
             body.Children.Add(ModuleHint("在设置中添加常用文件夹"));
-            return ModuleCard("usb-folder", "📁", "常用文件夹", body);
+            return ModuleCard("usb-folder", "📁", "常用文件夹", body, isEmpty: true);
         }
 
         var wrap = new WrapPanel();
@@ -1082,7 +1095,11 @@ public partial class MainWindow
     }
 
     /// <summary>模块卡片（瀑布流：高度随内容自适应，上限 380 后卡内滚动）</summary>
-    private Border ModuleCard(string? iconKey, string emoji, string title, UIElement body, double width = double.NaN, double height = double.NaN)
+    /// <summary>模块统一滚动位置记忆（1.9.9）：重建首页（展开文件夹/勾待办等）后恢复各模块
+    /// 内部滚动条位置——根治"点靠下的文件夹展开，列表跳到顶部"的体验问题。</summary>
+    private static readonly Dictionary<string, double> _moduleScrollMemory = new();
+
+    private Border ModuleCard(string? iconKey, string emoji, string title, UIElement body, double width = double.NaN, double height = double.NaN, bool isEmpty = false)
     {
         var panel = new StackPanel();
         var head = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6) };
@@ -1109,7 +1126,31 @@ public partial class MainWindow
         panel.Children.Add(head);
         panel.Children.Add(body);
 
-        return new Border
+        var scroller = new ScrollViewer
+        {
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            Content = panel,
+            Background = Brushes.Transparent,
+        };
+
+        // 滚动记忆：位置随重建恢复（标题为键）
+        scroller.ScrollChanged += (_, e) =>
+        {
+            if (e.VerticalChange != 0)
+            {
+                _moduleScrollMemory[title] = scroller.VerticalOffset;
+            }
+        };
+        scroller.Loaded += (_, _) =>
+        {
+            if (_moduleScrollMemory.TryGetValue(title, out var offset) && offset > 0)
+            {
+                scroller.ScrollToVerticalOffset(offset);
+            }
+        };
+
+        var card = new Border
         {
             Width = width,
             Height = height,
@@ -1118,14 +1159,14 @@ public partial class MainWindow
             Background = (Brush)FindResource("CardBgBrush"),
             Padding = new Thickness(12, 10, 12, 10),
             Margin = new Thickness(0, 0, 10, 10),
-            Child = new ScrollViewer
-            {
-                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-                Content = panel,
-                Background = Brushes.Transparent,
-            },
+            Child = scroller,
         };
+        if (isEmpty)
+        {
+            card.MinHeight = 104; // 空模块统一最小高度（1.9.9）：不瘪成一条（注意 MinHeight 不接受 NaN）
+        }
+
+        return card;
     }
 
     private void OpenPath(string path)

@@ -576,7 +576,9 @@ public partial class MainWindow : Window
         }
     }
 
-    /// <summary>命中点是否落在交互控件上（按钮/输入框/选择器/滚动条等——这些点击语义优先，不拖窗）</summary>
+    /// <summary>命中点是否落在交互/可点击元素上（按钮/输入框/选择器/滚动条/手型光标行——
+    /// 这些点击语义优先，绝不拖窗；1.9.9 补 Cursor=Hand：文件夹映射的行/箭头是 Border+Hand，
+    /// 旧判定把'点箭头展开'吃成了拖窗=展开失效）</summary>
     private static bool IsOverInteractiveControl(DependencyObject? d)
     {
         while (d != null)
@@ -588,6 +590,11 @@ public partial class MainWindow : Window
                 or System.Windows.Controls.Primitives.ScrollBar
                 or System.Windows.Controls.Slider
                 or System.Windows.Controls.Primitives.Thumb)
+            {
+                return true;
+            }
+
+            if (d is FrameworkElement fe && fe.Cursor == Cursors.Hand)
             {
                 return true;
             }
@@ -1753,6 +1760,12 @@ public partial class MainWindow : Window
     {
         // 提示栏随选中项动态刷新（应用/文件/命令的可用快捷键不同）
         UpdateHints();
+
+        // 1.9.9：搜索过程中浏览到的文件=「搜索过」→ 记入首页最近文件
+        if (SelectedResult() is { Kind: ResultKind.File } seen && !string.IsNullOrWhiteSpace(seen.Path))
+        {
+            Services.RecentSearchFiles.Record(seen.Path);
+        }
     }
 
     /// <summary>双击启动（先做命中测试，点在空白处不触发）</summary>
@@ -1795,6 +1808,12 @@ public partial class MainWindow : Window
 
             if (item.Kind == ResultKind.File)
             {
+                // 1.9.9：点开过的文件 → 记入首页最近文件
+                if (!string.IsNullOrWhiteSpace(item.Path))
+                {
+                    Services.RecentSearchFiles.Record(item.Path);
+                }
+
                 LaunchFile(item, openDirectory);
                 return;
             }
