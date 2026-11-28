@@ -48,7 +48,12 @@ public partial class DemoWindow : Window
             // WebView2 运行时缺失 → 该行抛异常 → 走兜底
             _ = CoreWebView2Environment.GetAvailableBrowserVersionString();
 
-            await Web.EnsureCoreWebView2Async();
+            // 用户数据目录必须显式指定到可写位置（默认落在 exe 旁——装进 Program Files
+            // 等受保护目录即写不进 → CreateAsync 失败 → 窗口闪退。2.1.0 实证根因）
+            var userData = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "QuickPalette", "WebView2");
+            var env = await CoreWebView2Environment.CreateAsync(null, userData);
+            await Web.EnsureCoreWebView2Async(env);
 
             // 外链（官网/GitHub/邮箱）交给系统浏览器，不留在提示窗里
             Web.CoreWebView2.NewWindowRequested += (_, e) =>
