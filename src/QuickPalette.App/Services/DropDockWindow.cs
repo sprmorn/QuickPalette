@@ -131,6 +131,7 @@ public class DropDockWindow : Window
         _border.Visibility = Visibility.Collapsed; // 藏起图标/文案，只留底板
         Visibility = Visibility.Visible;
         IsHitTestVisible = true; // 不能 false——探针 v4 T1 实证 IsHitTestVisible=false 会挡 OLE 命中
+        SetClickThrough(true); // 2.1.0：武装态鼠标完全穿透（桌面框选/点击无感）；真拖由 SysDragImage 轮询检出后撤除
         Serilog.Log.Information("DockState: Arm(底板伪装) plate={Has}", plate != null);
     }
 
@@ -141,7 +142,28 @@ public class DropDockWindow : Window
         Visibility = Visibility.Hidden;
         _border.Visibility = Visibility.Visible;
         Background = _solidBg;
+        SetClickThrough(true); // 防御性穿透（Hidden 态本就不参与命中）
         Serilog.Log.Information("DockState: Disarm(Hidden)");
+    }
+
+    /// <summary>鼠标穿透开关（WS_EX_TRANSPARENT）：武装态开启=桌面框选/点击完全无感；
+    /// 真拖现形时关闭=接收拖放。2.1.0：用户实测'选框时才看得到它且挡操作'。</summary>
+    private void SetClickThrough(bool through)
+    {
+        try
+        {
+            var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+            if (hwnd == IntPtr.Zero)
+            {
+                return;
+            }
+
+            var ex = GetWindowLong(hwnd, GwlExstyle);
+            SetWindowLong(hwnd, GwlExstyle, through ? ex | WsExTransparent : ex & ~WsExTransparent);
+        }
+        catch
+        {
+        }
     }
 
     /// <summary>现形（真拖确认）：真坞面板。窗口位置不动。幂等（拖影轮询会重复调用）。</summary>
@@ -155,6 +177,7 @@ public class DropDockWindow : Window
         _hideTimer?.Stop();
         Visibility = Visibility.Visible;
         IsHitTestVisible = true;
+        SetClickThrough(false); // 真拖现形：撤除穿透，否则文件丢不进坞
         Background = _solidBg;
         _border.Visibility = Visibility.Visible;
         Serilog.Log.Information("DockState: ShowInPlace ★真拖确认");
@@ -429,6 +452,7 @@ public class DropDockWindow : Window
     private const int GwlExstyle = -20;
     private const int WsExNoActivate = 0x08000000;
     private const int WsExToolWindow = 0x00000080;
+    private const int WsExTransparent = 0x00000020; // 鼠标穿透：输入不归本窗，桌面框选/点击无感
 
     [DllImport("user32.dll")]
     private static extern int GetWindowLong(IntPtr hWnd, int nIndex);
