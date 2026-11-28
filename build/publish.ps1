@@ -1,4 +1,4 @@
-# 轻启 QuickPalette 一键打包脚本
+﻿# 轻启 QuickPalette 一键打包脚本
 # 用法：pwsh -File build\publish.ps1 [-Version 1.0.0] [-Configuration Release] [-SelfContained] [-Installer]
 # 产物：dist\轻启-<版本>\ 与 dist\轻启-<版本>.zip（-Installer 时另编译 Inno Setup 安装包）
 param(
