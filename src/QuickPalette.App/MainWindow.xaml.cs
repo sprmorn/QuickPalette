@@ -556,6 +556,16 @@ public partial class MainWindow : Window
 
     #endregion
 
+    /// <summary>F1=呼出使用提示（2.1.0：托盘菜单/启动自动弹同一入口）</summary>
+    private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.F1)
+        {
+            (Application.Current as App)?.ShowDemoWindow();
+            e.Handled = true;
+        }
+    }
+
     /// <summary>标题栏（窗口背景空白处）按下左键拖动窗口。
     /// 1.9.2 判定反转：旧白名单（Border/Grid/Path）漏掉了空白区的真实事件源
     /// （ScrollViewer 间隙、TextBlock 标签）→ 拖不动还被失焦隐藏；改为"交互控件上不拖，

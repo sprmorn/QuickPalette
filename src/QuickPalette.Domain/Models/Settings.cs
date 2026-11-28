@@ -11,6 +11,11 @@ public class Settings
     public string Hotkey { get; set; } = "Alt+S";
 
     /// <summary>
+    /// 启动时自动显示"使用提示"（演示网页；勾选"下次不再自动显示"后置 false。2.1.0）
+    /// </summary>
+    public bool ShowDemoOnStartup { get; set; } = true;
+
+    /// <summary>
     /// 开机自启
     /// </summary>
     public bool AutoStart { get; set; }

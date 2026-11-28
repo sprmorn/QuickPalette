@@ -376,8 +376,15 @@ public partial class App : System.Windows.Application
                 () => _screenshotService?.StartCapture(),
                 ShowSettings,
                 ExitApplication,
-                showUsbAssistant: ShowUsbAssistantNow);
+                showUsbAssistant: ShowUsbAssistantNow,
+                showDemo: ShowDemoWindow);
             _trayService.SetTheme(settings.Theme);
+
+            // 11b. 使用提示（2.1.0）：启动后自动弹出官方演示网页（提示窗勾选"不再自动显示"即停）
+            if (settings.ShowDemoOnStartup)
+            {
+                Dispatcher.InvokeAsync(ShowDemoWindow);
+            }
 
             // 12. 注册全局热键（任何异常都不允许中断启动——否则托盘/设置全没了）
             try
@@ -786,6 +793,21 @@ public partial class App : System.Windows.Application
     private volatile bool _deepSeekSearchEnabled = true;
 
     /// <summary>添加应用（可预填：拖拽/捕获流程）</summary>
+    /// <summary>使用提示窗（2.1.0）：WebView2 内嵌官方演示网页。托盘"使用提示"/主面板 F1/启动自动弹共用。</summary>
+    public void ShowDemoWindow()
+    {
+        try
+        {
+            var win = new DemoWindow(_currentSettings ?? new Settings(), _repository, _logger);
+            win.Show();
+            win.Activate();
+        }
+        catch (Exception ex)
+        {
+            _logger.Warning(ex, "Show demo window failed");
+        }
+    }
+
     private async void ShowAddApp(AppItem? prefill = null)
     {
         try

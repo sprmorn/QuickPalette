@@ -1,4 +1,4 @@
-﻿# 轻启 QuickPalette 一键打包脚本
+# 轻启 QuickPalette 一键打包脚本
 # 用法：pwsh -File build\publish.ps1 [-Version 1.0.0] [-Configuration Release] [-SelfContained] [-Installer]
 # 产物：dist\轻启-<版本>\ 与 dist\轻启-<版本>.zip（-Installer 时另编译 Inno Setup 安装包）
 param(
@@ -76,10 +76,16 @@ Write-Host "==> 写入使用说明" -ForegroundColor Cyan
 @"
 轻启 QuickPalette v$Version
 1. 双击 QuickPalette.App.exe 运行（首次启动会请求一次管理员权限用于文件索引，可拒绝或在设置中关闭文件搜索）。
-2. 默认全局热键：Ctrl+Alt+Space（可在设置中修改）。
+2. 默认全局热键：Alt+S（可在设置中修改）。
 3. 数据保存在 %APPDATA%\QuickPalette\（apps.json/settings.json/backups/ 等），卸载/升级不会删除。
 4. 需要 .NET 9 Desktop Runtime$(if ($SelfContained) { '（本包已自包含，无需安装运行时）' } else { '（未安装时会提示下载）' })。
 "@ | Set-Content (Join-Path $outDir "说明.txt") -Encoding UTF8
+
+Write-Host "==> 复制使用提示（演示网页 demo\）" -ForegroundColor Cyan
+$demoSrc = Join-Path $root "demo"
+if (Test-Path $demoSrc) {
+    Copy-Item $demoSrc (Join-Path $outDir "demo") -Recurse -Force
+}
 
 Write-Host "==> 压缩 zip" -ForegroundColor Cyan
 $zipPath = Join-Path $root "dist\轻启-$Version.zip"

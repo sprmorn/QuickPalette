@@ -17,6 +17,7 @@ public class TrayService : IDisposable
     private readonly Action _captureCurrentWindow;
     private readonly Action _takeScreenshot;
     private readonly Action? _showUsbAssistant;
+    private readonly Action? _showDemo;
     private readonly Action _showSettings;
     private readonly Action _exitApp;
 
@@ -31,7 +32,8 @@ public class TrayService : IDisposable
         Action takeScreenshot,
         Action showSettings,
         Action exitApp,
-        Action? showUsbAssistant = null)
+        Action? showUsbAssistant = null,
+        Action? showDemo = null)
     {
         _logger = logger;
         _showPalette = showPalette;
@@ -39,6 +41,7 @@ public class TrayService : IDisposable
         _captureCurrentWindow = captureCurrentWindow;
         _takeScreenshot = takeScreenshot;
         _showUsbAssistant = showUsbAssistant;
+        _showDemo = showDemo;
         _showSettings = showSettings;
         _exitApp = exitApp;
 
@@ -119,6 +122,14 @@ public class TrayService : IDisposable
             var usbItem = new ToolStripMenuItem(UiText.T("tray.usb"));
             usbItem.Click += (s, e) => _showUsbAssistant();
             menu.Items.Add(usbItem);
+        }
+
+        // 使用提示（2.1.0）：随时打开官方演示网页（WebView2 内嵌）
+        if (_showDemo != null)
+        {
+            var usageItem = new ToolStripMenuItem(UiText.T("tray.demo"));
+            usageItem.Click += (s, e) => _showDemo();
+            menu.Items.Add(usageItem);
         }
 
         // 演示模式：临时放开提示卡等窗口的“截屏隐形”保护（拍宣传片/演示用）

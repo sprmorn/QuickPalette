@@ -1,0 +1,42 @@
+<Window x:Class="QuickPalette.App.DemoWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
+        Title="轻启 · 使用提示"
+        Width="1160" Height="800"
+        MinWidth="860" MinHeight="600"
+        WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource BgWindow}">
+    <DockPanel>
+        <!-- 底栏：不再自动显示 + 兜底入口 + 关闭 -->
+        <Border DockPanel.Dock="Bottom"
+                Background="{DynamicResource BgWindow}"
+                BorderBrush="{DynamicResource BgWindowBorder}"
+                BorderThickness="0,1,0,0"
+                Padding="16,10">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <CheckBox x:Name="DontShowAgainBox"
+                          VerticalAlignment="Center"
+                          Foreground="{DynamicResource TextBrush}"
+                          Content="下次启动不再自动显示（可随时从托盘菜单 · 使用提示 或主面板 F1 打开）"
+                          Checked="DontShowAgainBox_OnChanged"
+                          Unchecked="DontShowAgainBox_OnChanged"/>
+                <StackPanel Grid.Column="1" Orientation="Horizontal">
+                    <Button x:Name="OpenInBrowserBtn" Content="在浏览器中打开"
+                            Width="110" Height="30" Margin="0,0,8,0"
+                            Click="OpenInBrowserBtn_OnClick"/>
+                    <Button x:Name="CloseBtn" Content="关闭"
+                            Width="72" Height="30"
+                            Click="CloseBtn_OnClick"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- 主体：演示网页（WebView2，自带滚轮翻页动画） -->
+        <wv2:WebView2 x:Name="Web"/>
+    </DockPanel>
+</Window>
