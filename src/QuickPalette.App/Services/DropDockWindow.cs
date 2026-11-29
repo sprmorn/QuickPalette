@@ -97,14 +97,8 @@ public class DropDockWindow : Window
         DragLeave += (_, _) => { Serilog.Log.Information("DockState: DragLeave(Window)"); ScheduleHide(); };
         Drop += Window_Drop;
 
-        Loaded += (_, _) =>
-        {
-            // 不再 Backdrop.Apply（1.8.97 实证根治）：accent 合成层不受 WPF Opacity=0 管辖，
-            // 武装态（Visible+alpha0）会漏画成白色窗、启动 Show→Disarm 间隙快闪——白窗与快闪同根于此。
-            // 本窗背景 BgWindow 是不透明实色，blur 本就藏在底色之下，去掉零视觉损失。
-            // Win11 圆角由 WindowChrome CornerRadius=12 保障。
-            Disarm();
-        };
+        // 2.2.0：原 Loaded→Disarm() 是旧形态的启动防闪仪式——按需建窗形态下它会在
+        // 现形 21ms 后把窗藏掉（用户实测'拖文件坞不出现'的总根源），已移除。
     }
 
     /// <summary>创建窗口句柄但不显示（EnsureHandle）——启动零闪的终极解法：
@@ -183,12 +177,14 @@ public class DropDockWindow : Window
         Serilog.Log.Information("DockState: ShowInPlace ★真拖确认");
     }
 
-    /// <summary>视觉收起（拖出/落入后调用）：回到底板伪装（若仍武装），直到钩子 Disarm。</summary>
+    /// <summary>视觉收起（拖出/落入后调用）：直接隐藏（2.2.0 按需形态——不再走旧的底板伪装）。</summary>
     public void MoveAway()
     {
         if (Visibility == Visibility.Visible && _border.Visibility == Visibility.Visible)
         {
-            Arm(); // 回到底板
+            _hideTimer?.Stop();
+            Visibility = Visibility.Hidden;
+            Serilog.Log.Information("DockState: MoveAway(Hidden)");
         }
     }
 
