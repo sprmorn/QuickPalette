@@ -544,11 +544,21 @@ public class DragDockWatcher : IDisposable
             }
             else if (_dock != null)
             {
-                _goneTicks++;
-                if (_goneTicks >= 2) // 1 拍宽限：防拖动结束/落坞瞬间的销毁竞态
+                // 【2.2.2 闪烁根治】SysDragImage 在"悬停于放置目标"时会周期性消失
+                // （实证：悬停 500ms+ 即被误销毁又重建=闪烁）——只有鼠标键也松开
+                // （拖动真正结束）才计销毁宽限；悬停期间按钮按着 → 绝不销毁。
+                if (!AnyMouseButtonDown())
                 {
-                    DestroyDock();
-                    Serilog.Log.Information("DragDock: 拖动结束 → 窗口已销毁（零常驻）");
+                    _goneTicks++;
+                    if (_goneTicks >= 2) // 1 拍宽限：防拖动结束/落坞瞬间的销毁竞态
+                    {
+                        DestroyDock();
+                        Serilog.Log.Information("DragDock: 拖动结束 → 窗口已销毁（零常驻）");
+                    }
+                }
+                else
+                {
+                    _goneTicks = 0;
                 }
             }
         }
@@ -557,6 +567,13 @@ public class DragDockWatcher : IDisposable
             Serilog.Log.Warning(ex, "DragDock tick failed");
         }
     }
+
+    /// <summary>任一鼠标键按住中（拖动/悬停不松手）</summary>
+    private static bool AnyMouseButtonDown() =>
+        (GetAsyncKeyState(0x01) & 0x8000) != 0 || (GetAsyncKeyState(0x02) & 0x8000) != 0;
+
+    [DllImport("user32.dll")]
+    private static extern short GetAsyncKeyState(int vKey);
 
     private void DestroyDock()
     {
