@@ -485,224 +485,99 @@ public class DropDockWindow : Window
     private static extern void DragFinish(IntPtr hDrop);
 }
 /// <summary>
-/// 拖动状态观察者：WH_MOUSE_LL 低级鼠标钩子只负责"武装/解除"，不再做拖动判定——
-/// 【探针 v4 定案】真拖动的确认信号是 OLE DragEnter（只有文件/文字真拖才会触发）。
-/// 钩子在"鼠标按下+移动"时把坞切成 Visible+Opacity=0（隐形但 OLE 可命中，拖动中无点击可吞），
-/// 真拖悬至坞上 → DragEnter 现形；拖窗口/框选等伪拖动全程隐形不现形。
-/// 触发必须延迟一拍（BeginInvoke），保证发起拖动的那次点击先送达原窗口。
+/// 拖动观察者（2.2.0 无常驻形态）：不装任何全局钩子、不留任何常驻窗口——
+/// 仅用 FindWindow("SysDragImage") 轮询（250ms）判定壳层拖动（文件/带拖影的文字拖，
+/// 探针 v7 实证：拖动开始 ~300ms 诞生 SysDragImage 窗、结束即销毁；拖窗/框选永不出现）。
+/// 检出拖动才创建 DropDockWindow 并现形；拖动结束立刻 Close() 销毁——
+/// 空闲时进程里零钩子、零隐藏窗，杜绝被游戏反作弊（腾讯 ACE 等）误判的表面积。
+/// 【用户关切 2026-11-29】常驻隐形窗 + WH_MOUSE_LL 钩子正是反作弊最敏感的组合，全部移除。
 /// </summary>
 public class DragDockWatcher : IDisposable
 {
-    private readonly DropDockWindow _dock;
-    private IntPtr _hook;
-    private LowLevelMouseProc? _proc; // 防 GC 回收钩子委托
-    private bool _pressTracked;
-    private bool _armed;
-    private bool _shownForDrag;
-    private DispatcherTimer? _settleTimer;
-    private DispatcherTimer? _dragWatch;
+    private DropDockWindow? _dock;
+    private DispatcherTimer? _poll;
+    private int _goneTicks; // SysDragImage 连续消失计数（1 拍宽限，防销毁竞态）
 
     public DragDockWatcher(ClipboardHistoryStore store, Action? onStored)
     {
-        _dock = new DropDockWindow(store, onStored);
+        _store = store;
+        _onStored = onStored;
     }
+
+    private readonly ClipboardHistoryStore _store;
+    private readonly Action? _onStored;
 
     public void Start()
     {
-        // 不调用 Show()：EnsureHandle 建句柄但不显示——Show() 首帧会画出窗体黑底（快闪实证帧）
-        _dock.CreateHidden();
-        _dock.Disarm(); // 初始待命：Hidden
-
-        if (_hook == IntPtr.Zero)
+        if (_poll != null)
         {
-            _proc = MouseProc; // 固化委托（被 GC 则钩子崩）
-            using var curProc = System.Diagnostics.Process.GetCurrentProcess();
-            using var curModule = curProc.MainModule!;
-            _hook = SetWindowsHookEx(WH_MOUSE_LL, _proc, GetModuleHandle(curModule.ModuleName), 0);
-            Serilog.Log.Information("DragDock mouse hook installed: {Ok}", _hook != IntPtr.Zero);
+            return;
         }
+
+        _poll = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+        _poll.Tick += (_, _) => Tick();
+        _poll.Start();
+        Serilog.Log.Information("DragDock watcher started (poll-only, no hooks, no resident window)");
     }
 
-    public void Stop() => Unhook();
+    public void Stop()
+    {
+        _poll?.Stop();
+        _poll = null;
+        DestroyDock();
+    }
 
     /// <summary>强制收起（如设置关闭该功能）</summary>
-    public void HideDock()
-    {
-        _dragWatch?.Stop();
-        _shownForDrag = false;
-        _dock.Disarm();
-        _pressTracked = false;
-        _armed = false;
-    }
+    public void HideDock() => DestroyDock();
 
-    private void OnArm()
-    {
-        if (!_armed)
-        {
-            _armed = true;
-            _dock.Arm();
-            Serilog.Log.Information("DragDock: armed (底板伪装, OLE-hit-testable)");
-            StartDragImageWatch();
-        }
-    }
-
-    /// <summary>拖影侦察：壳层拖动（文件/带拖影的文字拖）会创建 SysDragImage 窗口
-    /// 【2026-11-28 探针 v7 实证：拖动开始 ~300ms 诞生、结束即销毁；拖窗/选区拖永不出现】。
-    /// 武装期间 80ms 轮询，命中即现形——"确实拖的是文件时，拖动一开始就显示上传坞"。</summary>
-    private void StartDragImageWatch()
-    {
-        _dragWatch?.Stop();
-        _shownForDrag = false;
-        _dragWatch = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(80) };
-        _dragWatch.Tick += (_, _) =>
-        {
-            if (!_shownForDrag && FindWindow("SysDragImage", null) != IntPtr.Zero)
-            {
-                _shownForDrag = true;
-                _dock.ShowInPlace();
-                Serilog.Log.Information("DragDock: SysDragImage 检出 → 拖动开始即现形");
-            }
-        };
-        _dragWatch.Start();
-    }
-
-    private void OnDragEnd()
-    {
-        _settleTimer?.Stop();
-        _settleTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
-        _settleTimer.Tick += (_, _) =>
-        {
-            _settleTimer.Stop();
-            _dragWatch?.Stop();
-            _shownForDrag = false;
-            _armed = false;
-            _dock.Disarm();
-            Serilog.Log.Information("DragDock: button up, dock disarmed");
-        };
-        _settleTimer.Start();
-    }
-
-    private int _hookLogBudget = 8; // 诊断期采样：只记前几个事件
-
-    private IntPtr MouseProc(int nCode, IntPtr wParam, IntPtr lParam)
+    private void Tick()
     {
         try
         {
-            if (nCode >= 0)
+            var dragging = FindWindow("SysDragImage", null) != IntPtr.Zero;
+            if (dragging)
             {
-                var msg = (int)wParam;
-                if (_hookLogBudget > 0)
+                _goneTicks = 0;
+                if (_dock == null)
                 {
-                    _hookLogBudget--;
-                    Serilog.Log.Information("DragDock hook msg=0x{Msg:X4} press={Press} armed={Armed}", msg, _pressTracked, _armed);
-                }
-
-                switch (msg)
-                {
-                    case WmLbuttondown:
-                    case WmRbuttondown:
-                        _pressTracked = true;
-                        break;
-                    case WmMousemove:
-                        // 按下后首次移动 → 延迟武装（发起拖动的点击已先送达原窗口）。
-                        // 拖动/缩放窗口（hwndMoveSize≠0，探针实证）不武装：被拖窗口不该在角落被底板顶住。
-                        if (_pressTracked && !_armed && !IsWindowDragLoop())
-                        {
-                            _dock.Dispatcher.BeginInvoke(OnArm);
-                        }
-                        else if (_armed && IsWindowDragLoop())
-                        {
-                            _dock.Dispatcher.BeginInvoke(() =>
-                            {
-                                _armed = false;
-                                _dock.Disarm();
-                            });
-                        }
-
-                        break;
-                    case WmLbuttonup:
-                    case WmRbuttonup:
-                        if (_pressTracked)
-                        {
-                            _pressTracked = false;
-                            if (_armed)
-                            {
-                                _dock.Dispatcher.BeginInvoke(OnDragEnd);
-                            }
-                        }
-
-                        break;
+                    _dock = new DropDockWindow(_store, _onStored);
+                    _dock.CreateHidden(); // 建句柄不 Show（零闪）
+                    _dock.ShowInPlace();  // 真拖已确认 → 直接现形
+                    Serilog.Log.Information("DragDock: SysDragImage 检出 → 按需建窗现形");
                 }
             }
+            else if (_dock != null)
+            {
+                _goneTicks++;
+                if (_goneTicks >= 2) // 1 拍宽限：防拖动结束/落坞瞬间的销毁竞态
+                {
+                    DestroyDock();
+                    Serilog.Log.Information("DragDock: 拖动结束 → 窗口已销毁（零常驻）");
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Serilog.Log.Warning(ex, "DragDock tick failed");
+        }
+    }
+
+    private void DestroyDock()
+    {
+        try
+        {
+            _dock?.Close();
         }
         catch
         {
         }
 
-        return CallNextHookEx(_hook, nCode, wParam, lParam);
+        _dock = null;
+        _goneTicks = 0;
     }
 
-    private void Unhook()
-    {
-        if (_hook != IntPtr.Zero)
-        {
-            UnhookWindowsHookEx(_hook);
-            _hook = IntPtr.Zero;
-        }
-    }
-
-    /// <summary>是否正在拖动/缩放窗口（GUI_INMOVESIZE 模态环）——拖窗场景不武装暂存坞</summary>
-    private static bool IsWindowDragLoop()
-    {
-        var gi = new GUITHREADINFO { cbSize = Marshal.SizeOf<GUITHREADINFO>() };
-        return GetGUIThreadInfo(0, ref gi) && gi.hwndMoveSize != IntPtr.Zero;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct GUITHREADINFO
-    {
-        public int cbSize;
-        public int flags;
-        public IntPtr hwndActive, hwndFocus, hwndCapture, hwndMenuOwner, hwndMoveSize, hwndCaret;
-        public int RcLeft, RcTop, RcRight, RcBottom;
-    }
-
-    [DllImport("user32.dll")]
-    private static extern bool GetGUIThreadInfo(uint idThread, ref GUITHREADINFO info);
-
-    public void Dispose()
-    {
-        Unhook();
-        try
-        {
-            _dock.Close();
-        }
-        catch
-        {
-        }
-    }
-
-    private const int WH_MOUSE_LL = 14;
-    private const int WmMousemove = 0x0200;
-    private const int WmLbuttondown = 0x0201;
-    private const int WmLbuttonup = 0x0202;
-    private const int WmRbuttondown = 0x0204;
-    private const int WmRbuttonup = 0x0205;
-
-    private delegate IntPtr LowLevelMouseProc(int nCode, IntPtr wParam, IntPtr lParam);
-
-    [DllImport("user32.dll", SetLastError = true)]
-    private static extern IntPtr SetWindowsHookEx(int idHook, LowLevelMouseProc lpfn, IntPtr hMod, uint dwThreadId);
+    public void Dispose() => Stop();
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern IntPtr FindWindow(string? lpClassName, string? lpWindowName);
-
-    [DllImport("user32.dll", SetLastError = true)]
-    private static extern bool UnhookWindowsHookEx(IntPtr hhk);
-
-    [DllImport("user32.dll")]
-    private static extern IntPtr CallNextHookEx(IntPtr hhk, int nCode, IntPtr wParam, IntPtr lParam);
-
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
-    private static extern IntPtr GetModuleHandle(string lpModuleName);
 }
