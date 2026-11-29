@@ -106,6 +106,17 @@ public partial class ClipboardHistoryWindow : Window
 
         // 右：操作按钮
         var ops = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 6, 0) };
+
+        // 一键复制（2.3.0）：点击即 CopyBack 到剪贴板，不再需要右键
+        var copyBtn = new Button
+        {
+            Content = Screenshot.ToolbarIcons.Create("ui-copy", 12, (Brush)FindResource("TextSecondary")),
+            Style = (Style)FindResource("MiniButtonStyle"),
+            ToolTip = "复制到剪贴板",
+        };
+        copyBtn.Click += (_, _) => CopyBack(item);
+        ops.Children.Add(copyBtn);
+
         var pin = new Button
         {
             Content = Screenshot.ToolbarIcons.Create("ui-pin", 12, (Brush)FindResource("TextSecondary")),
