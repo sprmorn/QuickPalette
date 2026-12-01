@@ -1015,6 +1015,10 @@
 
                                     <CheckBox x:Name="AutoStartCheckBox"
                                               Content="开机自动启动"/>
+
+                                    <CheckBox x:Name="ShowDemoOnStartupCheckBox"
+                                              Content="启动时显示使用提示（演示网页；无 WebView2 时用默认浏览器打开）"
+                                              Margin="0,8,0,0"/>
                                 </StackPanel>
                             </Border>
 

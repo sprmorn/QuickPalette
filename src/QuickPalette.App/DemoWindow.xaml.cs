@@ -70,6 +70,11 @@ public partial class DemoWindow : Window
             // 不弹任何提示（用户要求 Win10 场景"自动跳转浏览器即可"）。
             _logger.Warning(ex, "WebView2 init failed, fallback to default browser");
             OpenExternalPath(DemoPagePath);
+
+            // 无 WebView2 机器只烦一次（2.3.1）：兜底弹过浏览器即自动关闭"启动时显示"，
+            // 下次启动不再弹（想再看：托盘菜单/主面板 F1；或设置→通用→启动行为重新勾选）。
+            _settings.ShowDemoOnStartup = false;
+            _ = SaveSettingsAsync();
             Close();
         }
     }

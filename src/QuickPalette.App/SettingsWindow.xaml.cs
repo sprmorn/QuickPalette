@@ -383,6 +383,7 @@ public partial class SettingsWindow : Window
 
             // 启动 / 文档预览 / DeepSeek 搜索 / 文件搜索 / 过滤开关
             AutoStartCheckBox.IsChecked = IsAutoStartEnabled();
+            ShowDemoOnStartupCheckBox.IsChecked = _settings.ShowDemoOnStartup;
             PreviewCheckBox.IsChecked = _settings.PreviewEnabled;
             DeepSeekCheckBox.IsChecked = _settings.DeepSeekSearchEnabled;
             FileSearchCheckBox.IsChecked = _settings.FileSearchEnabled;
@@ -1377,6 +1378,7 @@ public partial class SettingsWindow : Window
         {
             // 保存：收集所有控件状态
             _settings.AutoStart = AutoStartCheckBox.IsChecked == true;
+            _settings.ShowDemoOnStartup = ShowDemoOnStartupCheckBox.IsChecked == true;
             _settings.FileSearchEnabled = FileSearchCheckBox.IsChecked == true;
             _settings.PreviewEnabled = PreviewCheckBox.IsChecked == true;
             _settings.DeepSeekSearchEnabled = DeepSeekCheckBox.IsChecked == true;
