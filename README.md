@@ -2,86 +2,134 @@
   <img src="logo.png" width="96" alt="轻启 QuickPalette logo">
 </p>
 
-# 轻启 QuickPalette
+<h1 align="center">轻启 QuickPalette</h1>
 
-Windows 本地**白名单快捷启动器**：托盘常驻、全局热键（默认 `Ctrl+Alt+Space`）唤起命令面板，支持中文/拼音/别名搜索，回车即启动。
+<p align="center">
+  <b>Make It Easily</b> · Windows 快捷启动器 + 截图录屏工具箱<br>
+  本地优先、无账号、无云依赖 · <a href="https://sprquick.pages.dev/">官网</a> · <a href="https://github.com/sprmorn/QuickPalette/releases">下载</a>
+</p>
 
-- 拖拽 exe / 运行中捕获 / 开始菜单导入，三种方式把常用软件收进白名单
-- 拼音搜索：`wx` 找到「微信」，`vscode` 找到「Visual Studio Code」
-- 系统组件直达：注册表编辑器、任务管理器、设备管理器等系统工具、控制面板项、管理控制台、Windows 设置页、系统文件夹，中文名/英文名/命令名/拼音都能搜
-- 命令模式：输入 `>` 进入（`>settings`、`>capture`、`>refresh`、`>theme`、`>backup`、`>diag`、`>help`）
-- 截图工具箱：截图（框选标注/长截图/**录屏**/**文字识别**/**扫码**）——录屏支持区域录制、
-  麦克风/系统声独立开关、裁剪与倍速；OCR 双引擎（系统 + PaddleOCR）识别表格/代码并导出
-  Markdown/Excel；另有置顶窗口、U盘小助手、链接助手等小工具
-- 本地优先：数据全部存 `%APPDATA%\QuickPalette\`，无账号无云依赖，自动备份可导出/导入
+---
 
-详细设计见 [轻启-快捷启动器详细设计方案.md](轻启-快捷启动器详细设计方案.md)。
+托盘常驻、全局热键（**默认 `Alt+S`**）唤起命令面板：中文/拼音/别名秒搜应用、文件与系统组件，回车即开；内置截图标注、录屏、文字识别（OCR）、扫码取字、AI 图像动作、文档预览、超级中转窗、U盘/链接小助手与置顶窗口等一整套随身工具。
 
-## 系统要求
+> 📖 **第一次使用？** 安装后启动会自动打开「使用提示」——内置 11 屏官方演示（GIF 动图+动画），随时可从托盘菜单「使用提示」或主面板 `F1` 再看。
+
+## ✨ 核心特性
+
+### 🔍 搜索内核（每个键都是毫秒级）
+- **应用聚合**：Win32 / UWP / 便携 exe 统一索引，拖拽导入、运行中捕获、开始菜单导入三方式入库
+- **文件搜索**：Windows Search 即时结果 + 自建索引兜底（FileIndexWorker 读 NTFS USN 变更日志增量维护），13 种文件类型默认可搜
+- **中文增强**：全拼、首字母、词组匹配、别名与自定义关键词（`wx` → 微信，`vscode` → Visual Studio Code）
+- **系统组件直达**：120+ 系统工具/控制面板项/管理控制台/ms-settings 设置页/系统文件夹，中文名/英文名/命令名/拼音都能搜
+- **命令解析器**：关闭进程、定时关机（自然语言"30分钟后关机"）、打开 URL、Windows 命令、计算、翻译、剪贴板管理……
+- **网络搜索**：搜索框内关键词 + `Tab` 切网络搜索模式，`Alt+1~4` 直达多引擎
+
+### 👀 预览体系
+- 5 类预览（图片/文本/PDF/Office/视频）+ 独立预览窗，**搜索时随选中自动弹出**
+- 方向键翻页、`Ctrl+1~5` 切换格式、预览状态记忆（窗口位置/缩放/页面）
+
+### 🖥️ 截图与录屏工具箱（`Alt+D`）
+- 框选截图 + 圈点/勾画/文字/马赛克标注、**长截图**、**录屏**（区域、麦克风/系统声独立开关、裁剪倍速，FFmpeg 内嵌免装）
+- **OCR 文字识别**：双引擎（系统 OCR + PaddleOCR 本地推理），表格/代码识别导出 Markdown/Excel
+- **扫码取字**：扫描屏幕二维码/条码
+- **AI 图像动作**：智能裁边、去除干扰、表格识别、水印去除、背景处理、放大修复，支持 `actions.json` 自定义动作
+
+### 🗂️ 效率工具
+- **超级中转窗（`Alt+V`）**：剪贴板历史 + 文件中转基地，条目一键复制/固定/删除/粘贴回原窗口
+- **拖拽暂存坞**：把文件/文字拖到屏幕边缘暂存，跨窗口搬运；**无常驻形态**——只在拖动时出现、用完即毁（零钩子零隐藏窗）
+- **文件对话框跳转（`Ctrl+G`）**：任意打开/保存对话框秒切到资源管理器所在目录
+- **置顶窗口（`Alt+F`）**、**U盘小助手**（插入即弹、一键打开/安全弹出）、**链接助手**（复制链接即现，直达浏览器/腾讯会议/邮箱）
+- **首页模块**：最近文件（搜索过/点开过）、快捷工具、应用、待办、倒计时、剪贴板、最近截图/录屏、文件夹映射、常用文件夹，均可开关
+
+### 🎨 质感与主题
+- Pane 级通透磨砂玻璃（accent 材质+主题色罩+高光描边+噪点影子），深/浅/跟随系统三主题
+- 干净圆角卡片（背景快照+位图 alpha 楔形补片，四角零残边）
+
+## ⌨️ 快捷键一览
+
+| 快捷键 | 功能 |
+|---|---|
+| `Alt+S` | 唤起/隐藏主面板（默认值，可在设置中录制修改） |
+| `Alt+D` | 截图工具箱 |
+| `Alt+V` | 超级中转窗 |
+| `Alt+F` | 置顶当前窗口 |
+| `Ctrl+G` | 文件对话框跳转到资源管理器目录 |
+| `F1` | 打开使用提示 |
+| `Ctrl+1~5` | 预览格式切换 / `Alt+1~4` 网络搜索直达 |
+
+## 💻 系统要求
 
 - Windows 10 / 11 x64
-- 运行：.NET 9.0 Desktop Runtime（自包含版无需安装）
+- 运行：.NET 9.0 Desktop Runtime（**自包含版无需安装**）
 - 开发/构建：.NET 9.0 SDK，见 [CONTRIBUTING.md](CONTRIBUTING.md)
 
-## 下载安装
+## 📥 下载安装
 
-- **绿色版**：到 [Releases](../../releases) 下载 `轻启-x.y.z.zip`，解压后直接运行 `QuickPalette.App.exe`
-- **安装包**：下载 `轻启-Setup-x.y.z.exe`，按向导安装（可选开机自启）
+- **安装包**：到 [Releases](../../releases) 下载 `轻启-Setup-x.y.z.exe`（图标即产品 logo），按向导安装
+- **绿色版**：下载 `轻启-x.y.z.zip` 解压直接运行 `QuickPalette.App.exe`
 - **从源码构建**：见下文「构建与测试」
 
-## 目录结构
+## 🗃️ 目录结构
 
 ```
 src/
-  QuickPalette.App/            WPF 表现层（命令面板、设置、向导、托盘、热键）
+  QuickPalette.App/            WPF 表现层（命令面板、设置、向导、托盘、热键、截图/录屏/预览/中转窗）
   QuickPalette.Application/    应用层（事件总线、用例编排）
-  QuickPalette.Domain/         领域层（模型、契约、搜索/过滤/拼音引擎，零 UI 依赖）
+  QuickPalette.Domain/        领域层（模型、契约、搜索/过滤/拼音引擎，零 UI 依赖）
   QuickPalette.Infrastructure/ 基础设施（JSON 存储/迁移/备份、扫描器、启动器、图标、文件索引）
   QuickPalette.FileIndexWorker/ 文件索引工作进程（提权，读 USN 变更日志建全盘文件索引）
   QuickPalette.PreviewHost/    文档预览宿主进程（含 x86\ 32 位宿主，承载系统预览处理器）
-  QuickPalette.Plugins.Sdk/    插件 SDK（契约与清单，V3 加载器预留）
-tests/                         xunit 单元测试（Domain / Infrastructure）
-tools/                         UsnDiag（USN 诊断）、ParseTest（索引快照诊断）、catalog-gen（系统组件目录生成器 + 源数据）
+  QuickPalette.Plugins.Sdk/    插件 SDK（契约与清单）
+tests/                         xunit 单元测试（Screenshot / Domain / Infrastructure，共 410 项）
+demo/                          使用提示演示网页（index.html + GIF 动图，随包安装）
+svg/                           UI 图标源文件（iconfont 风格 48×48，映射进 ToolbarIcons.cs）
+tools/                         UsnDiag、ParseTest、catalog-gen（系统组件目录生成器）
 build/                         打包脚本（publish.ps1、Inno Setup 安装脚本）
-docs/                          文档
+docs/                          设计文档、技术调研、交接文档、Release 说明
 ```
 
-## 构建与测试
+## 🔧 构建与测试
 
 ```powershell
 dotnet build QuickPalette.sln -c Release
-dotnet test QuickPalette.sln -c Release
+dotnet test QuickPalette.sln -c Release     # 期望 410 全绿
 ```
 
 运行主程序：`dotnet run --project src\QuickPalette.App`
 
-## 打包发布
+## 📦 打包发布
 
 ```powershell
-pwsh -File build\publish.ps1 -Version 1.0.0            # 发布 + zip
-pwsh -File build\publish.ps1 -Installer                # 另编译 Inno Setup 安装包
-pwsh -File build\publish.ps1 -SelfContained            # 自包含单文件（无需安装运行时）
+pwsh -File build\publish.ps1 -Version x.y.z.w -SelfContained -Installer
 ```
 
-详见 [build/README.md](build/README.md)。
+**版本号规则（2.0.0 起）**：`主版本.小功能.修复组.记忆数` 四位——第 1 位重大功能、第 2 位小功能、
+第 3 位修复（同类/同模块修复不进位）、第 4 位为便于记忆的数字或数列（如 `2.2.1.750` 的 750
+即闪烁周期毫秒数）。历史版本号沿用三位语义化版本。
 
-## 架构速览
+## 🏗️ 架构速览
 
 - 分层：`App → Application → Domain ← Infrastructure`，Domain 零 UI/Windows 依赖，可单测
-- 存储：`apps.json` / `settings.json` / `hidden.json` / `usage.json`，临时文件 + fsync + 原子替换，写前自动备份并按类别保留最近 10 份，损坏自动从备份恢复，schema 版本化迁移
-- 搜索：匹配维度分层（精确 > 前缀 > 子串 > 拼音全拼 > 拼音首字母 > 别名/标签），层内按收藏/使用次数/最近使用（指数衰减）排序
-- 系统组件：内置 Windows 系统组件静态目录（系统工具/控制面板/管理控制台/ms-settings 设置页/系统文件夹），ShellExecute 直达，可中文/英文/命令名/拼音搜索
-- 文件搜索（可选）：FileIndexWorker 读 NTFS USN 变更日志维护文件索引，主进程按版本号轮询热加载，支持随时关闭
+- 存储：`apps.json` / `settings.json` / `usage.json` / `pinned.json` 等，原子写 + 自动备份轮转 + schema 迁移
+- 搜索：匹配维度分层（精确 > 前缀 > 子串 > 拼音全拼 > 首字母 > 别名），层内按收藏/使用频率/最近使用（指数衰减）排序
+- 文件索引：FileIndexWorker（提权）读 USN 变更日志增量维护，主进程按版本号热加载，可随时关闭
+- 玻璃质感：accent acrylic + 主题色罩 + 影子窗 + 四角背景快照补片（详见 docs\Pane质感实现研究.md）
+- 拖拽暂存坞：FindWindow("SysDragImage") 轮询按需建窗/用完即毁，无全局钩子、无常驻窗口
 
-## 数据与隐私
+## 🔒 数据与隐私
 
-- 全部数据保存在本机 `%APPDATA%\QuickPalette\`（应用列表、设置、图标缓存、索引、日志、备份），无账号、无遥测、无云依赖
-- 卸载/清除时删除该目录即可；`icons\`、`FileIndex\`、`logs\` 为可再生的缓存/日志，`apps.json`、`settings.json` 等为你的数据本体
+- 全部数据保存在本机 `%APPDATA%\QuickPalette\`（应用列表、设置、使用统计、图标缓存、索引、日志、备份）
+- 无账号、无遥测、无云依赖；卸载/清除删除该目录即可
+- 游戏友好：不装全局鼠标钩子、不留常驻隐藏窗（拖拽暂存坞为按需形态），避免反作弊误判
 
-## 参与贡献
+## 🤝 参与贡献
 
-欢迎 Issue 和 PR，见 [CONTRIBUTING.md](CONTRIBUTING.md)。
+欢迎 Issue 和 PR，见 [CONTRIBUTING.md](CONTRIBUTING.md)。更新历史见 [CHANGELOG.md](CHANGELOG.md)，
+2.0 版本综述见 [docs/RELEASE-2.0.0.md](docs/RELEASE-2.0.0.md)。
 
-## 开源许可
+## 📄 开源许可
 
 本项目基于 [MIT License](LICENSE) 开源。你可以自由使用、修改、分发（包括商用），只需保留版权与许可声明。
+
+<p align="center">春晨制品 Made By SprMorn · 反馈邮箱 sprmorn666@qq.com</p>
