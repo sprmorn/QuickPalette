@@ -66,13 +66,39 @@ public partial class DemoWindow : Window
         }
         catch (Exception ex)
         {
-            // 兜底：WebView2 运行时缺失/初始化失败 → 默认浏览器打开同一页
+            // 兜底（2.3.1）：WebView2 运行时缺失 → 静默用默认浏览器打开同一页后关闭，
+            // 不弹任何提示（用户要求 Win10 场景"自动跳转浏览器即可"）。
             _logger.Warning(ex, "WebView2 init failed, fallback to default browser");
-            OpenExternal(new Uri(DemoPagePath).AbsoluteUri);
+            OpenExternalPath(DemoPagePath);
             Close();
         }
     }
 
+    /// <summary>用系统默认程序打开本地文件（演示页）。
+    /// 2.3.1 根因实证：ShellExecute 不认转义后的 file:/// URI（中文目录 %E8%BD%BB... 即
+    /// "找不到文件"，被静默 catch 吞掉=按钮没反应/兜底不弹浏览器）——必须传纯路径；
+    /// 再退一步用 explorer.exe 打开（文件关联兜底最稳）。</summary>
+    private void OpenExternalPath(string path)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            _logger.Warning(ex, "Open demo page failed: {Path}, trying explorer fallback", path);
+            try
+            {
+                Process.Start(new ProcessStartInfo("explorer.exe", $"\"{path}\"") { UseShellExecute = true });
+            }
+            catch (Exception ex2)
+            {
+                _logger.Warning(ex2, "Explorer fallback failed too: {Path}", path);
+            }
+        }
+    }
+
+    /// <summary>打开外部链接（http/https/mailto 等 URL 交给系统浏览器）</summary>
     private static void OpenExternal(string uri)
     {
         try
@@ -104,7 +130,7 @@ public partial class DemoWindow : Window
 
     private void OpenInBrowserBtn_OnClick(object sender, RoutedEventArgs e)
     {
-        OpenExternal(new Uri(DemoPagePath).AbsoluteUri);
+        OpenExternalPath(DemoPagePath); // 2.3.1：纯路径（转义 URI 会让 ShellExecute 找不到文件）
     }
 
     private void CloseBtn_OnClick(object sender, RoutedEventArgs e) => Close();
