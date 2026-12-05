@@ -13,7 +13,7 @@ public sealed record WheelSlot(string Title, string? IconKey, string ActionId);
 /// 中键轮盘视觉窗（2.4.0）：8 扇区环形菜单，游戏"标点轮盘"交互——
 /// 按住触发键甩方向、松开执行。纯视觉层：NoActivate + 不参与命中，
 /// 输入全程由 RadialWheelService 轮询驱动（零钩子，游戏反作弊友好）。
-/// 扇区=环形 Path（内圈死区 52px，选中阈值 58px），高亮随鼠标方向实时切换。
+/// 扇区=环形 Path（内圈死区 40px，选中阈值 42px），高亮随鼠标方向实时切换。
 /// </summary>
 public partial class RadialWheelWindow : Window
 {
@@ -23,7 +23,9 @@ public partial class RadialWheelWindow : Window
     private const double OuterR = 160;      // 扇区外缘半径
     private const double SelectR = 42;      // 选中最小距离（2.4.1：58→42，与死区对齐）
 
-    private readonly List<(WheelSlot Slot, Path Shape, TextBlock Label)> _sectors = new();
+    // 2.5.0：每个扇区的 Visual（图标面板或纯文字）入册跟踪——重建时一并移除。
+    // 此前只删 shape/label 漏删图标面板，场景切换后新旧文案叠印（用户实拍"重叠"）。
+    private readonly List<(WheelSlot Slot, Path Shape, FrameworkElement Visual)> _sectors = new();
     private int _selected = -1;
     private int _pending = -1;   // 边界滞回：候选扇区需稳定 2 帧才切换（2.4.1）
     private int _pendingFrames;
@@ -43,17 +45,19 @@ public partial class RadialWheelWindow : Window
         set => HubLabel.Text = value;
     }
 
-    /// <summary>构建扇区（每次打开按场景重建）</summary>
+    /// <summary>构建扇区（每次打开按场景重建，旧元素全量清理）</summary>
     public void BuildSectors(IReadOnlyList<WheelSlot> slots)
     {
-        foreach (var (_, shape, label) in _sectors)
+        foreach (var (_, shape, visual) in _sectors)
         {
             Root.Children.Remove(shape);
-            Root.Children.Remove(label);
+            Root.Children.Remove(visual);
         }
 
         _sectors.Clear();
         _selected = -1;
+        _pending = -1;
+        _pendingFrames = 0;
 
         for (var i = 0; i < slots.Count && i < 8; i++)
         {
@@ -88,52 +92,57 @@ public partial class RadialWheelWindow : Window
             };
             Root.Children.Insert(0, shape); // 扇区在中心圆之下
 
-            // 图标 + 标题（沿扇区中线摆放）
+            // 视觉体：优先"图标+文字"面板，无图标则纯文字——每扇区只建一个 Visual
             var lx = Center + ((InnerR + OuterR) / 2) * Math.Cos(mid * Math.PI / 180.0);
             var ly = Center + ((InnerR + OuterR) / 2) * Math.Sin(mid * Math.PI / 180.0);
-            var label = new TextBlock
-            {
-                Text = slots[i].Title,
-                Foreground = new SolidColorBrush(Color.FromArgb(0xDD, 0xFF, 0xFF, 0xFF)),
-                FontSize = 12,
-                TextAlignment = TextAlignment.Center,
-                Width = 64,
-                IsHitTestVisible = false,
-            };
+            FrameworkElement? icon = null;
             if (!string.IsNullOrEmpty(slots[i].IconKey))
             {
                 try
                 {
-                    var icon = Screenshot.ToolbarIcons.Create(slots[i].IconKey!, 18, new SolidColorBrush(Color.FromArgb(0xCC, 0xFF, 0xFF, 0xFF)));
-                    if (icon != null)
-                    {
-                        // 图标叠在文字上方一格：用两行小面板
-                        var panel = new StackPanel { Orientation = Orientation.Vertical, IsHitTestVisible = false };
-                        icon.HorizontalAlignment = HorizontalAlignment.Center;
-                        panel.Children.Add(icon);
-                        panel.Children.Add(new TextBlock
-                        {
-                            Text = slots[i].Title,
-                            Foreground = label.Foreground,
-                            FontSize = 11.5,
-                            HorizontalAlignment = HorizontalAlignment.Center,
-                        });
-                        Canvas.SetLeft(panel, lx - 32);
-                        Canvas.SetTop(panel, ly - 26);
-                        Root.Children.Add(panel);
-                        _sectors.Add((slots[i], shape, label));
-                        continue;
-                    }
+                    icon = Screenshot.ToolbarIcons.Create(slots[i].IconKey!, 18, new SolidColorBrush(Color.FromArgb(0xCC, 0xFF, 0xFF, 0xFF)));
                 }
                 catch
                 {
                 }
             }
 
-            Canvas.SetLeft(label, lx - 32);
-            Canvas.SetTop(label, ly - 10);
-            Root.Children.Add(label);
-            _sectors.Add((slots[i], shape, label));
+            FrameworkElement visual;
+            if (icon != null)
+            {
+                var panel = new StackPanel { Orientation = Orientation.Vertical, IsHitTestVisible = false };
+                icon.HorizontalAlignment = HorizontalAlignment.Center;
+                panel.Children.Add(icon);
+                panel.Children.Add(new TextBlock
+                {
+                    Text = slots[i].Title,
+                    Foreground = new SolidColorBrush(Color.FromArgb(0xDD, 0xFF, 0xFF, 0xFF)),
+                    FontSize = 11.5,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                });
+                Canvas.SetLeft(panel, lx - 32);
+                Canvas.SetTop(panel, ly - 26);
+                Root.Children.Add(panel);
+                visual = panel;
+            }
+            else
+            {
+                var label = new TextBlock
+                {
+                    Text = slots[i].Title,
+                    Foreground = new SolidColorBrush(Color.FromArgb(0xDD, 0xFF, 0xFF, 0xFF)),
+                    FontSize = 12,
+                    TextAlignment = TextAlignment.Center,
+                    Width = 64,
+                    IsHitTestVisible = false,
+                };
+                Canvas.SetLeft(label, lx - 32);
+                Canvas.SetTop(label, ly - 10);
+                Root.Children.Add(label);
+                visual = label;
+            }
+
+            _sectors.Add((slots[i], shape, visual));
         }
     }
 

@@ -29,6 +29,10 @@ public class Settings
     /// <summary>黑名单进程名（不含 .exe；与内置 FPS/CAD 清单合并生效）</summary>
     public List<string> WheelBlacklist { get; set; } = new();
 
+    /// <summary>用户停用的内置扇区动作 id（search/shelf/shot/record/settings/demo；2.5.0）
+    /// ——停用后该扇区显示为空槽不响应，方向布局保持不变（肌肉记忆不乱）</summary>
+    public List<string> WheelDisabledBuiltins { get; set; } = new();
+
     /// <summary>自定义扇区 A：任意路径（exe / 文件夹 / 文件）</summary>
     public string? WheelCustomSlotA { get; set; }
 

@@ -212,8 +212,8 @@ public sealed class RadialWheelService : IDisposable
             new("中转窗", "module-clipboard", "shelf"),
             new("截图", "nav-screenshot", "shot"),
             new("录屏", "rec-dot", "record"),
-            new(string.IsNullOrWhiteSpace(s.WheelCustomSlotA) ? "自定义 A" : "自定义 A", "usb-folder", "customA"),
-            new(string.IsNullOrWhiteSpace(s.WheelCustomSlotB) ? "自定义 B" : "自定义 B", "usb-folder", "customB"),
+            new("自定义 A", "usb-folder", "customA"),
+            new("自定义 B", "usb-folder", "customB"),
             new("设置", "nav-setting", "settings"),
             new("使用提示", null, "demo"),
         };
@@ -229,6 +229,15 @@ public sealed class RadialWheelService : IDisposable
             slots[0] = new WheelSlot("置顶窗口", "pin", "topmost");
             slots[1] = new WheelSlot("截图该窗口", "nav-screenshot", "shotwindow");
             slots[2] = new WheelSlot("最小化", null, "minimize");
+        }
+
+        // 2.5.0：用户停用的内置扇区 → 空槽（不响应、方向布局不动）
+        for (var i = 0; i < slots.Count; i++)
+        {
+            if (s.WheelDisabledBuiltins.Contains(slots[i].ActionId))
+            {
+                slots[i] = new WheelSlot(string.Empty, null, "none");
+            }
         }
 
         return slots;
@@ -265,6 +274,8 @@ public sealed class RadialWheelService : IDisposable
                     col.AddRange(_ctxFiles.ToArray());
                     Clipboard.SetFileDropList(col);
                     break;
+                case "none":
+                    break; // 用户停用的空槽（2.5.0）：静默
                 default:
                     _logger.Warning("RadialWheel unknown action: {Action}", action);
                     break;

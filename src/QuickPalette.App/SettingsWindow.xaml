@@ -1059,6 +1059,23 @@
                                                    Foreground="{DynamicResource TextSecondary}"/>
                                     </StackPanel>
 
+                                    <TextBlock Text="内置扇区（取消勾选=从轮盘删除该项）"
+                                               Margin="0,12,0,6"
+                                               Foreground="{DynamicResource TextPrimary}"
+                                               FontWeight="Medium"/>
+                                    <WrapPanel>
+                                        <CheckBox x:Name="WheelItemSearch" Content="搜索" Margin="0,0,12,4"/>
+                                        <CheckBox x:Name="WheelItemShelf" Content="中转窗" Margin="0,0,12,4"/>
+                                        <CheckBox x:Name="WheelItemShot" Content="截图" Margin="0,0,12,4"/>
+                                        <CheckBox x:Name="WheelItemRecord" Content="录屏" Margin="0,0,12,4"/>
+                                        <CheckBox x:Name="WheelItemSettings" Content="设置" Margin="0,0,12,4"/>
+                                        <CheckBox x:Name="WheelItemDemo" Content="使用提示" Margin="0,0,12,4"/>
+                                    </WrapPanel>
+                                    <TextBlock Text="停用后该扇区变为空槽（方向布局不变，不打乱肌肉记忆）"
+                                               Foreground="{DynamicResource TextSecondary}"
+                                               FontSize="11"
+                                               Margin="0,0,0,2"/>
+
                                     <TextBlock Text="自定义扇区（文件夹 / 软件 / 文件）"
                                                Margin="0,12,0,6"
                                                Foreground="{DynamicResource TextPrimary}"

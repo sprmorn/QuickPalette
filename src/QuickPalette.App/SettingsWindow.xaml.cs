@@ -391,6 +391,14 @@ public partial class SettingsWindow : Window
             WheelSlotABox.Text = _settings.WheelCustomSlotA ?? string.Empty;
             WheelSlotBBox.Text = _settings.WheelCustomSlotB ?? string.Empty;
             WheelBlacklistList.ItemsSource = _settings.WheelBlacklist;
+
+            // 内置扇区停用（2.5.0）：勾选=保留
+            WheelItemSearch.IsChecked = !_settings.WheelDisabledBuiltins.Contains("search");
+            WheelItemShelf.IsChecked = !_settings.WheelDisabledBuiltins.Contains("shelf");
+            WheelItemShot.IsChecked = !_settings.WheelDisabledBuiltins.Contains("shot");
+            WheelItemRecord.IsChecked = !_settings.WheelDisabledBuiltins.Contains("record");
+            WheelItemSettings.IsChecked = !_settings.WheelDisabledBuiltins.Contains("settings");
+            WheelItemDemo.IsChecked = !_settings.WheelDisabledBuiltins.Contains("demo");
             foreach (ComboBoxItem item in WheelTriggerCombo.Items)
             {
                 if (string.Equals((string?)item.Tag, _settings.WheelTriggerButton, StringComparison.OrdinalIgnoreCase))
@@ -1401,6 +1409,20 @@ public partial class SettingsWindow : Window
             _settings.WheelSensitivity = (int)WheelSensitivitySlider.Value;
             _settings.WheelCustomSlotA = string.IsNullOrWhiteSpace(WheelSlotABox.Text) ? null : WheelSlotABox.Text.Trim();
             _settings.WheelCustomSlotB = string.IsNullOrWhiteSpace(WheelSlotBBox.Text) ? null : WheelSlotBBox.Text.Trim();
+
+            // 内置扇区停用（2.5.0）：未勾选者入停用清单
+            _settings.WheelDisabledBuiltins.Clear();
+            foreach (var (box, id) in new (System.Windows.Controls.CheckBox, string)[]
+                     {
+                         (WheelItemSearch, "search"), (WheelItemShelf, "shelf"), (WheelItemShot, "shot"),
+                         (WheelItemRecord, "record"), (WheelItemSettings, "settings"), (WheelItemDemo, "demo"),
+                     })
+            {
+                if (box.IsChecked != true)
+                {
+                    _settings.WheelDisabledBuiltins.Add(id);
+                }
+            }
             _settings.FileSearchEnabled = FileSearchCheckBox.IsChecked == true;
             _settings.PreviewEnabled = PreviewCheckBox.IsChecked == true;
             _settings.DeepSeekSearchEnabled = DeepSeekCheckBox.IsChecked == true;
