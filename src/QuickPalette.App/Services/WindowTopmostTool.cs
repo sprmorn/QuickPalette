@@ -46,13 +46,20 @@ public static class WindowTopmostTool
         }
     }
 
-    /// <summary>切换指定窗口的置顶状态</summary>
+    /// <summary>切换指定窗口的置顶状态。返回：true=已置顶 / false=已取消置顶 / null=失败
+    /// （如目标窗口权限更高被 UIPI 拒绝）。2.6.1：校验 SetWindowPos 返回值，不再假成功。</summary>
     public static bool? Toggle(IntPtr hwnd, ILogger logger)
     {
         var ex = GetWindowLong(hwnd, GwlExstyle);
         var isTopmost = (ex & WsExTopmost) != 0;
         var target = isTopmost ? HwndNotopmost : HwndTopmost;
-        SetWindowPos(hwnd, target, 0, 0, 0, 0, SwpNomove | SwpNosize | SwpNoactivate);
+        var ok = SetWindowPos(hwnd, target, 0, 0, 0, 0, SwpNomove | SwpNosize | SwpNoactivate);
+        if (!ok)
+        {
+            logger.Warning("Topmost SetWindowPos failed: hwnd={Hwnd} win32={Err}", hwnd, Marshal.GetLastWin32Error());
+            return null;
+        }
+
         var now = !isTopmost;
         logger.Information("Topmost toggled: hwnd={Hwnd} topmost={Topmost} ({Proc})",
             hwnd, now, SafeProcessName(hwnd));
@@ -81,7 +88,7 @@ public static class WindowTopmostTool
     [DllImport("user32.dll")]
     private static extern int GetWindowLong(IntPtr hWnd, int nIndex);
 
-    [DllImport("user32.dll")]
+    [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int x, int y, int cx, int cy, uint uFlags);
 }

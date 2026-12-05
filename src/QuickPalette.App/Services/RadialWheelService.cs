@@ -171,7 +171,7 @@ public sealed class RadialWheelService : IDisposable
     private bool DetectContextAndOpen(Settings s, int cx, int cy)
     {
         // 1) 光标下根窗口 + 其进程（黑名单判定）
-        var hit = WindowFromPoint(cx, cy);
+        var hit = WindowFromPoint(new POINT { X = cx, Y = cy });
         var root = hit == IntPtr.Zero ? IntPtr.Zero : GetAncestor(hit, 2 /* GA_ROOT */);
         var procName = GetProcessName(root);
         if (WheelBlacklist.IsBlocked(procName, s.WheelBlacklist))
@@ -447,11 +447,12 @@ public sealed class RadialWheelService : IDisposable
     }
 
     // ── Win32（全部只读状态/查询，零钩子）──
+    // 注意：POINT 传参类 API（GetCursorPos/WindowFromPoint/MonitorFromPoint）签名必须是
+    // POINT 结构体——曾误写 (int,int)/out int,int，X 碰巧对、Y 丢失 = 命中/位置全错
+    // （2.4.1/2.6.0 三案同根，均已修正）
     [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int vKey);
-    // 注意：GetCursorPos 写的是 POINT（8 字节）——曾误写 out int,int（4 字节槽被越界写坏，
-    // X 碰巧对、Y 是垃圾值，非确定性='指哪不准哪'。2.4.1 实证根因）
     [DllImport("user32.dll")] private static extern bool GetCursorPos(out POINT pt);
-    [DllImport("user32.dll")] private static extern IntPtr WindowFromPoint(int x, int y);
+    [DllImport("user32.dll")] private static extern IntPtr WindowFromPoint(POINT pt);
     [DllImport("user32.dll")] private static extern IntPtr GetAncestor(IntPtr hwnd, int flags);
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
     [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr hwnd, int cmd);
