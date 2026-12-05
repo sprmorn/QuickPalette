@@ -528,7 +528,7 @@
                                                FontSize="14"
                                                FontWeight="Medium"
                                                Margin="0,0,0,10"/>
-                                    <CheckBox x:Name="ScreenshotSmartCheckBox"
+                                    <local:Switch Style="{StaticResource SwitchStyle}" Checked="SwitchToggled" Unchecked="SwitchToggled"  x:Name="ScreenshotSmartCheckBox"
                                               Content="智能框选窗口（悬停高亮候选，单击选中）"
                                               Margin="0,0,0,15"/>
 
@@ -636,10 +636,10 @@
                                         </ComboBox>
                                     </StackPanel>
 
-                                    <CheckBox x:Name="RecordMicCheckBox"
+                                    <local:Switch Style="{StaticResource SwitchStyle}" Checked="SwitchToggled" Unchecked="SwitchToggled"  x:Name="RecordMicCheckBox"
                                               Content="默认开启麦克风"
                                               Margin="0,0,0,6"/>
-                                    <CheckBox x:Name="RecordSystemAudioCheckBox"
+                                    <local:Switch Style="{StaticResource SwitchStyle}" Checked="SwitchToggled" Unchecked="SwitchToggled"  x:Name="RecordSystemAudioCheckBox"
                                               Content="默认录制系统声音（内录）"
                                               Margin="0,0,0,10"/>
 
@@ -708,7 +708,7 @@
                                            FontSize="13"
                                            TextWrapping="Wrap"
                                            Margin="0,0,0,10"/>
-                                <CheckBox x:Name="TopmostToolCheckBox"
+                                <local:Switch Style="{StaticResource SwitchStyle}" Checked="SwitchToggled" Unchecked="SwitchToggled"  x:Name="TopmostToolCheckBox"
                                           Content="启用置顶窗口"
                                           Margin="0,0,0,10"/>
                                 <local:HotkeyRecorderControl x:Name="TopmostHotkeyRecorder"
@@ -737,7 +737,7 @@
                                            FontSize="13"
                                            TextWrapping="Wrap"
                                            Margin="0,0,0,10"/>
-                                <CheckBox x:Name="UsbAssistantCheckBox"
+                                <local:Switch Style="{StaticResource SwitchStyle}" Checked="SwitchToggled" Unchecked="SwitchToggled"  x:Name="UsbAssistantCheckBox"
                                           Content="启用 U盘小助手"
                                           Margin="0,0,0,10"/>
                                 <Button x:Name="UsbCheckNowButton"
@@ -764,7 +764,7 @@
                                            FontSize="13"
                                            TextWrapping="Wrap"
                                            Margin="0,0,0,10"/>
-                                <CheckBox x:Name="LinkAssistantCheckBox"
+                                <local:Switch Style="{StaticResource SwitchStyle}" Checked="SwitchToggled" Unchecked="SwitchToggled"  x:Name="LinkAssistantCheckBox"
                                           Content="启用链接助手"
                                           Margin="0,0,0,10"/>
 
@@ -773,13 +773,13 @@
                                            FontSize="13"
                                            Margin="0,0,0,6"/>
                                 <WrapPanel Margin="0,0,0,10">
-                                    <CheckBox x:Name="LinkCatMeetingCheckBox" Content="会议办公" Margin="0,0,14,6"/>
-                                    <CheckBox x:Name="LinkCatRemoteCheckBox" Content="远程" Margin="0,0,14,6"/>
-                                    <CheckBox x:Name="LinkCatCloudCheckBox" Content="网盘" Margin="0,0,14,6"/>
-                                    <CheckBox x:Name="LinkCatDownloadCheckBox" Content="下载" Margin="0,0,14,6"/>
-                                    <CheckBox x:Name="LinkCatMediaCheckBox" Content="影音" Margin="0,0,14,6"/>
-                                    <CheckBox x:Name="LinkCatWebCheckBox" Content="网页" Margin="0,0,14,6"/>
-                                    <CheckBox x:Name="LinkCatOtherCheckBox" Content="其他" Margin="0,0,0,6"/>
+                                    <ToggleButton Style="{StaticResource ChipStyle}"  x:Name="LinkCatMeetingCheckBox" Content="会议办公" Margin="0,0,14,6"/>
+                                    <ToggleButton Style="{StaticResource ChipStyle}"  x:Name="LinkCatRemoteCheckBox" Content="远程" Margin="0,0,14,6"/>
+                                    <ToggleButton Style="{StaticResource ChipStyle}"  x:Name="LinkCatCloudCheckBox" Content="网盘" Margin="0,0,14,6"/>
+                                    <ToggleButton Style="{StaticResource ChipStyle}"  x:Name="LinkCatDownloadCheckBox" Content="下载" Margin="0,0,14,6"/>
+                                    <ToggleButton Style="{StaticResource ChipStyle}"  x:Name="LinkCatMediaCheckBox" Content="影音" Margin="0,0,14,6"/>
+                                    <ToggleButton Style="{StaticResource ChipStyle}"  x:Name="LinkCatWebCheckBox" Content="网页" Margin="0,0,14,6"/>
+                                    <ToggleButton Style="{StaticResource ChipStyle}"  x:Name="LinkCatOtherCheckBox" Content="其他" Margin="0,0,0,6"/>
                                 </WrapPanel>
 
                                 <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
@@ -796,7 +796,7 @@
                                     </ComboBox>
                                 </StackPanel>
 
-                                <CheckBox x:Name="LinkSmartJumpCheckBox"
+                                <local:Switch Style="{StaticResource SwitchStyle}" Checked="SwitchToggled" Unchecked="SwitchToggled"  x:Name="LinkSmartJumpCheckBox"
                                           Content="智能直跳：解析邀请页直接打开客户端（失败自动回退浏览器）"
                                           Margin="0,0,0,8"/>
 
@@ -827,7 +827,7 @@
                                            TextWrapping="Wrap"
                                            Margin="0,0,0,10"/>
 
-                                <CheckBox x:Name="DeepSeekCheckBox"
+                                <local:Switch Style="{StaticResource SwitchStyle}" Checked="SwitchToggled" Unchecked="SwitchToggled"  x:Name="DeepSeekCheckBox"
                                           Content="启用网络搜索（bd / dy / bl / ds）"/>
 
                                 <TextBlock x:Name="DeepSeekHint"
@@ -858,22 +858,22 @@
                                            Margin="0,0,0,10"/>
 
                                 <WrapPanel Margin="0,0,0,8">
-                                    <CheckBox x:Name="HomePinnedCheckBox" Content="已固定卡片" Margin="0,0,18,8"/>
-                                    <CheckBox x:Name="HomeRecentFilesCheckBox" Content="最近文件" Margin="0,0,18,8"/>
-                                    <CheckBox x:Name="HomeQuickActionsCheckBox" Content="快捷动作" Margin="0,0,18,8"/>
-                                    <CheckBox x:Name="HomeFolderJumpCheckBox" Content="文件对话框跳转 Ctrl+G" Margin="0,0,18,8"/>
+                                    <ToggleButton Style="{StaticResource ChipStyle}"  x:Name="HomePinnedCheckBox" Content="已固定卡片" Margin="0,0,18,8"/>
+                                    <ToggleButton Style="{StaticResource ChipStyle}"  x:Name="HomeRecentFilesCheckBox" Content="最近文件" Margin="0,0,18,8"/>
+                                    <ToggleButton Style="{StaticResource ChipStyle}"  x:Name="HomeQuickActionsCheckBox" Content="快捷动作" Margin="0,0,18,8"/>
+                                    <ToggleButton Style="{StaticResource ChipStyle}"  x:Name="HomeFolderJumpCheckBox" Content="文件对话框跳转 Ctrl+G" Margin="0,0,18,8"/>
                                 </WrapPanel>
 
                                 <WrapPanel Margin="0,0,0,8">
-                                    <CheckBox x:Name="HomeTodoCheckBox" Content="待办" Margin="0,0,18,8"/>
-                                    <CheckBox x:Name="HomeCountdownCheckBox" Content="倒计时" Margin="0,0,18,8"/>
-                                    <CheckBox x:Name="HomeClipboardCheckBox" Content="剪贴板" Margin="0,0,18,8"/>
-                                    <CheckBox x:Name="HomeRecentShotsCheckBox" Content="最近截图/录屏" Margin="0,0,18,8"/>
-                                    <CheckBox x:Name="HomeFoldersCheckBox" Content="常用文件夹" Margin="0,0,18,8"/>
+                                    <ToggleButton Style="{StaticResource ChipStyle}"  x:Name="HomeTodoCheckBox" Content="待办" Margin="0,0,18,8"/>
+                                    <ToggleButton Style="{StaticResource ChipStyle}"  x:Name="HomeCountdownCheckBox" Content="倒计时" Margin="0,0,18,8"/>
+                                    <ToggleButton Style="{StaticResource ChipStyle}"  x:Name="HomeClipboardCheckBox" Content="剪贴板" Margin="0,0,18,8"/>
+                                    <ToggleButton Style="{StaticResource ChipStyle}"  x:Name="HomeRecentShotsCheckBox" Content="最近截图/录屏" Margin="0,0,18,8"/>
+                                    <ToggleButton Style="{StaticResource ChipStyle}"  x:Name="HomeFoldersCheckBox" Content="常用文件夹" Margin="0,0,18,8"/>
                                 </WrapPanel>
 
                                 <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
-                                    <CheckBox x:Name="AttachmentCheckBox" Content="复制即附件（呼出时带入刚复制的内容）"
+                                    <local:Switch Style="{StaticResource SwitchStyle}" Checked="SwitchToggled" Unchecked="SwitchToggled"  x:Name="AttachmentCheckBox" Content="复制即附件（呼出时带入刚复制的内容）"
                                               VerticalAlignment="Center" Margin="0,0,10,0"/>
                                     <TextBlock Text="有效窗口" Foreground="{DynamicResource TextDim2}" FontSize="13"
                                                VerticalAlignment="Center" Margin="0,0,6,0"/>
@@ -885,10 +885,10 @@
                                     </ComboBox>
                                 </StackPanel>
 
-                                <CheckBox x:Name="QueryActionsCheckBox" Content="查询动作条（任意输入上方 DeepSeek/百度/抖音/B站 快捷，Alt+1~4）"
+                                <local:Switch Style="{StaticResource SwitchStyle}" Checked="SwitchToggled" Unchecked="SwitchToggled"  x:Name="QueryActionsCheckBox" Content="查询动作条（任意输入上方 DeepSeek/百度/抖音/B站 快捷，Alt+1~4）"
                                           Margin="0,10,0,0"/>
 
-                                <CheckBox x:Name="HomeMappedFolderCheckBox" Content="文件夹映射模块（显示指定文件夹内容）"
+                                <local:Switch Style="{StaticResource SwitchStyle}" Checked="SwitchToggled" Unchecked="SwitchToggled"  x:Name="HomeMappedFolderCheckBox" Content="文件夹映射模块（显示指定文件夹内容）"
                                           Margin="0,10,0,0"/>
 
                                 <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
@@ -936,7 +936,7 @@
                                            TextWrapping="Wrap"
                                            Margin="0,0,0,10"/>
 
-                                <CheckBox x:Name="ClipboardHistoryCheckBox" Content="启用超级中转窗"/>
+                                <local:Switch Style="{StaticResource SwitchStyle}" Checked="SwitchToggled" Unchecked="SwitchToggled"  x:Name="ClipboardHistoryCheckBox" Content="启用超级中转窗"/>
 
                                 <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
                                     <TextBlock Text="呼出热键" Foreground="{DynamicResource TextDim2}" FontSize="13"
@@ -945,7 +945,7 @@
                                                                  xmlns:local="clr-namespace:QuickPalette.App"/>
                                 </StackPanel>
 
-                                <CheckBox x:Name="DragDockCheckBox" Content="拖拽暂存坞（拖动文件/文字时右下角出现暂存窗）"
+                                <local:Switch Style="{StaticResource SwitchStyle}" Checked="SwitchToggled" Unchecked="SwitchToggled"  x:Name="DragDockCheckBox" Content="拖拽暂存坞（拖动文件/文字时右下角出现暂存窗）"
                                           Margin="0,12,0,0"/>
 
                                 <TextBlock Text="不记录的程序（密码管理器等）" Foreground="{DynamicResource TextDim2}" FontSize="13"
@@ -1020,10 +1020,10 @@
                                                FontWeight="Medium"
                                                Margin="0,0,0,10"/>
 
-                                    <CheckBox x:Name="AutoStartCheckBox"
+                                    <local:Switch Style="{StaticResource SwitchStyle}" Checked="SwitchToggled" Unchecked="SwitchToggled"  x:Name="AutoStartCheckBox"
                                               Content="开机自动启动"/>
 
-                                    <CheckBox x:Name="ShowDemoOnStartupCheckBox"
+                                    <local:Switch Style="{StaticResource SwitchStyle}" Checked="SwitchToggled" Unchecked="SwitchToggled"  x:Name="ShowDemoOnStartupCheckBox"
                                               Content="启动时显示使用提示（演示网页；无 WebView2 时用默认浏览器打开）"
                                               Margin="0,8,0,0"/>
                                 </StackPanel>
@@ -1042,7 +1042,7 @@
                                                FontWeight="Medium"
                                                Margin="0,0,0,10"/>
 
-                                    <CheckBox x:Name="WheelEnabledCheckBox"
+                                    <local:Switch Style="{StaticResource SwitchStyle}" Checked="SwitchToggled" Unchecked="SwitchToggled"  x:Name="WheelEnabledCheckBox"
                                               Content="启用中键轮盘（按住并移动触发；快按保留原生中键行为）"/>
 
                                     <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
@@ -1071,12 +1071,12 @@
                                                Foreground="{DynamicResource TextPrimary}"
                                                FontWeight="Medium"/>
                                     <WrapPanel>
-                                        <CheckBox x:Name="WheelItemSearch" Content="搜索" Margin="0,0,12,4"/>
-                                        <CheckBox x:Name="WheelItemShelf" Content="中转窗" Margin="0,0,12,4"/>
-                                        <CheckBox x:Name="WheelItemShot" Content="截图" Margin="0,0,12,4"/>
-                                        <CheckBox x:Name="WheelItemRecord" Content="录屏" Margin="0,0,12,4"/>
-                                        <CheckBox x:Name="WheelItemSettings" Content="设置" Margin="0,0,12,4"/>
-                                        <CheckBox x:Name="WheelItemHome" Content="主面板" Margin="0,0,12,4"/>
+                                        <ToggleButton Style="{StaticResource ChipStyle}"  x:Name="WheelItemSearch" Content="搜索" Margin="0,0,12,4"/>
+                                        <ToggleButton Style="{StaticResource ChipStyle}"  x:Name="WheelItemShelf" Content="中转窗" Margin="0,0,12,4"/>
+                                        <ToggleButton Style="{StaticResource ChipStyle}"  x:Name="WheelItemShot" Content="截图" Margin="0,0,12,4"/>
+                                        <ToggleButton Style="{StaticResource ChipStyle}"  x:Name="WheelItemRecord" Content="录屏" Margin="0,0,12,4"/>
+                                        <ToggleButton Style="{StaticResource ChipStyle}"  x:Name="WheelItemSettings" Content="设置" Margin="0,0,12,4"/>
+                                        <ToggleButton Style="{StaticResource ChipStyle}"  x:Name="WheelItemHome" Content="主面板" Margin="0,0,12,4"/>
                                     </WrapPanel>
                                     <TextBlock Text="停用后该扇区变为空槽（方向布局不变，不打乱肌肉记忆）"
                                                Foreground="{DynamicResource TextSecondary}"
@@ -1164,7 +1164,7 @@
                                                TextWrapping="Wrap"
                                                Margin="0,0,0,10"/>
 
-                                    <CheckBox x:Name="PreviewCheckBox"
+                                    <local:Switch Style="{StaticResource SwitchStyle}" Checked="SwitchToggled" Unchecked="SwitchToggled"  x:Name="PreviewCheckBox"
                                               Content="单击文档时显示预览窗口"/>
                                 </StackPanel>
                             </Border>
@@ -1189,7 +1189,7 @@
                                                TextWrapping="Wrap"
                                                Margin="0,0,0,10"/>
 
-                                    <CheckBox x:Name="FileSearchCheckBox"
+                                    <local:Switch Style="{StaticResource SwitchStyle}" Checked="SwitchToggled" Unchecked="SwitchToggled"  x:Name="FileSearchCheckBox"
                                               Content="启用本地文件搜索（首次启用需授予管理员权限建立索引）"
                                               Margin="0,0,0,10"/>
 
@@ -1256,7 +1256,7 @@
                                        TextWrapping="Wrap"
                                        Margin="0,0,0,15"/>
 
-                            <CheckBox x:Name="FilterSystemComponentsCheckBox"
+                            <local:Switch Style="{StaticResource SwitchStyle}" Checked="SwitchToggled" Unchecked="SwitchToggled"  x:Name="FilterSystemComponentsCheckBox"
                                       Content="过滤系统组件（设置、反馈中心等明显系统项）"
                                       Margin="0,0,0,15"/>
 

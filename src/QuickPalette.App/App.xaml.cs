@@ -660,7 +660,8 @@ public partial class App : System.Windows.Application
                         // 无模态自建（ShowSettings 是 ShowDialog 会阻塞调度器；截图链需要继续跑）
                         var win = new SettingsWindow(_repository, _logger, _hotkeyService!, OnHotkeyPressed, _fileSearchManager!,
                             () => _mainWindow?.RefreshApps(),
-                            onUsbCheckRequested: ShowUsbAssistantNow);
+                            onUsbCheckRequested: ShowUsbAssistantNow,
+                    onSettingsApplied: () => _ = ReloadAndApplyAsync());
                         TrySetOwner(win);
                         win.Show();
                         await Task.Delay(1200);
@@ -669,18 +670,24 @@ public partial class App : System.Windows.Application
                         {
                             win.NavList.SelectedIndex = i;
                             await Task.Delay(500);
-                            var rtb = new System.Windows.Media.Imaging.RenderTargetBitmap(
-                                Math.Max(1, (int)win.ActualWidth),
-                                Math.Max(1, (int)win.ActualHeight),
-                                96, 96, System.Windows.Media.PixelFormats.Pbgra32);
-                            rtb.Render(win);
-                            var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
-                            encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(rtb));
-                            var path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"qp_settings_shot_{i}.png");
-                            using (var fs = new System.IO.FileStream(path, System.IO.FileMode.Create))
+                            CaptureSettingsPage(win, $"qp_settings_shot_{i}.png");
+
+                            // 滚到底再拍一张（验证折叠区：Chip 组/黑名单等）——
+                            // 取内容区最大的 ScrollViewer（第一个命中的是左侧导航的）
+                            var svs = new List<System.Windows.Controls.ScrollViewer>();
+                            CollectVisualDescendants(win, svs);
+                            var sv = svs.OrderByDescending(s => s.ExtentHeight).FirstOrDefault();
+                            if (sv != null)
                             {
-                                encoder.Save(fs);
+                                sv.ScrollToVerticalOffset(sv.ExtentHeight * 0.5);
+                                await Task.Delay(350);
+                                CaptureSettingsPage(win, $"qp_settings_shot_{i}_mid.png");
                             }
+
+                            sv?.ScrollToEnd();
+                            await Task.Delay(350);
+                            CaptureSettingsPage(win, $"qp_settings_shot_{i}_bottom.png");
+                            sv?.ScrollToTop();
                         }
 
                         _logger.Information("settings-shot saved (8 pages)");
@@ -1076,7 +1083,8 @@ public partial class App : System.Windows.Application
             {
                 var settingsWindow = new SettingsWindow(_repository, _logger, _hotkeyService, OnHotkeyPressed, _fileSearchManager,
                     () => _mainWindow?.RefreshApps(),
-                    onUsbCheckRequested: ShowUsbAssistantNow);
+                    onUsbCheckRequested: ShowUsbAssistantNow,
+                    onSettingsApplied: () => _ = ReloadAndApplyAsync());
                 TrySetOwner(settingsWindow);
 
                 settingsWindow.ShowDialog();
@@ -1086,29 +1094,8 @@ public partial class App : System.Windows.Application
                 _mainWindow?.ResumeAutoHide();
             }
 
-            // 保存后重新加载设置并热更新（MaxResults / 语言 / 主题 / 文件搜索开关）
-            var updated = await _repository.GetAsync();
-            _searchEngine.MaxResults = updated.MaxResults;
-            UiText.SetLocale(updated.Locale);
-            ApplyTheme(updated.Theme);
-            _fileSearchManager?.Configure(updated.FileSearchEnabled);
-            _previewEnabled = updated.PreviewEnabled;
-            _deepSeekSearchEnabled = updated.DeepSeekSearchEnabled;
-            _currentSettings = updated;
-            ApplyFolderJumpHotkey(updated.FolderJumpEnabled);
-            ApplyClipboardHotkey(updated.ClipboardHotkey, updated.ClipboardHistoryEnabled);
-            ApplyDragDock(updated.DragDockEnabled);
-
-            // 截图模块热更新（设置 + 截图热键）
-            _screenshotService?.UpdateSettings(updated);
-            _recordingService?.UpdateSettings(updated);
-            UpdateScreenshotHotkey(updated.ScreenshotHotkey);
-
-            // 工具箱热更新（置顶热键 + U盘小助手）
-            UpdateToolboxServices(updated);
-
-            // 重新加载应用列表
-            _mainWindow?.RefreshApps();
+            // 保存后重新加载设置并热更新（抽为 ReloadAndApplyAsync，供开关即时生效共用）
+            await ReloadAndApplyAsync();
         }
         catch (Exception ex)
         {
@@ -1125,6 +1112,82 @@ public partial class App : System.Windows.Application
             {
                 // 提示失败不影响退出
             }
+        }
+    }
+
+    /// <summary>重载设置并热更新全部模块（2.7.0：开关即时生效与保存按钮共用一条应用链）</summary>
+    private async Task ReloadAndApplyAsync()
+    {
+        var updated = await _repository.GetAsync();
+        _searchEngine.MaxResults = updated.MaxResults;
+        UiText.SetLocale(updated.Locale);
+        ApplyTheme(updated.Theme);
+        _fileSearchManager?.Configure(updated.FileSearchEnabled);
+        _previewEnabled = updated.PreviewEnabled;
+        _deepSeekSearchEnabled = updated.DeepSeekSearchEnabled;
+        _currentSettings = updated;
+        ApplyFolderJumpHotkey(updated.FolderJumpEnabled);
+        ApplyClipboardHotkey(updated.ClipboardHotkey, updated.ClipboardHistoryEnabled);
+        ApplyDragDock(updated.DragDockEnabled);
+
+        // 截图模块热更新（设置 + 截图热键）
+        _screenshotService?.UpdateSettings(updated);
+        _recordingService?.UpdateSettings(updated);
+        UpdateScreenshotHotkey(updated.ScreenshotHotkey);
+
+        // 工具箱热更新（置顶热键 + U盘小助手）
+        UpdateToolboxServices(updated);
+
+        // 重新加载应用列表
+        _mainWindow?.RefreshApps();
+    }
+
+    /// <summary>设置页截图（--settings-shot 验证用）</summary>
+    private static void CaptureSettingsPage(Window win, string fileName)
+    {
+        var rtb = new System.Windows.Media.Imaging.RenderTargetBitmap(
+            Math.Max(1, (int)win.ActualWidth),
+            Math.Max(1, (int)win.ActualHeight),
+            96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+        rtb.Render(win);
+        var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+        encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(rtb));
+        using var fs = new System.IO.FileStream(
+            System.IO.Path.Combine(System.IO.Path.GetTempPath(), fileName), System.IO.FileMode.Create);
+        encoder.Save(fs);
+    }
+
+    private static T? FindVisualDescendant<T>(DependencyObject root) where T : DependencyObject
+    {
+        for (var i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = System.Windows.Media.VisualTreeHelper.GetChild(root, i);
+            if (child is T hit)
+            {
+                return hit;
+            }
+
+            var deep = FindVisualDescendant<T>(child);
+            if (deep != null)
+            {
+                return deep;
+            }
+        }
+
+        return null;
+    }
+
+    private static void CollectVisualDescendants<T>(DependencyObject root, List<T> found) where T : DependencyObject
+    {
+        for (var i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = System.Windows.Media.VisualTreeHelper.GetChild(root, i);
+            if (child is T hit)
+            {
+                found.Add(hit);
+            }
+
+            CollectVisualDescendants(child, found);
         }
     }
 

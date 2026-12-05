@@ -39,6 +39,7 @@ public partial class SettingsWindow : Window
 
     /// <summary>U盘小助手"立即检测"回调（工具箱页按钮）</summary>
     private readonly Action? _onUsbCheckRequested;
+    private readonly Action? _onSettingsApplied;
     private readonly FileSearchManager? _fileSearchManager;
     private readonly DispatcherTimer _fileStatusTimer;
 
@@ -65,7 +66,8 @@ public partial class SettingsWindow : Window
 
     public SettingsWindow(JsonRepository repository, ILogger logger, HotkeyService hotkeyService,
         Action onHotkeyPressed, FileSearchManager? fileSearchManager = null, Action? onAppsImported = null,
-        Action? onUsbCheckRequested = null)
+        Action? onUsbCheckRequested = null,
+        Action? onSettingsApplied = null)
     {
         InitializeComponent();
 
@@ -95,6 +97,7 @@ public partial class SettingsWindow : Window
         _onHotkeyPressed = onHotkeyPressed;
         _onAppsImported = onAppsImported;
         _onUsbCheckRequested = onUsbCheckRequested;
+        _onSettingsApplied = onSettingsApplied;
         _fileSearchManager = fileSearchManager;
 
         // 定期刷新文件搜索状态（索引构建期间可见进度）
@@ -1414,7 +1417,7 @@ public partial class SettingsWindow : Window
 
             // 内置扇区停用（2.5.0）：未勾选者入停用清单
             _settings.WheelDisabledBuiltins.Clear();
-            foreach (var (box, id) in new (System.Windows.Controls.CheckBox, string)[]
+            foreach (var (box, id) in new (System.Windows.Controls.Primitives.ToggleButton, string)[]
                      {
                          (WheelItemSearch, "search"), (WheelItemShelf, "shelf"), (WheelItemShot, "shot"),
                          (WheelItemRecord, "record"), (WheelItemSettings, "settings"), (WheelItemHome, "home"),
@@ -1630,6 +1633,47 @@ public partial class SettingsWindow : Window
     }
 
     // ── 中键轮盘（2.4.0）──
+
+    /// <summary>开关即时生效（2.7.0 Q1-B）：仅把 19 个总开关字段写入 _settings 并立即保存，
+    /// 然后回调 App 重载应用（热键/主题/索引等副作用统一在应用链处理）。
+    /// 文本框/热键/Chip 多选组仍走底部"保存"（Chip=集合挑选语义，批量提交）。</summary>
+    private async void SwitchToggled(object sender, RoutedEventArgs e)
+    {
+        if (_loading)
+        {
+            return;
+        }
+
+        try
+        {
+            _settings.AutoStart = AutoStartCheckBox.IsChecked == true;
+            _settings.ShowDemoOnStartup = ShowDemoOnStartupCheckBox.IsChecked == true;
+            _settings.WheelEnabled = WheelEnabledCheckBox.IsChecked == true;
+            _settings.FileSearchEnabled = FileSearchCheckBox.IsChecked == true;
+            _settings.PreviewEnabled = PreviewCheckBox.IsChecked == true;
+            _settings.DeepSeekSearchEnabled = DeepSeekCheckBox.IsChecked == true;
+            _settings.FilterSystemComponents = FilterSystemComponentsCheckBox.IsChecked == true;
+            _settings.ScreenshotSmartSelect = ScreenshotSmartCheckBox.IsChecked == true;
+            _settings.TopmostToolEnabled = TopmostToolCheckBox.IsChecked == true;
+            _settings.UsbAssistantEnabled = UsbAssistantCheckBox.IsChecked == true;
+            _settings.ClipboardHistoryEnabled = ClipboardHistoryCheckBox.IsChecked == true;
+            _settings.DragDockEnabled = DragDockCheckBox.IsChecked == true;
+            _settings.LinkAssistantEnabled = LinkAssistantCheckBox.IsChecked == true;
+            _settings.LinkSmartJump = LinkSmartJumpCheckBox.IsChecked == true;
+            _settings.AttachmentEnabled = AttachmentCheckBox.IsChecked == true;
+            _settings.QueryActionsEnabled = QueryActionsCheckBox.IsChecked == true;
+            _settings.HomeShowMappedFolder = HomeMappedFolderCheckBox.IsChecked == true;
+            _settings.RecordMicEnabled = RecordMicCheckBox.IsChecked == true;
+            _settings.RecordSystemAudioEnabled = RecordSystemAudioCheckBox.IsChecked == true;
+
+            await _repository.SaveAsync(_settings);
+            _onSettingsApplied?.Invoke();
+        }
+        catch (Exception ex)
+        {
+            _logger.Warning(ex, "Switch save failed");
+        }
+    }
 
     private void WheelSensitivitySlider_OnChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
