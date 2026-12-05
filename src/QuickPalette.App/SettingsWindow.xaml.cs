@@ -75,7 +75,7 @@ public partial class SettingsWindow : Window
         {
             CornerRadius = new CornerRadius(0),
             GlassFrameThickness = new Thickness(-1),
-            ResizeBorderThickness = new Thickness(0),
+            ResizeBorderThickness = new Thickness(8), // 2.7.1：真可缩放（原 0=声明了 CanResize 却拖不动）
             CaptionHeight = 0,
         });
 // Pane 影子窗（Win11）
@@ -208,7 +208,7 @@ public partial class SettingsWindow : Window
 
         AddAppButton.Content = UiText.T("Settings.AddApp");
         ImportAppsButton.Content = UiText.T("Settings.ImportApps");
-        CancelButton.Content = UiText.T("Common.Cancel");
+        CancelButton.Content = UiText.T("Common.Close"); // 2.7.1 §2.6：取消→关闭（开关即时生效后'取消'名不副实）
         SaveButton.Content = UiText.T("Common.Save");
 
         HotkeySectionTitle.Text = UiText.T("Settings.HotkeySection");
@@ -1636,9 +1636,10 @@ public partial class SettingsWindow : Window
 
     // ── 中键轮盘（2.4.0）──
 
-    /// <summary>开关即时生效（2.7.0 Q1-B）：仅把 19 个总开关字段写入 _settings 并立即保存，
-    /// 然后回调 App 重载应用（热键/主题/索引等副作用统一在应用链处理）。
-    /// 文本框/热键/Chip 多选组仍走底部"保存"（Chip=集合挑选语义，批量提交）。</summary>
+    /// <summary>开关即时生效（2.7.0 Q1-B）：仅把被拨动的那一项写入 _settings 并立即保存，
+    /// 然后回调 App 重载应用。文本框/热键/Chip 多选组仍走底部"保存"。
+    /// 2.7.1：按 sender 只提交一项（原全量写 19 字段会连带落盘他项）；自启补注册表同步
+    /// （原只写 settings 不写 Run 键=开关'坏了'：关窗重开回跳）。</summary>
     private async void SwitchToggled(object sender, RoutedEventArgs e)
     {
         if (_loading)
@@ -1648,27 +1649,43 @@ public partial class SettingsWindow : Window
 
         try
         {
-            _settings.AutoStart = AutoStartCheckBox.IsChecked == true;
-            _settings.ShowDemoOnStartup = ShowDemoOnStartupCheckBox.IsChecked == true;
-            _settings.WheelEnabled = WheelEnabledCheckBox.IsChecked == true;
-            _settings.FileSearchEnabled = FileSearchCheckBox.IsChecked == true;
-            _settings.PreviewEnabled = PreviewCheckBox.IsChecked == true;
-            _settings.DeepSeekSearchEnabled = DeepSeekCheckBox.IsChecked == true;
-            _settings.FilterSystemComponents = FilterSystemComponentsCheckBox.IsChecked == true;
-            _settings.ScreenshotSmartSelect = ScreenshotSmartCheckBox.IsChecked == true;
-            _settings.TopmostToolEnabled = TopmostToolCheckBox.IsChecked == true;
-            _settings.UsbAssistantEnabled = UsbAssistantCheckBox.IsChecked == true;
-            _settings.ClipboardHistoryEnabled = ClipboardHistoryCheckBox.IsChecked == true;
-            _settings.DragDockEnabled = DragDockCheckBox.IsChecked == true;
-            _settings.LinkAssistantEnabled = LinkAssistantCheckBox.IsChecked == true;
-            _settings.LinkSmartJump = LinkSmartJumpCheckBox.IsChecked == true;
-            _settings.AttachmentEnabled = AttachmentCheckBox.IsChecked == true;
-            _settings.QueryActionsEnabled = QueryActionsCheckBox.IsChecked == true;
-            _settings.HomeShowMappedFolder = HomeMappedFolderCheckBox.IsChecked == true;
-            _settings.RecordMicEnabled = RecordMicCheckBox.IsChecked == true;
-            _settings.RecordSystemAudioEnabled = RecordSystemAudioCheckBox.IsChecked == true;
+            if (sender is not FrameworkElement fe)
+            {
+                return;
+            }
+
+            switch (fe.Name)
+            {
+                case "AutoStartCheckBox": _settings.AutoStart = AutoStartCheckBox.IsChecked == true; break;
+                case "ShowDemoOnStartupCheckBox": _settings.ShowDemoOnStartup = ShowDemoOnStartupCheckBox.IsChecked == true; break;
+                case "WheelEnabledCheckBox": _settings.WheelEnabled = WheelEnabledCheckBox.IsChecked == true; break;
+                case "FileSearchCheckBox": _settings.FileSearchEnabled = FileSearchCheckBox.IsChecked == true; break;
+                case "PreviewCheckBox": _settings.PreviewEnabled = PreviewCheckBox.IsChecked == true; break;
+                case "DeepSeekCheckBox": _settings.DeepSeekSearchEnabled = DeepSeekCheckBox.IsChecked == true; break;
+                case "FilterSystemComponentsCheckBox": _settings.FilterSystemComponents = FilterSystemComponentsCheckBox.IsChecked == true; break;
+                case "ScreenshotSmartCheckBox": _settings.ScreenshotSmartSelect = ScreenshotSmartCheckBox.IsChecked == true; break;
+                case "TopmostToolCheckBox": _settings.TopmostToolEnabled = TopmostToolCheckBox.IsChecked == true; break;
+                case "UsbAssistantCheckBox": _settings.UsbAssistantEnabled = UsbAssistantCheckBox.IsChecked == true; break;
+                case "ClipboardHistoryCheckBox": _settings.ClipboardHistoryEnabled = ClipboardHistoryCheckBox.IsChecked == true; break;
+                case "DragDockCheckBox": _settings.DragDockEnabled = DragDockCheckBox.IsChecked == true; break;
+                case "LinkAssistantCheckBox": _settings.LinkAssistantEnabled = LinkAssistantCheckBox.IsChecked == true; break;
+                case "LinkSmartJumpCheckBox": _settings.LinkSmartJump = LinkSmartJumpCheckBox.IsChecked == true; break;
+                case "AttachmentCheckBox": _settings.AttachmentEnabled = AttachmentCheckBox.IsChecked == true; break;
+                case "QueryActionsCheckBox": _settings.QueryActionsEnabled = QueryActionsCheckBox.IsChecked == true; break;
+                case "HomeMappedFolderCheckBox": _settings.HomeShowMappedFolder = HomeMappedFolderCheckBox.IsChecked == true; break;
+                case "RecordMicCheckBox": _settings.RecordMicEnabled = RecordMicCheckBox.IsChecked == true; break;
+                case "RecordSystemAudioCheckBox": _settings.RecordSystemAudioEnabled = RecordSystemAudioCheckBox.IsChecked == true; break;
+                default: return;
+            }
 
             await _repository.SaveAsync(_settings);
+
+            // 自启=注册表 Run 键（2.7.1 补）：settings 与注册表必须双写，否则关窗重开回跳
+            if (fe.Name == "AutoStartCheckBox")
+            {
+                ApplyAutoStart(_settings.AutoStart);
+            }
+
             _onSettingsApplied?.Invoke();
         }
         catch (Exception ex)
@@ -1780,8 +1797,96 @@ public partial class SettingsWindow : Window
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
 
+    /// <summary>最大化/还原（2.7.1 真可缩放）；内容列有 MaxWidth=900 防行长失控</summary>
+    private void MaximizeButton_Click(object sender, RoutedEventArgs e)
+    {
+        WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+    }
+
+    /// <summary>未保存检查（2.7.1 取消→关闭语义）：开关=即时生效无需检查；
+    /// 文本框/Chip/热键属'保存制'，关窗前比对一遭，有差异就提示。</summary>
+    private bool HasUnsavedChanges()
+    {
+        try
+        {
+            if (!string.Equals(WheelSlotABox.Text?.Trim(), _settings.WheelCustomSlotA ?? string.Empty, StringComparison.OrdinalIgnoreCase)
+                || !string.Equals(WheelSlotBBox.Text?.Trim(), _settings.WheelCustomSlotB ?? string.Empty, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            if (WheelBlacklistList.Items.Count != _settings.WheelBlacklist.Count)
+            {
+                return true;
+            }
+
+            if (!string.Equals(MappedFolderBox.Text?.Trim(), _settings.HomeMappedFolder ?? string.Empty, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            // Chip 多选组（链接分类/首页模块/轮盘扇区）与热键录制器
+            return ChipDiffers() || HotkeyDiffers();
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private bool ChipDiffers()
+    {
+        (System.Windows.Controls.Primitives.ToggleButton, bool)[] pairs =
+        {
+            (LinkCatMeetingCheckBox, _settings.LinkCatMeeting),
+            (LinkCatRemoteCheckBox, _settings.LinkCatRemote),
+            (LinkCatCloudCheckBox, _settings.LinkCatCloud),
+            (LinkCatDownloadCheckBox, _settings.LinkCatDownload),
+            (LinkCatMediaCheckBox, _settings.LinkCatMedia),
+            (LinkCatWebCheckBox, _settings.LinkCatWeb),
+            (LinkCatOtherCheckBox, _settings.LinkCatOther),
+            (HomePinnedCheckBox, _settings.HomeShowPinned),
+            (HomeRecentFilesCheckBox, _settings.HomeShowRecentFiles),
+            (HomeQuickActionsCheckBox, _settings.HomeShowQuickActions),
+            (HomeFolderJumpCheckBox, _settings.FolderJumpEnabled),
+            (HomeTodoCheckBox, _settings.HomeShowTodo),
+            (HomeCountdownCheckBox, _settings.HomeShowCountdown),
+            (HomeClipboardCheckBox, _settings.HomeShowClipboard),
+            (HomeRecentShotsCheckBox, _settings.HomeShowRecentShots),
+            (HomeFoldersCheckBox, _settings.HomeShowFolders),
+        };
+        foreach (var (box, saved) in pairs)
+        {
+            if ((box.IsChecked == true) != saved)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private bool HotkeyDiffers() =>
+        !string.Equals(HotkeyRecorder.Hotkey?.Trim(), _settings.Hotkey, StringComparison.OrdinalIgnoreCase)
+        || !string.Equals(ScreenshotHotkeyRecorder.Hotkey?.Trim(), _settings.ScreenshotHotkey, StringComparison.OrdinalIgnoreCase)
+        || !string.Equals(TopmostHotkeyRecorder.Hotkey?.Trim(), _settings.TopmostHotkey, StringComparison.OrdinalIgnoreCase)
+        || !string.Equals(ClipboardHotkeyRecorder.Hotkey?.Trim(), _settings.ClipboardHotkey, StringComparison.OrdinalIgnoreCase);
+
     private void Close_Click(object sender, RoutedEventArgs e)
     {
+        // 2.7.1：取消→关闭语义——保存制项（文本/Chip/热键）有未保存改动时如实提示
+        if (HasUnsavedChanges())
+        {
+            var r = MessageBox.Show(this,
+                "有未保存的修改（文本框 / 多选组 / 快捷键）。\n开关类已即时生效无需保存。\n\n丢弃这些修改并关闭？",
+                "轻启 - 设置", MessageBoxButton.OKCancel, MessageBoxImage.Warning);
+            if (r != MessageBoxResult.OK)
+            {
+                return;
+            }
+        }
+
+        _saved = false;
         DialogResult = false;
         Close();
     }

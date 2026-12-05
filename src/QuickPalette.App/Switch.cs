@@ -41,7 +41,7 @@ public class Switch : ToggleButton
         {
             var on = IsChecked == true;
             VisualStateManager.GoToState(this, on ? "On" : "Off", animate);
-            VisualStateManager.GoToState(this, on ? "TrackOn" : "TrackOff", animate);
+            // 轨道颜色改由模板触发器 Setter 负责（DynamicResource 跟随主题）；TrackStates 组已删（2.7.1）
         }
         catch
         {

@@ -1115,28 +1115,52 @@ public partial class App : System.Windows.Application
         }
     }
 
-    /// <summary>重载设置并热更新全部模块（2.7.0：开关即时生效与保存按钮共用一条应用链）</summary>
+    /// <summary>重载设置并热更新模块（2.7.0：开关即时生效与保存按钮共用；
+    /// 2.7.1 增量化：热键类副作用只在值变化时执行——拨一个开关不再重注册全部全局热键，
+    /// 消除瞬时失效窗口。重置设置=全字段变化=自动全量应用，无需特例。</summary>
     private async Task ReloadAndApplyAsync()
     {
+        var old = _currentSettings;
         var updated = await _repository.GetAsync();
+        bool Changed(Func<Settings, object?> pick) =>
+            old == null || !Equals(pick(old), pick(updated));
+
         _searchEngine.MaxResults = updated.MaxResults;
         UiText.SetLocale(updated.Locale);
-        ApplyTheme(updated.Theme);
+        ApplyTheme(updated.Theme); // 内部同源判断，幂等
         _fileSearchManager?.Configure(updated.FileSearchEnabled);
         _previewEnabled = updated.PreviewEnabled;
         _deepSeekSearchEnabled = updated.DeepSeekSearchEnabled;
         _currentSettings = updated;
-        ApplyFolderJumpHotkey(updated.FolderJumpEnabled);
-        ApplyClipboardHotkey(updated.ClipboardHotkey, updated.ClipboardHistoryEnabled);
-        ApplyDragDock(updated.DragDockEnabled);
 
-        // 截图模块热更新（设置 + 截图热键）
+        if (Changed(s => s.FolderJumpEnabled))
+        {
+            ApplyFolderJumpHotkey(updated.FolderJumpEnabled);
+        }
+
+        if (Changed(s => s.ClipboardHotkey) || Changed(s => s.ClipboardHistoryEnabled))
+        {
+            ApplyClipboardHotkey(updated.ClipboardHotkey, updated.ClipboardHistoryEnabled);
+        }
+
+        if (Changed(s => s.DragDockEnabled))
+        {
+            ApplyDragDock(updated.DragDockEnabled);
+        }
+
+        if (Changed(s => s.ScreenshotHotkey))
+        {
+            UpdateScreenshotHotkey(updated.ScreenshotHotkey);
+        }
+
+        if (Changed(s => s.TopmostHotkey) || Changed(s => s.TopmostToolEnabled) || Changed(s => s.UsbAssistantEnabled))
+        {
+            UpdateToolboxServices(updated);
+        }
+
+        // 设置数据透传（轻量，总是执行）
         _screenshotService?.UpdateSettings(updated);
         _recordingService?.UpdateSettings(updated);
-        UpdateScreenshotHotkey(updated.ScreenshotHotkey);
-
-        // 工具箱热更新（置顶热键 + U盘小助手）
-        UpdateToolboxServices(updated);
 
         // 重新加载应用列表
         _mainWindow?.RefreshApps();

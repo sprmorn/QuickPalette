@@ -14,8 +14,7 @@
         MinWidth="820"
         MinHeight="600"
         ResizeMode="CanResize"
-        WindowStartupLocation="CenterScreen"
-        xmlns:acrylic="clr-namespace:QuickPalette.App.Services">
+        WindowStartupLocation="CenterScreen">
 
     <Window.Resources>
         <!-- 输入框样式 -->
@@ -90,6 +89,8 @@
                         <Border x:Name="Bd"
                                 Background="Transparent"
                                 CornerRadius="6"
+                                BorderThickness="1"
+                                BorderBrush="Transparent"
                                 Padding="{TemplateBinding Padding}">
                             <ContentPresenter VerticalAlignment="Center"/>
                         </Border>
@@ -100,6 +101,10 @@
                             <Trigger Property="IsSelected" Value="True">
                                 <Setter TargetName="Bd" Property="Background" Value="{DynamicResource BgSelected}"/>
                                 <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+                            </Trigger>
+                            <!-- 键盘焦点可见（第二批 3.8）：1px 常驻透明边=获得焦点不位移 -->
+                            <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentTextBrush}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -119,33 +124,6 @@
         </Style>
 
         <!-- Tab 样式 -->
-        <Style TargetType="TabItem">
-            <Setter Property="Background" Value="{DynamicResource BgWindow}"/>
-            <Setter Property="Foreground" Value="{DynamicResource TextDim2}"/>
-            <Setter Property="Padding" Value="15,10"/>
-            <Setter Property="FontSize" Value="14"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="TabItem">
-                        <Border Background="{TemplateBinding Background}"
-                                Padding="{TemplateBinding Padding}"
-                                BorderBrush="{DynamicResource BgTabBorder}"
-                                BorderThickness="0,0,0,2">
-                            <ContentPresenter ContentSource="Header"
-                                              HorizontalAlignment="Center"
-                                              VerticalAlignment="Center"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsSelected" Value="True">
-                                <Setter Property="Background" Value="{DynamicResource BgCard}"/>
-                                <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
 
         <!-- DataGrid 样式 -->
         <Style TargetType="DataGrid">
@@ -199,23 +177,8 @@
         </Style>
 
         <!-- RadioButton 样式 -->
-        <Style TargetType="RadioButton">
-            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
-            <Setter Property="FontSize" Value="13"/>
-            <Setter Property="Margin" Value="0,0,0,8"/>
-        </Style>
 
         <!-- CheckBox 样式 -->
-        <Style TargetType="CheckBox">
-            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
-            <Setter Property="FontSize" Value="13"/>
-            <Setter Property="Margin" Value="0,0,0,10"/>
-        </Style>
-
-        <!-- 滑块样式（MaxResults） -->
-        <Style TargetType="Slider">
-            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
-        </Style>
     </Window.Resources>
 
     <Border CornerRadius="8"
@@ -234,7 +197,7 @@
             <!-- 标题栏（可拖动移动窗口） -->
             <Border Grid.Row="0"
                     Background="{DynamicResource BgTitle}"
-                    CornerRadius="12,12,0,0"
+                    CornerRadius="8,8,0,0"
                     Padding="16,12"
                     MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
                 <Grid>
@@ -257,10 +220,22 @@
                                    Text="设置"
                                    Foreground="{DynamicResource TextPrimary}"
                                    Style="{StaticResource PageTitleStyle}"
-                                   FontWeight="Medium"
                                    VerticalAlignment="Center"/>
                     </StackPanel>
 
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button x:Name="MaximizeButton"
+                            Content="▢"
+                            Background="Transparent"
+                            Foreground="{DynamicResource CloseButtonBrush}"
+                            BorderThickness="0"
+                            FontSize="13"
+                            Width="28"
+                            Height="28"
+                            VerticalAlignment="Center"
+                            Cursor="Hand"
+                            Click="MaximizeButton_Click"
+                            ToolTip="最大化/还原"/>
                     <Button x:Name="CloseButton"
                             Grid.Column="1"
                             Content="×"
@@ -273,8 +248,9 @@
                             Cursor="Hand"
                             Click="Close_Click"
                             HorizontalAlignment="Right"
-                            VerticalAlignment="Top"
+                            VerticalAlignment="Center"
                             Padding="0"/>
+                    </StackPanel>
                 </Grid>
             </Border>
 
@@ -362,12 +338,16 @@
                     <Grid Margin="20">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
                             <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
 
+                        <!-- 2.7.1 §3.1：应用管理页补页标题（此前唯一无标题页，8 页起始基线不齐） -->
+                        <TextBlock Grid.Row="0" Text="应用管理" Style="{StaticResource PageTitleStyle}"/>
+
                         <!-- 搜索/操作栏 -->
-                        <DockPanel Grid.Row="0" Margin="0,0,0,10">
+                        <DockPanel Grid.Row="1" Margin="0,0,0,12">
                             <Button x:Name="AddAppButton"
                                     Content="添加应用"
                                     Style="{StaticResource PrimaryButtonStyle}"
@@ -389,7 +369,7 @@
 
                         <!-- 应用列表 -->
                         <DataGrid x:Name="AppsDataGrid"
-                                  Grid.Row="1">
+                                  Grid.Row="2">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="名称" Binding="{Binding Name}" Width="*"/>
                                 <DataGridTextColumn Header="路径" Binding="{Binding Path}" Width="2*"/>
@@ -424,7 +404,7 @@
 
                         <!-- 状态栏 -->
                         <TextBlock x:Name="StatusText"
-                                   Grid.Row="2"
+                                   Grid.Row="3"
                                    Foreground="{DynamicResource TextSecondary}"
                                    FontSize="13"
                                    Margin="0,10,0,0"/>
@@ -434,30 +414,28 @@
                 <!-- 快捷键设置 Tab -->
                 <TabItem x:Name="TabHotkeyItem" Header="快捷键">
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
-                        <StackPanel Margin="20">
+                        <StackPanel Margin="20" MaxWidth="900" HorizontalAlignment="Center">
                             <TextBlock x:Name="HotkeySectionTitle"
                                        Text="全局快捷键设置"
                                        Foreground="{DynamicResource TextPrimary}"
-                                       Style="{StaticResource PageTitleStyle}"
-                                       FontWeight="Medium"
-                                       Margin="0,0,0,20"/>
+                                       Style="{StaticResource PageTitleStyle}"/>
 
                             <!-- 热键录制控件（录制 / 冲突探测 / 恢复默认） -->
                             <local:HotkeyRecorderControl x:Name="HotkeyRecorder"
-                                                         Margin="0,0,0,15"/>
+                                                         Margin="0,0,0,16"/>
 
                             <!-- 快捷键说明 -->
                             <Border Background="{DynamicResource BgCard}"
                                     CornerRadius="8"
                                     Padding="15"
-                                    Margin="0,0,0,15">
+                                    Margin="0,0,0,16">
                                 <StackPanel>
                                     <TextBlock x:Name="HotkeyUsageTitle"
                                                Text="使用说明"
                                                Foreground="{DynamicResource TextPrimary}"
                                                FontSize="14"
                                                FontWeight="Medium"
-                                               Margin="0,0,0,10"/>
+                                               Margin="0,0,0,12"/>
 
                                     <TextBlock x:Name="HotkeyTriggerHint"
                                                Foreground="{DynamicResource TextDim2}"
@@ -488,28 +466,26 @@
                 <!-- 截图设置 Tab -->
                 <TabItem x:Name="TabScreenshotItem" Header="截图">
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
-                        <StackPanel Margin="20">
+                        <StackPanel Margin="20" MaxWidth="900" HorizontalAlignment="Center">
                             <TextBlock x:Name="ScreenshotSectionTitle"
                                        Text="截图"
                                        Foreground="{DynamicResource TextPrimary}"
-                                       Style="{StaticResource PageTitleStyle}"
-                                       FontWeight="Medium"
-                                       Margin="0,0,0,20"/>
+                                       Style="{StaticResource PageTitleStyle}"/>
 
                             <!-- 快捷键 -->
                             <Border Background="{DynamicResource BgCard}"
                                     CornerRadius="8"
                                     Padding="15"
-                                    Margin="0,0,0,15">
+                                    Margin="0,0,0,16">
                                 <StackPanel>
                                     <TextBlock x:Name="ScreenshotHotkeyTitle"
                                                Text="截图快捷键"
                                                Foreground="{DynamicResource TextPrimary}"
                                                FontSize="14"
                                                FontWeight="Medium"
-                                               Margin="0,0,0,10"/>
+                                               Margin="0,0,0,12"/>
                                     <local:HotkeyRecorderControl x:Name="ScreenshotHotkeyRecorder"
-                                                                 Margin="0,0,0,6"/>
+                                                                 Margin="0,0,0,8"/>
                                     <TextBlock x:Name="ScreenshotHotkeyHint"
                                                Foreground="{DynamicResource TextDim2}"
                                                FontSize="11"
@@ -521,38 +497,38 @@
                             <Border Background="{DynamicResource BgCard}"
                                     CornerRadius="8"
                                     Padding="15"
-                                    Margin="0,0,0,15">
+                                    Margin="0,0,0,16">
                                 <StackPanel>
                                     <TextBlock x:Name="ScreenshotBehaviorTitle"
                                                Text="行为"
                                                Foreground="{DynamicResource TextPrimary}"
                                                FontSize="14"
                                                FontWeight="Medium"
-                                               Margin="0,0,0,10"/>
+                                               Margin="0,0,0,12"/>
                                     <local:Switch Style="{StaticResource SwitchStyle}" Checked="SwitchToggled" Unchecked="SwitchToggled"  x:Name="ScreenshotSmartCheckBox"
                                               Content="智能框选窗口（悬停高亮候选，单击选中）"
-                                              Margin="0,0,0,15"/>
+                                              Margin="0,0,0,16"/>
 
                                     <TextBlock x:Name="ScreenshotDefaultToolTitle"
                                                Text="默认标注工具"
                                                Foreground="{DynamicResource TextPrimary}"
                                                FontSize="13"
                                                Margin="0,0,0,4"/>
-                                    <ComboBox Style="{StaticResource ComboBoxStyle}" x:Name="ScreenshotToolBox" Margin="0,0,0,15"/>
+                                    <ComboBox Style="{StaticResource ComboBoxStyle}" x:Name="ScreenshotToolBox" Margin="0,0,0,16"/>
 
                                     <TextBlock x:Name="ScreenshotColorFormatTitle"
                                                Text="取色器格式"
                                                Foreground="{DynamicResource TextPrimary}"
                                                FontSize="13"
                                                Margin="0,0,0,4"/>
-                                    <ComboBox Style="{StaticResource ComboBoxStyle}" x:Name="ScreenshotFormatBox" Margin="0,0,0,15"/>
+                                    <ComboBox Style="{StaticResource ComboBoxStyle}" x:Name="ScreenshotFormatBox" Margin="0,0,0,16"/>
 
                                     <TextBlock x:Name="ScreenshotMosaicTitle"
                                                Text="马赛克粒度"
                                                Foreground="{DynamicResource TextPrimary}"
                                                FontSize="13"
                                                Margin="0,0,0,4"/>
-                                    <Slider x:Name="ScreenshotMosaicSlider"
+                                    <Slider Style="{StaticResource SliderStyle}" x:Name="ScreenshotMosaicSlider"
                                             Minimum="4"
                                             Maximum="48"
                                             TickFrequency="2"
@@ -570,13 +546,13 @@
                                                Foreground="{DynamicResource TextPrimary}"
                                                FontSize="14"
                                                FontWeight="Medium"
-                                               Margin="0,0,0,10"/>
+                                               Margin="0,0,0,12"/>
                                     <TextBlock x:Name="ScreenshotSaveDirTitle"
                                                Text="保存目录"
                                                Foreground="{DynamicResource TextPrimary}"
                                                FontSize="13"
                                                Margin="0,0,0,4"/>
-                                    <DockPanel Margin="0,0,0,6">
+                                    <DockPanel Margin="0,0,0,8">
                                         <Button Style="{StaticResource SecondaryButtonStyle}" x:Name="ScreenshotBrowseButton"
                                                 Content="浏览…"
                                                 Click="ScreenshotBrowse_Click"
@@ -590,7 +566,7 @@
                                                Foreground="{DynamicResource TextDim2}"
                                                FontSize="11"
                                                TextWrapping="Wrap"
-                                               Margin="0,0,0,10"/>
+                                               Margin="0,0,0,12"/>
 
                                     <TextBlock x:Name="ScreenshotTemplateTitle"
                                                Text="文件命名模板"
@@ -599,7 +575,7 @@
                                                Margin="0,0,0,4"/>
                                     <TextBox x:Name="ScreenshotTemplateBox"
                                              Style="{StaticResource InputStyle}"
-                                             Margin="0,0,0,6"/>
+                                             Margin="0,0,0,8"/>
                                     <TextBlock x:Name="ScreenshotTemplateHint"
                                                Foreground="{DynamicResource TextDim2}"
                                                FontSize="11"
@@ -611,18 +587,18 @@
                             <Border Background="{DynamicResource BgCard}"
                                     CornerRadius="8"
                                     Padding="15"
-                                    Margin="0,0,0,15">
+                                    Margin="0,0,0,16">
                                 <StackPanel>
                                     <TextBlock Text="录制"
                                                Foreground="{DynamicResource TextPrimary}"
                                                FontSize="14"
                                                FontWeight="Medium"
-                                               Margin="0,0,0,5"/>
+                                               Margin="0,0,0,8"/>
                                     <TextBlock Text="截图框选后点工具条「录屏」按钮进入录制；录制中显示细条条（计时/麦克风/系统声音/暂停/停止）。"
                                                Foreground="{DynamicResource TextDim2}"
                                                FontSize="13"
                                                TextWrapping="Wrap"
-                                               Margin="0,0,0,10"/>
+                                               Margin="0,0,0,12"/>
 
                                     <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
                                         <TextBlock Text="帧率"
@@ -639,17 +615,17 @@
 
                                     <local:Switch Style="{StaticResource SwitchStyle}" Checked="SwitchToggled" Unchecked="SwitchToggled"  x:Name="RecordMicCheckBox"
                                               Content="默认开启麦克风"
-                                              Margin="0,0,0,6"/>
+                                              Margin="0,0,0,8"/>
                                     <local:Switch Style="{StaticResource SwitchStyle}" Checked="SwitchToggled" Unchecked="SwitchToggled"  x:Name="RecordSystemAudioCheckBox"
                                               Content="默认录制系统声音（内录）"
-                                              Margin="0,0,0,10"/>
+                                              Margin="0,0,0,12"/>
 
                                     <TextBlock x:Name="RecordSaveDirLabel"
                                                Text="保存目录"
                                                Foreground="{DynamicResource TextSecondary}"
                                                FontSize="13"
                                                Margin="0,0,0,4"/>
-                                    <Grid Margin="0,0,0,6">
+                                    <Grid Margin="0,0,0,8">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*"/>
                                             <ColumnDefinition Width="Auto"/>
@@ -665,7 +641,7 @@
                                                Foreground="{DynamicResource TextDim2}"
                                                FontSize="11"
                                                TextWrapping="Wrap"
-                                               Margin="0,0,0,6"/>
+                                               Margin="0,0,0,8"/>
 
                                     <TextBlock x:Name="RecordTemplateLabel"
                                                Text="文件名模板"
@@ -674,7 +650,7 @@
                                                Margin="0,0,0,4"/>
                                     <TextBox x:Name="RecordTemplateBox"
                                              Style="{StaticResource InputStyle}"
-                                             Margin="0,0,0,6"/>
+                                             Margin="0,0,0,8"/>
                                     <TextBlock x:Name="RecordTemplateHint"
                                                Foreground="{DynamicResource TextDim2}"
                                                FontSize="11"
@@ -688,7 +664,7 @@
                 <!-- 通用设置 Tab -->
                 <TabItem x:Name="TabToolboxItem" Header="工具箱">
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <StackPanel Margin="20">
+                    <StackPanel Margin="20" MaxWidth="900" HorizontalAlignment="Center">
 
                         <!-- 页标题（2.7.0：8 页统一基线，工具箱页此前无标题） -->
                         <TextBlock Text="工具箱" Style="{StaticResource PageTitleStyle}"/>
@@ -697,23 +673,23 @@
                         <Border Background="{DynamicResource BgCard}"
                                 CornerRadius="8"
                                 Padding="15"
-                                Margin="0,0,0,15">
+                                Margin="0,0,0,16">
                             <StackPanel>
                                 <TextBlock Text="置顶窗口"
                                            Foreground="{DynamicResource TextPrimary}"
                                            FontSize="14"
                                            FontWeight="Medium"
-                                           Margin="0,0,0,5"/>
+                                           Margin="0,0,0,8"/>
                                 <TextBlock Text="按快捷键把当前窗口置顶在最上层，再按一次取消置顶。"
                                            Foreground="{DynamicResource TextDim2}"
                                            FontSize="13"
                                            TextWrapping="Wrap"
-                                           Margin="0,0,0,10"/>
+                                           Margin="0,0,0,12"/>
                                 <local:Switch Style="{StaticResource SwitchStyle}" Checked="SwitchToggled" Unchecked="SwitchToggled"  x:Name="TopmostToolCheckBox"
                                           Content="启用置顶窗口"
-                                          Margin="0,0,0,10"/>
+                                          Margin="0,0,0,12"/>
                                 <local:HotkeyRecorderControl x:Name="TopmostHotkeyRecorder"
-                                                             Margin="0,0,0,6"/>
+                                                             Margin="0,0,0,8"/>
                                 <TextBlock Text="提示：也可在目标窗口上使用，默认快捷键 Alt+F。"
                                            Foreground="{DynamicResource TextDim2}"
                                            FontSize="13"
@@ -725,28 +701,28 @@
                         <Border Background="{DynamicResource BgCard}"
                                 CornerRadius="8"
                                 Padding="15"
-                                Margin="0,0,0,15">
+                                Margin="0,0,0,16">
                             <StackPanel>
                                 <!-- U 盘小助手 -->
                                 <TextBlock Text="U 盘小助手"
                                            Foreground="{DynamicResource TextPrimary}"
                                            FontSize="14"
                                            FontWeight="Medium"
-                                           Margin="0,0,0,5"/>
+                                           Margin="0,0,0,8"/>
                                 <TextBlock Text="插入 U 盘后弹出快捷操作：打开文件夹 / 安全弹出。"
                                            Foreground="{DynamicResource TextDim2}"
                                            FontSize="13"
                                            TextWrapping="Wrap"
-                                           Margin="0,0,0,10"/>
+                                           Margin="0,0,0,12"/>
                                 <local:Switch Style="{StaticResource SwitchStyle}" Checked="SwitchToggled" Unchecked="SwitchToggled"  x:Name="UsbAssistantCheckBox"
                                           Content="启用 U 盘小助手"
-                                          Margin="0,0,0,10"/>
+                                          Margin="0,0,0,12"/>
                                 <Button x:Name="UsbCheckNowButton"
                                         Content="立即检测已插入的 U 盘"
                                         Style="{StaticResource SecondaryButtonStyle}"
                                         Click="UsbCheckNow_Click"
                                         HorizontalAlignment="Left"
-                                        Margin="0,0,0,6"/>
+                                        Margin="0,0,0,8"/>
                                 <TextBlock Text="提示：提示窗右下角弹出，20 秒无操作自动关闭；'弹出'为系统安全弹出。"
                                            Foreground="{DynamicResource TextDim2}"
                                            FontSize="13"
@@ -759,28 +735,28 @@
                                            Foreground="{DynamicResource TextPrimary}"
                                            FontSize="14"
                                            FontWeight="Medium"
-                                           Margin="0,0,0,5"/>
+                                           Margin="0,0,0,8"/>
                                 <TextBlock Text="复制链接时右上角提示跳转：打开对应软件（网盘转存 / 下载 / 远程 / 入会 / 播放 / 浏览器）。"
                                            Foreground="{DynamicResource TextDim2}"
                                            FontSize="13"
                                            TextWrapping="Wrap"
-                                           Margin="0,0,0,10"/>
+                                           Margin="0,0,0,12"/>
                                 <local:Switch Style="{StaticResource SwitchStyle}" Checked="SwitchToggled" Unchecked="SwitchToggled"  x:Name="LinkAssistantCheckBox"
                                           Content="启用链接助手"
-                                          Margin="0,0,0,10"/>
+                                          Margin="0,0,0,12"/>
 
                                 <TextBlock Text="提示分类"
                                            Foreground="{DynamicResource TextSecondary}"
                                            FontSize="13"
-                                           Margin="0,0,0,6"/>
-                                <WrapPanel Margin="0,0,0,10">
+                                           Margin="0,0,0,8"/>
+                                <WrapPanel Margin="0,0,0,12">
                                     <ToggleButton Style="{StaticResource ChipStyle}"  x:Name="LinkCatMeetingCheckBox" Content="会议办公" Margin="0,0,14,6"/>
                                     <ToggleButton Style="{StaticResource ChipStyle}"  x:Name="LinkCatRemoteCheckBox" Content="远程" Margin="0,0,14,6"/>
                                     <ToggleButton Style="{StaticResource ChipStyle}"  x:Name="LinkCatCloudCheckBox" Content="网盘" Margin="0,0,14,6"/>
                                     <ToggleButton Style="{StaticResource ChipStyle}"  x:Name="LinkCatDownloadCheckBox" Content="下载" Margin="0,0,14,6"/>
                                     <ToggleButton Style="{StaticResource ChipStyle}"  x:Name="LinkCatMediaCheckBox" Content="影音" Margin="0,0,14,6"/>
                                     <ToggleButton Style="{StaticResource ChipStyle}"  x:Name="LinkCatWebCheckBox" Content="网页" Margin="0,0,14,6"/>
-                                    <ToggleButton Style="{StaticResource ChipStyle}"  x:Name="LinkCatOtherCheckBox" Content="其他" Margin="0,0,0,6"/>
+                                    <ToggleButton Style="{StaticResource ChipStyle}"  x:Name="LinkCatOtherCheckBox" Content="其他" Margin="0,0,0,8"/>
                                 </WrapPanel>
 
                                 <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
@@ -812,21 +788,21 @@
                         <Border Background="{DynamicResource BgCard}"
                                 CornerRadius="8"
                                 Padding="15"
-                                Margin="0,0,0,15">
+                                Margin="0,0,0,16">
                             <StackPanel>
                                 <TextBlock x:Name="DeepSeekTitle"
                                            Text="网络搜索"
                                            Foreground="{DynamicResource TextPrimary}"
                                            FontSize="14"
                                            FontWeight="Medium"
-                                           Margin="0,0,0,5"/>
+                                           Margin="0,0,0,8"/>
 
                                 <TextBlock x:Name="DeepSeekDesc"
                                            Text="在搜索框输入「指令 关键词」回车直接搜索，或输入指令后按 Tab 进入搜索模式。指令：bd 百度 · dy 抖音 · bl 哔哩哔哩 · ds DeepSeek。"
                                            Foreground="{DynamicResource TextDim2}"
                                            FontSize="13"
                                            TextWrapping="Wrap"
-                                           Margin="0,0,0,10"/>
+                                           Margin="0,0,0,12"/>
 
                                 <local:Switch Style="{StaticResource SwitchStyle}" Checked="SwitchToggled" Unchecked="SwitchToggled"  x:Name="DeepSeekCheckBox"
                                           Content="启用网络搜索（bd / dy / bl / ds）"/>
@@ -844,19 +820,19 @@
                         <Border Background="{DynamicResource BgCard}"
                                 CornerRadius="8"
                                 Padding="15"
-                                Margin="0,0,0,15">
+                                Margin="0,0,0,16">
                             <StackPanel>
                                 <TextBlock Text="启动器首页"
                                            Foreground="{DynamicResource TextPrimary}"
                                            FontSize="14"
                                            FontWeight="Medium"
-                                           Margin="0,0,0,5"/>
+                                           Margin="0,0,0,8"/>
 
                                 <TextBlock Text="空查询时显示的内容模块；关掉后对应区域自动收缩，不留空白。"
                                            Foreground="{DynamicResource TextDim2}"
                                            FontSize="13"
                                            TextWrapping="Wrap"
-                                           Margin="0,0,0,10"/>
+                                           Margin="0,0,0,12"/>
 
                                 <WrapPanel Margin="0,0,0,8">
                                     <ToggleButton Style="{StaticResource ChipStyle}"  x:Name="HomePinnedCheckBox" Content="已固定卡片" Margin="0,0,18,8"/>
@@ -873,9 +849,11 @@
                                     <ToggleButton Style="{StaticResource ChipStyle}"  x:Name="HomeFoldersCheckBox" Content="常用文件夹" Margin="0,0,18,8"/>
                                 </WrapPanel>
 
-                                <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
-                                    <local:Switch Style="{StaticResource SwitchStyle}" Checked="SwitchToggled" Unchecked="SwitchToggled"  x:Name="AttachmentCheckBox" Content="复制即附件（呼出时带入刚复制的内容）"
-                                              VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                <!-- 2.7.1 §3.3：开关独占整行（轨道右缘与上下开关对齐）；有效窗口另起一行 -->
+                                <local:Switch Style="{StaticResource SwitchStyle}" Checked="SwitchToggled" Unchecked="SwitchToggled"  x:Name="AttachmentCheckBox" Content="复制即附件（呼出时带入刚复制的内容）"
+                                          Margin="0,2,0,0"/>
+
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
                                     <TextBlock Text="有效窗口" Foreground="{DynamicResource TextDim2}" FontSize="13"
                                                VerticalAlignment="Center" Margin="0,0,6,0"/>
                                     <ComboBox Style="{StaticResource ComboBoxStyle}" x:Name="AttachmentWindowBox" Width="90" VerticalAlignment="Center">
@@ -897,23 +875,23 @@
                                                VerticalAlignment="Center" Margin="0,0,8,0"/>
                                     <TextBox Style="{StaticResource InputStyle}" x:Name="MappedFolderBox" Width="300" IsReadOnly="True"
                                              VerticalContentAlignment="Center" Padding="6,0" FontSize="13"/>
-                                    <Button Style="{StaticResource SecondaryButtonStyle}" x:Name="MappedFolderPickButton" Content="选择…" Width="64" Height="26"
+                                    <Button Style="{StaticResource SecondaryButtonStyle}" x:Name="MappedFolderPickButton" Content="选择…" Width="64"
                                             Margin="8,0,0,0" Cursor="Hand" Click="MappedFolderPick_Click"/>
-                                    <Button Style="{StaticResource SecondaryButtonStyle}" x:Name="MappedFolderClearButton" Content="清除" Width="56" Height="26"
+                                    <Button Style="{StaticResource SecondaryButtonStyle}" x:Name="MappedFolderClearButton" Content="清除" Width="56"
                                             Margin="6,0,0,0" Cursor="Hand" Click="MappedFolderClear_Click"/>
                                 </StackPanel>
 
                                 <TextBlock Text="常用文件夹（首页模块）" Foreground="{DynamicResource TextDim2}" FontSize="13"
                                            Margin="0,12,0,6"/>
                                 <StackPanel x:Name="FoldersEditorHost"/>
-                                <Button Style="{StaticResource SecondaryButtonStyle}" x:Name="FoldersAddButton" Content="＋ 添加常用文件夹" Width="160" Height="26"
+                                <Button Style="{StaticResource SecondaryButtonStyle}" x:Name="FoldersAddButton" Content="＋ 添加常用文件夹" Width="160"
                                         HorizontalAlignment="Left" Margin="0,4,0,0" Cursor="Hand"
                                         Click="FoldersAdd_Click"/>
 
                                 <TextBlock Text="倒计时（首页模块）" Foreground="{DynamicResource TextDim2}" FontSize="13"
                                            Margin="0,12,0,6"/>
                                 <StackPanel x:Name="CountdownEditorHost"/>
-                                <Button Style="{StaticResource SecondaryButtonStyle}" x:Name="CountdownAddButton" Content="＋ 添加倒计时" Width="140" Height="26"
+                                <Button Style="{StaticResource SecondaryButtonStyle}" x:Name="CountdownAddButton" Content="＋ 添加倒计时" Width="140"
                                         HorizontalAlignment="Left" Margin="0,4,0,0" Cursor="Hand"
                                         Click="CountdownAdd_Click"/>
                             </StackPanel>
@@ -923,19 +901,19 @@
                         <Border Background="{DynamicResource BgCard}"
                                 CornerRadius="8"
                                 Padding="15"
-                                Margin="0,0,0,15">
+                                Margin="0,0,0,16">
                             <StackPanel>
                                 <TextBlock Text="超级中转窗"
                                            Foreground="{DynamicResource TextPrimary}"
                                            FontSize="14"
                                            FontWeight="Medium"
-                                           Margin="0,0,0,5"/>
+                                           Margin="0,0,0,8"/>
 
                                 <TextBlock Text="呼出后点击条目直接粘贴到原窗口；失焦自动关闭，可钉住；拖文件/文字入暂存坞或面板即可暂存。"
                                            Foreground="{DynamicResource TextDim2}"
                                            FontSize="13"
                                            TextWrapping="Wrap"
-                                           Margin="0,0,0,10"/>
+                                           Margin="0,0,0,12"/>
 
                                 <local:Switch Style="{StaticResource SwitchStyle}" Checked="SwitchToggled" Unchecked="SwitchToggled"  x:Name="ClipboardHistoryCheckBox" Content="启用超级中转窗"/>
 
@@ -953,7 +931,7 @@
                                            Margin="0,12,0,6"/>
                                 <StackPanel x:Name="ExcludeEditorHost"/>
                                 <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
-                                    <Button Style="{StaticResource SecondaryButtonStyle}" x:Name="ExcludeAddButton" Content="＋ 添加排除程序" Width="140" Height="26"
+                                    <Button Style="{StaticResource SecondaryButtonStyle}" x:Name="ExcludeAddButton" Content="＋ 添加排除程序" Width="140"
                                             Cursor="Hand" Click="ExcludeAdd_Click"/>
                                 </StackPanel>
                             </StackPanel>
@@ -965,38 +943,36 @@
 
                 <TabItem x:Name="TabGeneralItem" Header="通用">
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
-                        <StackPanel Margin="20">
+                        <StackPanel Margin="20" MaxWidth="900" HorizontalAlignment="Center">
                             <TextBlock x:Name="GeneralTitle"
                                        Text="通用设置"
                                        Foreground="{DynamicResource TextPrimary}"
-                                       Style="{StaticResource PageTitleStyle}"
-                                       FontWeight="Medium"
-                                       Margin="0,0,0,20"/>
+                                       Style="{StaticResource PageTitleStyle}"/>
 
                             <!-- 外观设置 -->
                             <Border Background="{DynamicResource BgCard}"
                                     CornerRadius="8"
                                     Padding="15"
-                                    Margin="0,0,0,15">
+                                    Margin="0,0,0,16">
                                 <StackPanel>
                                     <TextBlock x:Name="AppearanceTitle"
                                                Text="外观"
                                                Foreground="{DynamicResource TextPrimary}"
                                                FontSize="14"
                                                FontWeight="Medium"
-                                               Margin="0,0,0,10"/>
+                                               Margin="0,0,0,12"/>
 
-                                    <RadioButton x:Name="ThemeLight"
+                                    <RadioButton Style="{StaticResource RadioStyle}" x:Name="ThemeLight"
                                                  Content="浅色模式"
                                                  GroupName="Theme"
                                                  Checked="ThemeRadio_Checked"
                                                  Margin="0,0,0,8"/>
-                                    <RadioButton x:Name="ThemeDark"
+                                    <RadioButton Style="{StaticResource RadioStyle}" x:Name="ThemeDark"
                                                  Content="深色模式"
                                                  GroupName="Theme"
                                                  Checked="ThemeRadio_Checked"
                                                  Margin="0,0,0,8"/>
-                                    <RadioButton x:Name="ThemeSystem"
+                                    <RadioButton Style="{StaticResource RadioStyle}" x:Name="ThemeSystem"
                                                  Content="跟随系统"
                                                  GroupName="Theme"
                                                  Checked="ThemeRadio_Checked"/>
@@ -1012,14 +988,14 @@
                             <Border Background="{DynamicResource BgCard}"
                                     CornerRadius="8"
                                     Padding="15"
-                                    Margin="0,0,0,15">
+                                    Margin="0,0,0,16">
                                 <StackPanel>
                                     <TextBlock x:Name="StartupTitle"
                                                Text="启动行为"
                                                Foreground="{DynamicResource TextPrimary}"
                                                FontSize="14"
                                                FontWeight="Medium"
-                                               Margin="0,0,0,10"/>
+                                               Margin="0,0,0,12"/>
 
                                     <local:Switch Style="{StaticResource SwitchStyle}" Checked="SwitchToggled" Unchecked="SwitchToggled"  x:Name="AutoStartCheckBox"
                                               Content="开机自动启动"/>
@@ -1034,14 +1010,14 @@
                             <Border Background="{DynamicResource BgCard}"
                                     CornerRadius="8"
                                     Padding="15"
-                                    Margin="0,0,0,15">
+                                    Margin="0,0,0,16">
                                 <StackPanel>
                                     <TextBlock x:Name="WheelTitle"
                                                Text="中键轮盘"
                                                Foreground="{DynamicResource TextPrimary}"
                                                FontSize="14"
                                                FontWeight="Medium"
-                                               Margin="0,0,0,10"/>
+                                               Margin="0,0,0,12"/>
 
                                     <local:Switch Style="{StaticResource SwitchStyle}" Checked="SwitchToggled" Unchecked="SwitchToggled"  x:Name="WheelEnabledCheckBox"
                                               Content="启用中键轮盘（按住并移动触发；快按保留原生中键行为）"/>
@@ -1059,7 +1035,7 @@
                                     <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
                                         <TextBlock Text="灵敏度" Width="110" VerticalAlignment="Center"
                                                    Foreground="{DynamicResource TextSecondary}"/>
-                                        <Slider x:Name="WheelSensitivitySlider" Minimum="6" Maximum="40"
+                                        <Slider Style="{StaticResource SliderStyle}" x:Name="WheelSensitivitySlider" Minimum="6" Maximum="40"
                                                 Width="180" VerticalAlignment="Center"
                                                 ValueChanged="WheelSensitivitySlider_OnChanged"/>
                                         <TextBlock x:Name="WheelSensitivityText" Margin="10,0,0,0"
@@ -1088,7 +1064,7 @@
                                                Margin="0,12,0,6"
                                                Foreground="{DynamicResource TextPrimary}"
                                                FontWeight="Medium"/>
-                                    <DockPanel Margin="0,0,0,6">
+                                    <DockPanel Margin="0,0,0,8">
                                         <Button Style="{StaticResource SecondaryButtonStyle}" DockPanel.Dock="Right" Content="文件夹…" Width="64" Margin="6,0,0,0" Click="WheelSlotAFolder_Click"/>
                                         <Button Style="{StaticResource SecondaryButtonStyle}" DockPanel.Dock="Right" Content="文件…" Width="58" Margin="6,0,0,0" Click="WheelSlotAFile_Click"/>
                                         <TextBox Style="{StaticResource InputStyle}" x:Name="WheelSlotABox" VerticalContentAlignment="Center"/>
@@ -1107,8 +1083,8 @@
                                                TextWrapping="Wrap"
                                                Foreground="{DynamicResource TextSecondary}"
                                                FontSize="11"
-                                               Margin="0,0,0,6"/>
-                                    <ListBox x:Name="WheelBlacklistList" MaxHeight="110" MinHeight="54"/>
+                                               Margin="0,0,0,8"/>
+                                    <ListBox Style="{StaticResource ListBoxStyle}" x:Name="WheelBlacklistList" MaxHeight="110" MinHeight="54"/>
                                     <DockPanel Margin="0,8,0,0">
                                         <Button Style="{StaticResource SecondaryButtonStyle}" DockPanel.Dock="Right" Content="删除选中" Width="66" Margin="6,0,0,0" Click="WheelBlacklistRemove_Click"/>
                                         <Button Style="{StaticResource SecondaryButtonStyle}" DockPanel.Dock="Right" Content="3秒后采集前台程序" Width="124" Margin="6,0,0,0" Click="WheelBlacklistCapture_Click"/>
@@ -1122,16 +1098,16 @@
                             <Border Background="{DynamicResource BgCard}"
                                     CornerRadius="8"
                                     Padding="15"
-                                    Margin="0,0,0,15">
+                                    Margin="0,0,0,16">
                                 <StackPanel>
                                     <TextBlock x:Name="MaxResultsTitle"
                                                Text="最大结果条数"
                                                Foreground="{DynamicResource TextPrimary}"
                                                FontSize="14"
                                                FontWeight="Medium"
-                                               Margin="0,0,0,10"/>
+                                               Margin="0,0,0,12"/>
 
-                                    <Slider x:Name="MaxResultsSlider"
+                                    <Slider Style="{StaticResource SliderStyle}" x:Name="MaxResultsSlider"
                                             Minimum="5"
                                             Maximum="20"
                                             TickFrequency="1"
@@ -1149,21 +1125,21 @@
                             <Border Background="{DynamicResource BgCard}"
                                     CornerRadius="8"
                                     Padding="15"
-                                    Margin="0,0,0,15">
+                                    Margin="0,0,0,16">
                                 <StackPanel>
                                     <TextBlock x:Name="PreviewTitle"
                                                Text="文档预览"
                                                Foreground="{DynamicResource TextPrimary}"
                                                FontSize="14"
                                                FontWeight="Medium"
-                                               Margin="0,0,0,5"/>
+                                               Margin="0,0,0,8"/>
 
                                     <TextBlock x:Name="PreviewDesc"
                                                Text="单击文档结果时在面板旁弹出预览窗口（支持 PDF/Word/Excel/PPT/Markdown/TXT）。"
                                                Foreground="{DynamicResource TextDim2}"
                                                FontSize="13"
                                                TextWrapping="Wrap"
-                                               Margin="0,0,0,10"/>
+                                               Margin="0,0,0,12"/>
 
                                     <local:Switch Style="{StaticResource SwitchStyle}" Checked="SwitchToggled" Unchecked="SwitchToggled"  x:Name="PreviewCheckBox"
                                               Content="单击文档时显示预览窗口"/>
@@ -1174,31 +1150,31 @@
                             <Border Background="{DynamicResource BgCard}"
                                     CornerRadius="8"
                                     Padding="15"
-                                    Margin="0,0,0,15">
+                                    Margin="0,0,0,16">
                                 <StackPanel>
                                     <TextBlock x:Name="FileSearchTitle"
                                                Text="本地文件搜索"
                                                Foreground="{DynamicResource TextPrimary}"
                                                FontSize="14"
                                                FontWeight="Medium"
-                                               Margin="0,0,0,5"/>
+                                               Margin="0,0,0,8"/>
 
                                     <TextBlock x:Name="FileSearchDesc"
                                                Text="基于 NTFS USN 日志的全盘文件名索引（Everything 同款机制），搜索应用时同时匹配本地文件。"
                                                Foreground="{DynamicResource TextDim2}"
                                                FontSize="13"
                                                TextWrapping="Wrap"
-                                               Margin="0,0,0,10"/>
+                                               Margin="0,0,0,12"/>
 
                                     <local:Switch Style="{StaticResource SwitchStyle}" Checked="SwitchToggled" Unchecked="SwitchToggled"  x:Name="FileSearchCheckBox"
                                               Content="启用本地文件搜索（首次启用需授予管理员权限建立索引）"
-                                              Margin="0,0,0,10"/>
+                                              Margin="0,0,0,12"/>
 
                                     <TextBlock x:Name="FileSearchStatusText"
                                                Foreground="{DynamicResource TextDim2}"
                                                FontSize="13"
                                                TextWrapping="Wrap"
-                                               Margin="0,0,0,10"/>
+                                               Margin="0,0,0,12"/>
 
                                     <Button x:Name="RebuildIndexButton"
                                             Content="立即重建索引"
@@ -1212,21 +1188,21 @@
                             <Border Background="{DynamicResource BgCard}"
                                     CornerRadius="8"
                                     Padding="15"
-                                    Margin="0,0,0,15">
+                                    Margin="0,0,0,16">
                                 <StackPanel>
                                     <TextBlock x:Name="ResetTitle"
                                                Text="重置"
                                                Foreground="{DynamicResource TextPrimary}"
                                                FontSize="14"
                                                FontWeight="Medium"
-                                               Margin="0,0,0,10"/>
+                                               Margin="0,0,0,12"/>
 
                                     <TextBlock x:Name="ResetDesc"
                                                Text="重置所有设置将恢复默认值，但不会删除已添加的应用。"
                                                Foreground="{DynamicResource TextDim2}"
                                                FontSize="13"
                                                TextWrapping="Wrap"
-                                               Margin="0,0,0,10"/>
+                                               Margin="0,0,0,12"/>
 
                                     <Button x:Name="ResetButton"
                                             Content="重置所有设置"
@@ -1242,30 +1218,28 @@
                 <!-- 过滤规则 Tab -->
                 <TabItem x:Name="TabFiltersItem" Header="过滤规则">
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
-                        <StackPanel Margin="20">
+                        <StackPanel Margin="20" MaxWidth="900" HorizontalAlignment="Center">
                             <TextBlock x:Name="FiltersTitle"
                                        Text="过滤规则"
                                        Foreground="{DynamicResource TextPrimary}"
-                                       Style="{StaticResource PageTitleStyle}"
-                                       FontWeight="Medium"
-                                       Margin="0,0,0,8"/>
+                                       Style="{StaticResource PageTitleStyle}"/>
 
                             <TextBlock x:Name="FiltersDesc"
                                        Text="名称/路径命中黑名单的候选不会出现在扫描结果中；白名单中的条目永不过滤。"
                                        Foreground="{DynamicResource TextDim2}"
                                        FontSize="13"
                                        TextWrapping="Wrap"
-                                       Margin="0,0,0,15"/>
+                                       Margin="0,0,0,16"/>
 
                             <local:Switch Style="{StaticResource SwitchStyle}" Checked="SwitchToggled" Unchecked="SwitchToggled"  x:Name="FilterSystemComponentsCheckBox"
                                       Content="过滤系统组件（设置、反馈中心等明显系统项）"
-                                      Margin="0,0,0,15"/>
+                                      Margin="0,0,0,16"/>
 
                             <!-- 名称关键词黑名单 -->
                             <Border Background="{DynamicResource BgCard}"
                                     CornerRadius="8"
                                     Padding="15"
-                                    Margin="0,0,0,15">
+                                    Margin="0,0,0,16">
                                 <StackPanel>
                                     <TextBlock x:Name="FilterKeywordsTitle"
                                                Text="名称关键词黑名单"
@@ -1274,11 +1248,8 @@
                                                FontWeight="Medium"
                                                Margin="0,0,0,8"/>
 
-                                    <ListBox x:Name="KeywordsList"
+                                    <ListBox Style="{StaticResource ListBoxStyle}" x:Name="KeywordsList"
                                              Height="110"
-                                             Background="{DynamicResource BgInput}"
-                                             Foreground="{DynamicResource TextPrimary}"
-                                             BorderBrush="{DynamicResource BgInputBorder}"
                                              Margin="0,0,0,8"/>
 
                                     <DockPanel>
@@ -1303,7 +1274,7 @@
                             <Border Background="{DynamicResource BgCard}"
                                     CornerRadius="8"
                                     Padding="15"
-                                    Margin="0,0,0,15">
+                                    Margin="0,0,0,16">
                                 <StackPanel>
                                     <TextBlock x:Name="FilterPathsTitle"
                                                Text="路径黑名单"
@@ -1312,11 +1283,8 @@
                                                FontWeight="Medium"
                                                Margin="0,0,0,8"/>
 
-                                    <ListBox x:Name="PathsList"
+                                    <ListBox Style="{StaticResource ListBoxStyle}" x:Name="PathsList"
                                              Height="110"
-                                             Background="{DynamicResource BgInput}"
-                                             Foreground="{DynamicResource TextPrimary}"
-                                             BorderBrush="{DynamicResource BgInputBorder}"
                                              Margin="0,0,0,8"/>
 
                                     <DockPanel>
@@ -1341,7 +1309,7 @@
                             <Border Background="{DynamicResource BgCard}"
                                     CornerRadius="8"
                                     Padding="15"
-                                    Margin="0,0,0,15">
+                                    Margin="0,0,0,16">
                                 <StackPanel>
                                     <TextBlock x:Name="WhitelistTitle"
                                                Text="白名单（永不过滤）"
@@ -1350,11 +1318,8 @@
                                                FontWeight="Medium"
                                                Margin="0,0,0,8"/>
 
-                                    <ListBox x:Name="WhitelistItems"
+                                    <ListBox Style="{StaticResource ListBoxStyle}" x:Name="WhitelistItems"
                                              Height="110"
-                                             Background="{DynamicResource BgInput}"
-                                             Foreground="{DynamicResource TextPrimary}"
-                                             BorderBrush="{DynamicResource BgInputBorder}"
                                              Margin="0,0,0,8"/>
 
                                     <DockPanel>
@@ -1381,13 +1346,11 @@
                 <!-- 备份 Tab -->
                 <TabItem x:Name="TabBackupItem" Header="备份">
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <StackPanel Margin="20">
+                    <StackPanel Margin="20" MaxWidth="900" HorizontalAlignment="Center">
                         <TextBlock x:Name="BackupTitle"
                                    Text="备份与恢复"
                                    Foreground="{DynamicResource TextPrimary}"
-                                   Style="{StaticResource PageTitleStyle}"
-                                   FontWeight="Medium"
-                                   Margin="0,0,0,8"/>
+                                   Style="{StaticResource PageTitleStyle}"/>
 
                         <TextBlock x:Name="BackupDesc"
                                    Text="导出为单一 quickpalette-backup.json，可在重装或换机后一键恢复。"
@@ -1396,10 +1359,10 @@
                                    TextWrapping="Wrap"
                                    Margin="0,0,0,16"/>
 
-                        <WrapPanel Margin="0,0,0,15">
+                        <WrapPanel Margin="0,0,0,16">
                             <Button x:Name="BackupNowButton"
                                     Content="立即备份"
-                                    Style="{StaticResource PrimaryButtonStyle}"
+                                    Style="{StaticResource SecondaryButtonStyle}"
                                     Click="BackupNow_Click"
                                     Margin="0,0,10,10"/>
 
@@ -1460,16 +1423,14 @@
                             <TextBlock Text="春晨制品"
                                        Foreground="{DynamicResource TextPrimary}"
                                        Style="{StaticResource PageTitleStyle}"
-                                       FontWeight="Bold"
-                                       HorizontalAlignment="Center"
-                                       Margin="0,0,0,6"/>
+                                       HorizontalAlignment="Center"/>
 
                             <TextBlock x:Name="AboutProductName"
                                        Text="轻启 QuickPalette · 轻量 Windows 快捷启动器"
                                        Foreground="{DynamicResource TextSecondary}"
                                        FontSize="13"
                                        HorizontalAlignment="Center"
-                                       Margin="0,0,0,10"/>
+                                       Margin="0,0,0,12"/>
 
                             <TextBlock x:Name="AboutVersionText"
                                        Text="版本"
@@ -1505,7 +1466,7 @@
                         HorizontalAlignment="Right"
                         Margin="20,10,20,20">
                 <Button x:Name="CancelButton"
-                        Content="取消"
+                        Content="关闭"
                         Style="{StaticResource SecondaryButtonStyle}"
                         Click="Cancel_Click"/>
 
