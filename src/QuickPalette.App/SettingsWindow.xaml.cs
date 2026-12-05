@@ -384,6 +384,21 @@ public partial class SettingsWindow : Window
             // 启动 / 文档预览 / DeepSeek 搜索 / 文件搜索 / 过滤开关
             AutoStartCheckBox.IsChecked = IsAutoStartEnabled();
             ShowDemoOnStartupCheckBox.IsChecked = _settings.ShowDemoOnStartup;
+
+            // 中键轮盘（2.4.0）
+            WheelEnabledCheckBox.IsChecked = _settings.WheelEnabled;
+            WheelSensitivitySlider.Value = Math.Clamp(_settings.WheelSensitivity, 6, 40);
+            WheelSlotABox.Text = _settings.WheelCustomSlotA ?? string.Empty;
+            WheelSlotBBox.Text = _settings.WheelCustomSlotB ?? string.Empty;
+            WheelBlacklistList.ItemsSource = _settings.WheelBlacklist;
+            foreach (ComboBoxItem item in WheelTriggerCombo.Items)
+            {
+                if (string.Equals((string?)item.Tag, _settings.WheelTriggerButton, StringComparison.OrdinalIgnoreCase))
+                {
+                    WheelTriggerCombo.SelectedItem = item;
+                    break;
+                }
+            }
             PreviewCheckBox.IsChecked = _settings.PreviewEnabled;
             DeepSeekCheckBox.IsChecked = _settings.DeepSeekSearchEnabled;
             FileSearchCheckBox.IsChecked = _settings.FileSearchEnabled;
@@ -1379,6 +1394,13 @@ public partial class SettingsWindow : Window
             // 保存：收集所有控件状态
             _settings.AutoStart = AutoStartCheckBox.IsChecked == true;
             _settings.ShowDemoOnStartup = ShowDemoOnStartupCheckBox.IsChecked == true;
+
+            // 中键轮盘（2.4.0；黑名单列表绑定 _settings.WheelBlacklist，增删即时生效）
+            _settings.WheelEnabled = WheelEnabledCheckBox.IsChecked == true;
+            _settings.WheelTriggerButton = (WheelTriggerCombo.SelectedItem as ComboBoxItem)?.Tag is string wheelTag ? wheelTag : "Middle";
+            _settings.WheelSensitivity = (int)WheelSensitivitySlider.Value;
+            _settings.WheelCustomSlotA = string.IsNullOrWhiteSpace(WheelSlotABox.Text) ? null : WheelSlotABox.Text.Trim();
+            _settings.WheelCustomSlotB = string.IsNullOrWhiteSpace(WheelSlotBBox.Text) ? null : WheelSlotBBox.Text.Trim();
             _settings.FileSearchEnabled = FileSearchCheckBox.IsChecked == true;
             _settings.PreviewEnabled = PreviewCheckBox.IsChecked == true;
             _settings.DeepSeekSearchEnabled = DeepSeekCheckBox.IsChecked == true;
@@ -1582,6 +1604,111 @@ public partial class SettingsWindow : Window
             _logger.Error(ex, "Browse screenshot folder failed");
         }
     }
+
+    // ── 中键轮盘（2.4.0）──
+
+    private void WheelSensitivitySlider_OnChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (WheelSensitivityText != null)
+        {
+            WheelSensitivityText.Text = $"{(int)WheelSensitivitySlider.Value} px";
+        }
+    }
+
+    private void WheelSlotAFile_Click(object sender, RoutedEventArgs e) => PickWheelPath(WheelSlotABox, fileOnly: true);
+
+    private void WheelSlotAFolder_Click(object sender, RoutedEventArgs e) => PickWheelPath(WheelSlotABox, fileOnly: false);
+
+    private void WheelSlotBFile_Click(object sender, RoutedEventArgs e) => PickWheelPath(WheelSlotBBox, fileOnly: true);
+
+    private void WheelSlotBFolder_Click(object sender, RoutedEventArgs e) => PickWheelPath(WheelSlotBBox, fileOnly: false);
+
+    private void PickWheelPath(TextBox box, bool fileOnly)
+    {
+        try
+        {
+            if (fileOnly)
+            {
+                var dialog = new Microsoft.Win32.OpenFileDialog { Title = "选择文件或软件" };
+                if (dialog.ShowDialog(this) == true)
+                {
+                    box.Text = dialog.FileName;
+                }
+            }
+            else
+            {
+                var dialog = new Microsoft.Win32.OpenFolderDialog { Title = "选择文件夹" };
+                if (dialog.ShowDialog(this) == true)
+                {
+                    box.Text = dialog.FolderName;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.Error(ex, "Wheel slot browse failed");
+        }
+    }
+
+    private void WheelBlacklistAdd_Click(object sender, RoutedEventArgs e)
+    {
+        AddFilterEntry(_settings.WheelBlacklist, WheelBlacklistInput, WheelBlacklistList);
+    }
+
+    private void WheelBlacklistRemove_Click(object sender, RoutedEventArgs e)
+    {
+        RemoveFilterEntry(_settings.WheelBlacklist, WheelBlacklistList);
+    }
+
+    /// <summary>3 秒后采集当时的前台程序进程名加入黑名单（点击后切到目标软件等待即可）</summary>
+    private void WheelBlacklistCapture_Click(object sender, RoutedEventArgs e)
+    {
+        var btn = (Button)sender;
+        var left = 3;
+        btn.IsEnabled = false;
+        btn.Content = $"{left}…";
+        var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        timer.Tick += (_, _) =>
+        {
+            left--;
+            if (left > 0)
+            {
+                btn.Content = $"{left}…";
+                return;
+            }
+
+            timer.Stop();
+            btn.Content = "3秒后采集前台程序";
+            btn.IsEnabled = true;
+            try
+            {
+                var hwnd = GetForegroundWindow();
+                GetWindowThreadProcessId(hwnd, out var pid);
+                using var p = Process.GetProcessById((int)pid);
+                if (string.Equals(p.ProcessName, "QuickPalette.App", StringComparison.OrdinalIgnoreCase))
+                {
+                    return;
+                }
+
+                if (!_settings.WheelBlacklist.Any(x => string.Equals(x, p.ProcessName, StringComparison.OrdinalIgnoreCase)))
+                {
+                    _settings.WheelBlacklist.Add(p.ProcessName);
+                    WheelBlacklistList.Items.Refresh();
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.Warning(ex, "Wheel blacklist capture failed");
+            }
+        };
+        timer.Start();
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
 
     private void Close_Click(object sender, RoutedEventArgs e)
     {

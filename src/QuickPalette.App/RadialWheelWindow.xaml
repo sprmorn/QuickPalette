@@ -1,0 +1,24 @@
+<Window x:Class="QuickPalette.App.RadialWheelWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="轮盘"
+        Width="340" Height="340"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        Topmost="True"
+        ShowInTaskbar="False"
+        ShowActivated="False"
+        ResizeMode="NoResize"
+        IsHitTestVisible="False"
+        SizeToContent="Manual">
+    <!-- 纯视觉层：输入全程由轮询驱动（GetAsyncKeyState/GetCursorPos），本窗不参与命中 -->
+    <Canvas x:Name="Root" Width="340" Height="340">
+        <!-- 扇区在代码中动态生成；中心圆：场景名 + 死区 -->
+        <Ellipse x:Name="HubCircle" Width="96" Height="96" Canvas.Left="122" Canvas.Top="122"
+                 Fill="#F2202226" Stroke="#33FFFFFF" StrokeThickness="1"/>
+        <TextBlock x:Name="HubLabel" Width="92" TextAlignment="Center"
+                   Canvas.Left="124" Canvas.Top="156"
+                   Foreground="#CCFFFFFF" FontSize="11" Text="轻启轮盘"/>
+    </Canvas>
+</Window>

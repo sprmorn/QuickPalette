@@ -15,6 +15,26 @@ public class Settings
     /// </summary>
     public bool ShowDemoOnStartup { get; set; } = true;
 
+    // ── 中键轮盘（2.4.0）──
+
+    /// <summary>启用中键轮盘（按住+移动触发，快按保留原生中键行为）</summary>
+    public bool WheelEnabled { get; set; } = true;
+
+    /// <summary>触发键：Middle / X1 / X2（默认中键）</summary>
+    public string WheelTriggerButton { get; set; } = "Middle";
+
+    /// <summary>触发灵敏度：唤出轮盘所需移动距离（像素）</summary>
+    public int WheelSensitivity { get; set; } = 12;
+
+    /// <summary>黑名单进程名（不含 .exe；与内置 FPS/CAD 清单合并生效）</summary>
+    public List<string> WheelBlacklist { get; set; } = new();
+
+    /// <summary>自定义扇区 A：任意路径（exe / 文件夹 / 文件）</summary>
+    public string? WheelCustomSlotA { get; set; }
+
+    /// <summary>自定义扇区 B：任意路径（exe / 文件夹 / 文件）</summary>
+    public string? WheelCustomSlotB { get; set; }
+
     /// <summary>
     /// 开机自启
     /// </summary>

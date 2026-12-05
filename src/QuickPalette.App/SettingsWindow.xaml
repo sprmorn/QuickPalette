@@ -1022,6 +1022,77 @@
                                 </StackPanel>
                             </Border>
 
+                            <!-- 中键轮盘（2.4.0） -->
+                            <Border Background="{DynamicResource BgCard}"
+                                    CornerRadius="8"
+                                    Padding="15"
+                                    Margin="0,0,0,15">
+                                <StackPanel>
+                                    <TextBlock x:Name="WheelTitle"
+                                               Text="中键轮盘"
+                                               Foreground="{DynamicResource TextPrimary}"
+                                               FontSize="14"
+                                               FontWeight="Medium"
+                                               Margin="0,0,0,10"/>
+
+                                    <CheckBox x:Name="WheelEnabledCheckBox"
+                                              Content="启用中键轮盘（按住并移动触发；快按保留原生中键行为）"/>
+
+                                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                        <TextBlock Text="触发键" Width="56" VerticalAlignment="Center"
+                                                   Foreground="{DynamicResource TextSecondary}"/>
+                                        <ComboBox x:Name="WheelTriggerCombo" Width="110">
+                                            <ComboBoxItem Content="中键" Tag="Middle"/>
+                                            <ComboBoxItem Content="侧键 X1" Tag="X1"/>
+                                            <ComboBoxItem Content="侧键 X2" Tag="X2"/>
+                                        </ComboBox>
+                                    </StackPanel>
+
+                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                        <TextBlock Text="灵敏度" Width="56" VerticalAlignment="Center"
+                                                   Foreground="{DynamicResource TextSecondary}"/>
+                                        <Slider x:Name="WheelSensitivitySlider" Minimum="6" Maximum="40"
+                                                Width="180" VerticalAlignment="Center"
+                                                ValueChanged="WheelSensitivitySlider_OnChanged"/>
+                                        <TextBlock x:Name="WheelSensitivityText" Margin="10,0,0,0"
+                                                   VerticalAlignment="Center"
+                                                   Foreground="{DynamicResource TextSecondary}"/>
+                                    </StackPanel>
+
+                                    <TextBlock Text="自定义扇区（文件夹 / 软件 / 文件）"
+                                               Margin="0,12,0,6"
+                                               Foreground="{DynamicResource TextPrimary}"
+                                               FontWeight="Medium"/>
+                                    <DockPanel Margin="0,0,0,6">
+                                        <Button DockPanel.Dock="Right" Content="文件夹…" Width="64" Margin="6,0,0,0" Click="WheelSlotAFolder_Click"/>
+                                        <Button DockPanel.Dock="Right" Content="文件…" Width="58" Margin="6,0,0,0" Click="WheelSlotAFile_Click"/>
+                                        <TextBox x:Name="WheelSlotABox" VerticalContentAlignment="Center"/>
+                                    </DockPanel>
+                                    <DockPanel>
+                                        <Button DockPanel.Dock="Right" Content="文件夹…" Width="64" Margin="6,0,0,0" Click="WheelSlotBFolder_Click"/>
+                                        <Button DockPanel.Dock="Right" Content="文件…" Width="58" Margin="6,0,0,0" Click="WheelSlotBFile_Click"/>
+                                        <TextBox x:Name="WheelSlotBBox" VerticalContentAlignment="Center"/>
+                                    </DockPanel>
+
+                                    <TextBlock Text="黑名单（手动追加）"
+                                               Margin="0,12,0,4"
+                                               Foreground="{DynamicResource TextPrimary}"
+                                               FontWeight="Medium"/>
+                                    <TextBlock Text="内置 FPS / 3D建模 / CAD / 绘画 / 浏览器等中键重度场景清单始终生效（80+ 项，绝不干扰游戏）；此处可再手动追加进程名（不含 .exe）。"
+                                               TextWrapping="Wrap"
+                                               Foreground="{DynamicResource TextSecondary}"
+                                               FontSize="11"
+                                               Margin="0,0,0,6"/>
+                                    <ListBox x:Name="WheelBlacklistList" MaxHeight="110" MinHeight="54"/>
+                                    <DockPanel Margin="0,8,0,0">
+                                        <Button DockPanel.Dock="Right" Content="删除选中" Width="66" Margin="6,0,0,0" Click="WheelBlacklistRemove_Click"/>
+                                        <Button DockPanel.Dock="Right" Content="3秒后采集前台程序" Width="124" Margin="6,0,0,0" Click="WheelBlacklistCapture_Click"/>
+                                        <Button DockPanel.Dock="Right" Content="添加" Width="52" Margin="6,0,0,0" Click="WheelBlacklistAdd_Click"/>
+                                        <TextBox x:Name="WheelBlacklistInput" VerticalContentAlignment="Center"/>
+                                    </DockPanel>
+                                </StackPanel>
+                            </Border>
+
                             <!-- 结果条数 -->
                             <Border Background="{DynamicResource BgCard}"
                                     CornerRadius="8"

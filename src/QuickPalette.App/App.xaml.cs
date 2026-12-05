@@ -159,6 +159,31 @@ public partial class App : System.Windows.Application
     private UsbDriveMonitor? _usbMonitor;
     private LinkAssistantService? _linkAssistant;
     private Recorder.RecordingService? _recordingService;
+    private RadialWheelService? _radialWheel;
+    private bool _recordingByWheel;
+
+    /// <summary>轮盘"录屏"扇区：开始/停止全屏录制（flag 记账，外部停止后自动复位）</summary>
+    private void ToggleRecordingForWheel()
+    {
+        try
+        {
+            if (_recordingByWheel)
+            {
+                _recordingByWheel = false;
+                _recordingService?.RequestStop();
+                return;
+            }
+
+            var vs = System.Windows.Forms.SystemInformation.VirtualScreen;
+            _recordingByWheel = true;
+            _recordingService?.Start(vs);
+        }
+        catch (Exception ex)
+        {
+            _recordingByWheel = false;
+            _logger.Warning(ex, "Wheel record toggle failed");
+        }
+    }
     private ScreenshotOcrService? _ocrService;
 
     /// <summary>选区文字识别：先捕获图像（在弹窗之前！否则会把面板截进识别区），
@@ -465,6 +490,28 @@ public partial class App : System.Windows.Application
             catch (Exception ex)
             {
                 _logger.Error(ex, "Screenshot hotkey init failed (continuing without screenshot hotkey)");
+            }
+
+            // 12d. 中键轮盘（2.4.0，零钩子轮询：按住+移动唤出；FPS/CAD/浏览器等中键场景
+            // 黑名单内置全覆盖 + 设置中可手动增删。失败不阻塞启动）
+            try
+            {
+                _radialWheel = new RadialWheelService(
+                    () => _currentSettings ?? settings,
+                    _logger,
+                    () => _mainWindow?.ShowPalette(),
+                    ShowSettings,
+                    () => _screenshotService?.StartCapture(),
+                    ToggleRecordingForWheel,
+                    ToggleClipboardHistory,
+                    ShowDemoWindow,
+                    files => _clipboardHistoryStore?.Record("files", null, files, null, "轮盘投递"),
+                    png => _clipboardHistoryStore?.Record("image", null, null, png, "轮盘截图"));
+                _radialWheel.Start();
+            }
+            catch (Exception ex)
+            {
+                _logger.Warning(ex, "RadialWheel init failed");
             }
 
             // 12c. 工具箱：置顶窗口热键 + U盘小助手（失败不阻塞启动）
@@ -1252,6 +1299,8 @@ public partial class App : System.Windows.Application
     {
         try
         {
+            _radialWheel?.Dispose();
+            _radialWheel = null;
             _mainWindow?.ForceClose();
             Shutdown();
         }
