@@ -6,8 +6,8 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Shapes;
 
-/// <summary>轮盘扇区定义：标题 + 图标键（ToolbarIcons，可空）+ 动作 id</summary>
-public sealed record WheelSlot(string Title, string? IconKey, string ActionId);
+/// <summary>轮盘扇区定义：标题 + 图标键（ToolbarIcons，可空）+ 动作 id + Shell 图标源（自定义槽用）</summary>
+public sealed record WheelSlot(string Title, string? IconKey, string ActionId, System.Windows.Media.ImageSource? IconSource = null);
 
 /// <summary>
 /// 中键轮盘视觉窗（2.4.0）：8 扇区环形菜单，游戏"标点轮盘"交互——
@@ -104,7 +104,19 @@ public partial class RadialWheelWindow : Window
             var lx = Center + ((InnerR + OuterR) / 2) * Math.Cos(mid * Math.PI / 180.0);
             var ly = Center + ((InnerR + OuterR) / 2) * Math.Sin(mid * Math.PI / 180.0);
             FrameworkElement? icon = null;
-            if (!string.IsNullOrEmpty(slots[i].IconKey))
+            if (slots[i].IconSource != null)
+            {
+                // 自定义槽：Shell 真实图标（文件夹/文件/软件本尊图标）
+                icon = new Image
+                {
+                    Source = slots[i].IconSource,
+                    Width = 18,
+                    Height = 18,
+                    Stretch = Stretch.Uniform,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                };
+            }
+            else if (!string.IsNullOrEmpty(slots[i].IconKey))
             {
                 try
                 {
@@ -127,6 +139,9 @@ public partial class RadialWheelWindow : Window
                     Foreground = new SolidColorBrush(Color.FromArgb(0xDD, 0xFF, 0xFF, 0xFF)),
                     FontSize = 11.5,
                     HorizontalAlignment = HorizontalAlignment.Center,
+                    TextAlignment = TextAlignment.Center,
+                    MaxWidth = 58,
+                    TextTrimming = TextTrimming.CharacterEllipsis,
                 });
                 Canvas.SetLeft(panel, lx - 32);
                 Canvas.SetTop(panel, ly - 26);

@@ -187,6 +187,8 @@ public sealed class RadialWheelService : IDisposable
 
         // 3) 扇区装配（通用 + 场景覆盖 + 自定义槽）
         var slots = BuildSlots(s);
+        _logger.Information("RadialWheel slots: {Slots}",
+            string.Join(" | ", slots.Select(x => x.Title + "[" + (x.IconSource != null ? "shell" : x.IconKey ?? "text") + "]")));
         var hub = _ctxFiles.Count > 0 ? $"文件 {_ctxFiles.Count} 个"
             : _ctxHwnd != IntPtr.Zero ? ShortProcName(procName)
             : "轻启轮盘";
@@ -200,6 +202,34 @@ public sealed class RadialWheelService : IDisposable
         return true;
     }
 
+    /// <summary>自定义槽（2.7.1）：已配置→显示真实名称与 Shell 图标（文件夹/文件/软件本尊）；
+    /// 未配置→占位"自定义 A/B"+ 文件夹图标。</summary>
+    private static WheelSlot CustomSlot(string? path, string fallbackTitle, string actionId)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return new WheelSlot(fallbackTitle, "usb-folder", actionId);
+        }
+
+        var p = path.Trim();
+        var name = System.IO.Path.GetFileName(p.TrimEnd('\\', '/'));
+        if (string.IsNullOrEmpty(name))
+        {
+            name = p;
+        }
+
+        System.Windows.Media.ImageSource? icon = null;
+        try
+        {
+            icon = ShellIconCache.Get(p);
+        }
+        catch
+        {
+        }
+
+        return new WheelSlot(name, null, actionId, icon);
+    }
+
     private IReadOnlyList<WheelSlot> BuildSlots(Settings s)
     {
         // 顺时针自正上：↑ ↗ → ↘ ↓ ↙ ← ↖
@@ -209,8 +239,8 @@ public sealed class RadialWheelService : IDisposable
             new("中转窗", "module-clipboard", "shelf"),
             new("截图", "nav-screenshot", "shot"),
             new("录屏", "rec-dot", "record"),
-            new("自定义 A", "usb-folder", "customA"),
-            new("自定义 B", "usb-folder", "customB"),
+            CustomSlot(s.WheelCustomSlotA, "自定义 A", "customA"),
+            CustomSlot(s.WheelCustomSlotB, "自定义 B", "customB"),
             new("设置", "nav-setting", "settings"),
             new("主面板", null, "home"), // 2.5.1：按用户要求 替换'使用提示'→'打开主启动器主页'
         };
@@ -271,11 +301,11 @@ public sealed class RadialWheelService : IDisposable
                     break;
                 case "customA":
                     OpenCustom(_getSettings().WheelCustomSlotA);
-                    Toast("已打开自定义 A");
+                    Toast("已打开：" + CustomName(_getSettings().WheelCustomSlotA, "自定义 A"));
                     break;
                 case "customB":
                     OpenCustom(_getSettings().WheelCustomSlotB);
-                    Toast("已打开自定义 B");
+                    Toast("已打开：" + CustomName(_getSettings().WheelCustomSlotB, "自定义 B"));
                     break;
                 case "topmost":
                     var on = WindowTopmostTool.Toggle(_ctxHwnd, _logger);
@@ -359,6 +389,18 @@ public sealed class RadialWheelService : IDisposable
 
     /// <summary>由 App 注入：把 PNG 投进超级中转窗（图片条目）</summary>
     private readonly Action<byte[]> _recordImageToShelf;
+
+    /// <summary>自定义槽显示名（提示用）</summary>
+    private static string CustomName(string? path, string fallback)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return fallback;
+        }
+
+        var name = System.IO.Path.GetFileName(path.Trim().TrimEnd('\\', '/'));
+        return string.IsNullOrEmpty(name) ? path.Trim() : name;
+    }
 
     /// <summary>Shell COM 读取资源管理器（含桌面宿主）当前选中的文件路径</summary>
     private static List<string> TryGetExplorerSelection(IntPtr rootHwnd)
