@@ -122,6 +122,8 @@ public partial class SettingsWindow : Window
 
         // 置顶窗口热键录制（工具箱；默认值 Alt+F）
         TopmostHotkeyRecorder.SetDefaultHotkey(new Settings().TopmostHotkey);
+        // 2.7.0 V3：剪贴板热键此前漏调 SetDefaultHotkey——"恢复默认"标签回落成主热键 Alt+S
+        ClipboardHotkeyRecorder.SetDefaultHotkey(new Settings().ClipboardHotkey);
         TopmostHotkeyRecorder.HotkeyChanged += (s, hotkey) =>
         {
             _settings.TopmostHotkey = hotkey;
@@ -198,11 +200,11 @@ public partial class SettingsWindow : Window
         NavAppsText.Text = StripEmoji(UiText.T("Settings.TabApps"));
         NavHotkeyText.Text = StripEmoji(UiText.T("Settings.TabHotkey"));
         NavScreenshotText.Text = StripEmoji(UiText.T("Settings.TabScreenshot"));
-        NavToolboxText.Text = "工具箱";
+        NavToolboxText.Text = StripEmoji(UiText.T("Settings.TabToolbox"));
         NavGeneralText.Text = StripEmoji(UiText.T("Settings.TabGeneral"));
         NavFiltersText.Text = StripEmoji(UiText.T("Settings.TabFilters"));
         NavBackupText.Text = StripEmoji(UiText.T("Settings.TabBackup"));
-        NavAboutText.Text = "关于";
+        NavAboutText.Text = StripEmoji(UiText.T("Settings.TabAbout"));
 
         AddAppButton.Content = UiText.T("Settings.AddApp");
         ImportAppsButton.Content = UiText.T("Settings.ImportApps");

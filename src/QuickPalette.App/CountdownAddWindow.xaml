@@ -12,7 +12,8 @@
         ResizeMode="NoResize"
         WindowStartupLocation="CenterOwner"
         xmlns:acrylic="clr-namespace:QuickPalette.App.Services"
-        acrylic:Backdrop.IsEnabled="True">
+        acrylic:Backdrop.IsEnabled="True"
+        xmlns:local="clr-namespace:QuickPalette.App">
 
     <Window.Resources>
         <!-- 输入框（主题资源，同 AddAppWindow） -->
@@ -102,7 +103,7 @@
                             SelectedDate="{x:Static sys:DateTime.Today}"
                             xmlns:sys="clr-namespace:System;assembly=mscorlib"/>
 
-                <CheckBox x:Name="YearlyBox" Content="每年重复（周年/节日）"
+                <local:Switch Style="{StaticResource SwitchStyle}" x:Name="YearlyBox" Content="每年重复（周年/节日）"
                           Foreground="{DynamicResource TextBrush}"
                           FontSize="12"
                           Margin="0,12,0,0"/>

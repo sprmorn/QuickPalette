@@ -14,7 +14,8 @@
         ResizeMode="NoResize"
         WindowStartupLocation="CenterScreen"
         xmlns:acrylic="clr-namespace:QuickPalette.App.Services"
-        acrylic:Backdrop.IsEnabled="True">
+        acrylic:Backdrop.IsEnabled="True"
+        xmlns:local="clr-namespace:QuickPalette.App">
 
     <Window.Resources>
         <!-- 输入框样式（随主题资源） -->
@@ -197,11 +198,11 @@
                     </DockPanel>
 
                     <!-- 开关 -->
-                    <CheckBox x:Name="AdminCheckBox"
+                    <local:Switch Style="{StaticResource SwitchStyle}" x:Name="AdminCheckBox"
                               Content="以管理员身份运行"
                               Foreground="{DynamicResource TextBrush}"
                               Margin="0,0,0,10"/>
-                    <CheckBox x:Name="EnabledCheckBox"
+                    <local:Switch Style="{StaticResource SwitchStyle}" x:Name="EnabledCheckBox"
                               Content="启用"
                               Foreground="{DynamicResource TextBrush}"
                               Margin="0,0,0,10"/>

@@ -357,7 +357,7 @@
                             BorderThickness="0">
 
                 <!-- 应用管理 Tab -->
-                <TabItem x:Name="TabAppsItem" Header="📋 应用管理">
+                <TabItem x:Name="TabAppsItem" Header="应用管理">
                     <Grid Margin="20">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
@@ -431,7 +431,7 @@
                 </TabItem>
 
                 <!-- 快捷键设置 Tab -->
-                <TabItem x:Name="TabHotkeyItem" Header="⌨ 快捷键">
+                <TabItem x:Name="TabHotkeyItem" Header="快捷键">
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
                         <StackPanel Margin="20">
                             <TextBlock x:Name="HotkeySectionTitle"
@@ -485,7 +485,7 @@
                 </TabItem>
 
                 <!-- 截图设置 Tab -->
-                <TabItem x:Name="TabScreenshotItem" Header="📷 截图">
+                <TabItem x:Name="TabScreenshotItem" Header="截图">
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
                         <StackPanel Margin="20">
                             <TextBlock x:Name="ScreenshotSectionTitle"
@@ -685,7 +685,7 @@
                 </TabItem>
 
                 <!-- 通用设置 Tab -->
-                <TabItem x:Name="TabToolboxItem" Header="🧰 工具箱">
+                <TabItem x:Name="TabToolboxItem" Header="工具箱">
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="20">
 
@@ -720,28 +720,28 @@
                             </StackPanel>
                         </Border>
 
-                        <!-- 小助手（U盘小助手 + 链接助手） -->
+                        <!-- 小助手（U 盘小助手 + 链接助手） -->
                         <Border Background="{DynamicResource BgCard}"
                                 CornerRadius="8"
                                 Padding="15"
                                 Margin="0,0,0,15">
                             <StackPanel>
-                                <!-- U盘小助手 -->
-                                <TextBlock Text="U盘小助手"
+                                <!-- U 盘小助手 -->
+                                <TextBlock Text="U 盘小助手"
                                            Foreground="{DynamicResource TextPrimary}"
                                            FontSize="14"
                                            FontWeight="Medium"
                                            Margin="0,0,0,5"/>
-                                <TextBlock Text="插入 U盘后弹出快捷操作：打开文件夹 / 安全弹出。"
+                                <TextBlock Text="插入 U 盘后弹出快捷操作：打开文件夹 / 安全弹出。"
                                            Foreground="{DynamicResource TextDim2}"
                                            FontSize="13"
                                            TextWrapping="Wrap"
                                            Margin="0,0,0,10"/>
                                 <local:Switch Style="{StaticResource SwitchStyle}" Checked="SwitchToggled" Unchecked="SwitchToggled"  x:Name="UsbAssistantCheckBox"
-                                          Content="启用 U盘小助手"
+                                          Content="启用 U 盘小助手"
                                           Margin="0,0,0,10"/>
                                 <Button x:Name="UsbCheckNowButton"
-                                        Content="立即检测已插入的 U盘"
+                                        Content="立即检测已插入的 U 盘"
                                         Style="{StaticResource SecondaryButtonStyle}"
                                         Click="UsbCheckNow_Click"
                                         HorizontalAlignment="Left"
@@ -962,7 +962,7 @@
                     </ScrollViewer>
                 </TabItem>
 
-                <TabItem x:Name="TabGeneralItem" Header="⚙ 通用">
+                <TabItem x:Name="TabGeneralItem" Header="通用">
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
                         <StackPanel Margin="20">
                             <TextBlock x:Name="GeneralTitle"
@@ -1239,7 +1239,7 @@
                 </TabItem>
 
                 <!-- 过滤规则 Tab -->
-                <TabItem x:Name="TabFiltersItem" Header="🔍 过滤规则">
+                <TabItem x:Name="TabFiltersItem" Header="过滤规则">
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
                         <StackPanel Margin="20">
                             <TextBlock x:Name="FiltersTitle"
@@ -1378,7 +1378,7 @@
                 </TabItem>
 
                 <!-- 备份 Tab -->
-                <TabItem x:Name="TabBackupItem" Header="💾 备份">
+                <TabItem x:Name="TabBackupItem" Header="备份">
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="20">
                         <TextBlock x:Name="BackupTitle"
@@ -1435,7 +1435,7 @@
                     </ScrollViewer>
                 </TabItem>
 
-                <TabItem x:Name="TabAboutItem" Header="🎀 关于">
+                <TabItem x:Name="TabAboutItem" Header="关于">
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
                         <StackPanel Margin="20" HorizontalAlignment="Center">
                             <!-- 双 Logo 并排（等高）：左产品 / 浅色分隔线 / 右品牌 -->
