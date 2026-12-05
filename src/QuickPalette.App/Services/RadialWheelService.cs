@@ -117,7 +117,9 @@ public sealed class RadialWheelService : IDisposable
             if (down && !_pressed)
             {
                 // 记录按下点（游戏式：轮盘圆心=按下点）
-                GetCursorPos(out _startX, out _startY);
+                GetCursorPos(out var p0);
+                _startX = p0.X;
+                _startY = p0.Y;
                 _scale = GetScaleAt(_startX, _startY); // 2.4.1：DPI 换算——否则 150% 缩放下轮盘偏心
                 _pressed = true;
                 _opened = false;
@@ -127,11 +129,11 @@ public sealed class RadialWheelService : IDisposable
             }
             else if (down && _pressed && !_opened && !_suppressed)
             {
-                GetCursorPos(out var cx, out var cy);
-                var dist = Math.Sqrt(((cx - _startX) * (cx - _startX)) + ((cy - _startY) * (cy - _startY)));
+                GetCursorPos(out var p1);
+                var dist = Math.Sqrt((((p1.X - _startX) * (p1.X - _startX)) + ((p1.Y - _startY) * (p1.Y - _startY))) * 1.0);
                 if (dist >= Math.Max(6, s.WheelSensitivity))
                 {
-                    if (!DetectContextAndOpen(s, cx, cy))
+                    if (!DetectContextAndOpen(s, p1.X, p1.Y))
                     {
                         _suppressed = true;
                     }
@@ -139,9 +141,9 @@ public sealed class RadialWheelService : IDisposable
             }
             else if (down && _opened)
             {
-                GetCursorPos(out var cx, out var cy);
-                var dx = (cx - _startX) / _scale;
-                var dy = (cy - _startY) / _scale;
+                GetCursorPos(out var p2);
+                var dx = (p2.X - _startX) / _scale;
+                var dy = (p2.Y - _startY) / _scale;
                 _wheel?.UpdateSelection(dx, dy, Math.Sqrt((dx * dx) + (dy * dy)));
             }
             else if (!down && _pressed)
@@ -236,6 +238,7 @@ public sealed class RadialWheelService : IDisposable
     {
         try
         {
+            _logger.Information("RadialWheel dispatch: {Action}", action);
             switch (action)
             {
                 case "search": _showPalette(); break;
@@ -400,7 +403,9 @@ public sealed class RadialWheelService : IDisposable
 
     // ── Win32（全部只读状态/查询，零钩子）──
     [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int vKey);
-    [DllImport("user32.dll")] private static extern bool GetCursorPos(out int x, out int y);
+    // 注意：GetCursorPos 写的是 POINT（8 字节）——曾误写 out int,int（4 字节槽被越界写坏，
+    // X 碰巧对、Y 是垃圾值，非确定性='指哪不准哪'。2.4.1 实证根因）
+    [DllImport("user32.dll")] private static extern bool GetCursorPos(out POINT pt);
     [DllImport("user32.dll")] private static extern IntPtr WindowFromPoint(int x, int y);
     [DllImport("user32.dll")] private static extern IntPtr GetAncestor(IntPtr hwnd, int flags);
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);

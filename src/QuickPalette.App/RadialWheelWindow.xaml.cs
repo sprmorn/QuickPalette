@@ -19,12 +19,14 @@ public partial class RadialWheelWindow : Window
 {
     private const double Size = 340;        // 窗口边长（DIP）
     private const double Center = Size / 2; // 圆心
-    private const double InnerR = 52;       // 内圈死区半径
+    private const double InnerR = 40;       // 内圈死区半径（2.4.1：52→40，小幅度定位也生效）
     private const double OuterR = 160;      // 扇区外缘半径
-    private const double SelectR = 58;      // 选中最小距离（小于=取消）
+    private const double SelectR = 42;      // 选中最小距离（2.4.1：58→42，与死区对齐）
 
     private readonly List<(WheelSlot Slot, Path Shape, TextBlock Label)> _sectors = new();
     private int _selected = -1;
+    private int _pending = -1;   // 边界滞回：候选扇区需稳定 2 帧才切换（2.4.1）
+    private int _pendingFrames;
 
     public RadialWheelWindow()
     {
@@ -135,7 +137,7 @@ public partial class RadialWheelWindow : Window
         }
     }
 
-    /// <summary>按鼠标方向更新高亮（dx/dy 为相对圆心的屏幕向量，dist 为距离像素）</summary>
+    /// <summary>按鼠标方向更新高亮（dx/dy 为相对圆心的 DIP 向量，dist 为 DIP 距离）</summary>
     public void UpdateSelection(double dx, double dy, double dist)
     {
         var next = -1;
@@ -147,11 +149,37 @@ public partial class RadialWheelWindow : Window
                 deg += 360.0;
             }
 
-            next = (int)(Math.Round(deg / 45.0) % 8);
+            // 2.4.1 精准化：均匀边界（floor）替代 Math.Round——
+            // .NET 的 Round 是银行家舍入（0.5→0、1.5→2），会让扇区边界不对称=某些方向天生偏一边
+            next = (int)(Math.Floor((deg + 22.5) / 45.0) % 8);
             if (next >= _sectors.Count)
             {
                 next = -1;
             }
+        }
+
+        // 边界滞回：候选扇区需连续 2 帧（~60ms）保持才切换，消除边界抖动/手抖跳格
+        if (next != _selected)
+        {
+            if (next == _pending)
+            {
+                _pendingFrames++;
+            }
+            else
+            {
+                _pending = next;
+                _pendingFrames = 1;
+            }
+
+            if (_pendingFrames < 2)
+            {
+                return;
+            }
+        }
+        else
+        {
+            _pending = next;
+            _pendingFrames = 1;
         }
 
         if (next == _selected)
