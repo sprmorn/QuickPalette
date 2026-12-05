@@ -33,6 +33,21 @@ public static class DemoMode
         }
     }
 
+    /// <summary>瞬态窗口（toast 等即生即毁）：只按当前演示状态设置一次，不登记热切换
+    /// ——避免短命句柄在登记表里无限堆积（2.6.1）。</summary>
+    public static void ApplyTransient(IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero)
+        {
+            return;
+        }
+
+        lock (Gate)
+        {
+            SetAffinity(hwnd, VisibleToCapture);
+        }
+    }
+
     /// <summary>切换演示模式：对所有已登记窗口立即生效</summary>
     public static void SetVisible(bool visible)
     {

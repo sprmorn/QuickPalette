@@ -96,6 +96,9 @@ public static class ToastService
             win.Opacity = 0;
             win.Show();
 
+            // 对截屏/录屏隐形（2.6.1）：提示卡不入截图/录屏；演示模式放开。瞬态注册不积表。
+            DemoMode.ApplyTransient(new System.Windows.Interop.WindowInteropHelper(win).Handle);
+
             var fadeIn = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(120));
             win.BeginAnimation(Window.OpacityProperty, fadeIn);
 

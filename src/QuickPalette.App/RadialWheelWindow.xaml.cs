@@ -35,6 +35,14 @@ public partial class RadialWheelWindow : Window
         InitializeComponent();
     }
 
+    /// <summary>对截屏/录屏隐形（WDA），演示模式放开（2.6.1）——
+    /// 轮盘调出的截图/录屏不应拍到轮盘本身；提示卡同款保护，DemoMode 热切换。</summary>
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        Services.DemoMode.Apply(new System.Windows.Interop.WindowInteropHelper(this).Handle);
+    }
+
     /// <summary>当前选中的扇区动作 id（未选中为 null）</summary>
     public string? SelectedAction => _selected >= 0 ? _sectors[_selected].Slot.ActionId : null;
 
