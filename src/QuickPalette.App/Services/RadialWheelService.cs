@@ -26,7 +26,6 @@ public sealed class RadialWheelService : IDisposable
     private readonly Action _takeScreenshot;
     private readonly Action _toggleRecording;
     private readonly Action _showClipboardWindow;
-    private readonly Action _showDemo;
     private readonly Action<List<string>> _addFilesToShelf;
 
     private DispatcherTimer? _poll;
@@ -49,7 +48,6 @@ public sealed class RadialWheelService : IDisposable
         Action takeScreenshot,
         Action toggleRecording,
         Action showClipboardWindow,
-        Action showDemo,
         Action<List<string>> addFilesToShelf,
         Action<byte[]> recordImageToShelf)
     {
@@ -60,7 +58,6 @@ public sealed class RadialWheelService : IDisposable
         _takeScreenshot = takeScreenshot;
         _toggleRecording = toggleRecording;
         _showClipboardWindow = showClipboardWindow;
-        _showDemo = showDemo;
         _addFilesToShelf = addFilesToShelf;
         _recordImageToShelf = recordImageToShelf;
     }
@@ -215,7 +212,7 @@ public sealed class RadialWheelService : IDisposable
             new("自定义 A", "usb-folder", "customA"),
             new("自定义 B", "usb-folder", "customB"),
             new("设置", "nav-setting", "settings"),
-            new("使用提示", null, "demo"),
+            new("主面板", null, "home"), // 2.5.1：按用户要求 替换'使用提示'→'打开主启动器主页'
         };
 
         if (_ctxFiles.Count > 0)
@@ -250,29 +247,61 @@ public sealed class RadialWheelService : IDisposable
             _logger.Information("RadialWheel dispatch: {Action}", action);
             switch (action)
             {
-                case "search": _showPalette(); break;
-                case "shelf": _showClipboardWindow(); break;
-                case "shot": _takeScreenshot(); break;
-                case "record": _toggleRecording(); break;
-                case "settings": _openSettings(); break;
-                case "demo": _showDemo(); break;
-                case "customA": OpenCustom(_getSettings().WheelCustomSlotA); break;
-                case "customB": OpenCustom(_getSettings().WheelCustomSlotB); break;
+                case "search":
+                case "home":
+                    _showPalette();
+                    Toast("已打开主面板");
+                    break;
+                case "shelf":
+                    _showClipboardWindow();
+                    Toast("已打开超级中转窗");
+                    break;
+                case "shot":
+                    _takeScreenshot();
+                    Toast("请框选截图区域");
+                    break;
+                case "record":
+                    _toggleRecording();
+                    Toast(_recordingHintStopped ? "已停止录屏" : "已开始录屏");
+                    _recordingHintStopped = !_recordingHintStopped;
+                    break;
+                case "settings":
+                    _openSettings();
+                    Toast("已打开设置");
+                    break;
+                case "customA":
+                    OpenCustom(_getSettings().WheelCustomSlotA);
+                    Toast("已打开自定义 A");
+                    break;
+                case "customB":
+                    OpenCustom(_getSettings().WheelCustomSlotB);
+                    Toast("已打开自定义 B");
+                    break;
                 case "topmost":
-                    WindowTopmostTool.Toggle(_ctxHwnd, _logger);
+                    var on = WindowTopmostTool.Toggle(_ctxHwnd, _logger);
+                    Toast(on == true ? "已置顶窗口" : on == false ? "已取消置顶" : "置顶失败（不支持的窗口）");
                     break;
                 case "minimize":
                     if (_ctxHwnd != IntPtr.Zero) ShowWindow(_ctxHwnd, 6 /* SW_MINIMIZE */);
+                    Toast("已最小化窗口");
                     break;
-                case "shotwindow": CaptureWindow(_ctxHwnd); break;
-                case "addshelf": _addFilesToShelf(_ctxFiles); break;
+                case "shotwindow":
+                    CaptureWindow(_ctxHwnd);
+                    Toast("已截图该窗口（已投进中转窗）");
+                    break;
+                case "addshelf":
+                    _addFilesToShelf(_ctxFiles);
+                    Toast($"已投进中转窗（{_ctxFiles.Count} 个文件）");
+                    break;
                 case "copypath":
                     Clipboard.SetText(string.Join(Environment.NewLine, _ctxFiles));
+                    Toast("已复制路径");
                     break;
                 case "copyfiles":
                     var col = new System.Collections.Specialized.StringCollection();
                     col.AddRange(_ctxFiles.ToArray());
                     Clipboard.SetFileDropList(col);
+                    Toast("已复制文件");
                     break;
                 case "none":
                     break; // 用户停用的空槽（2.5.0）：静默
@@ -286,6 +315,11 @@ public sealed class RadialWheelService : IDisposable
             _logger.Warning(ex, "RadialWheel dispatch failed: {Action}", action);
         }
     }
+
+    private bool _recordingHintStopped;
+
+    /// <summary>操作提示：弹在轮盘圆心（视线所在，物理px 坐标）</summary>
+    private void Toast(string message) => ToastService.Show(message, _startX, _startY);
 
     private static void OpenCustom(string? path)
     {

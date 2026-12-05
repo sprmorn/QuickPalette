@@ -50,9 +50,7 @@ public static class WheelBlacklist
         "krita", "gimp", "mypaint", "sai", "sai2", "paintstorm", "clipstudio", "csp",
         // ── 影音剪辑（中键=时间轴/预览平移）──
         "premiere", "aftereffects", "resolve", "fusion", "vegas", "davinciresolve",
-        // ── 浏览器（中键=自动滚屏/新标签页）──
-        "chrome", "firefox", "msedge", "opera", "opera_gx", "brave", "vivaldi",
-        "iexplore", "waterfox", "zen", "arc", "floorp", "librewolf", "chromium",
+        // 浏览器不再排除（2.5.1 用户要求）：中键自动滚屏与轮盘共存，由'按住+移动'手势区分
     };
 
     /// <summary>是否命中黑名单（进程名匹配，不含/含 .exe 均可）</summary>

@@ -398,7 +398,7 @@ public partial class SettingsWindow : Window
             WheelItemShot.IsChecked = !_settings.WheelDisabledBuiltins.Contains("shot");
             WheelItemRecord.IsChecked = !_settings.WheelDisabledBuiltins.Contains("record");
             WheelItemSettings.IsChecked = !_settings.WheelDisabledBuiltins.Contains("settings");
-            WheelItemDemo.IsChecked = !_settings.WheelDisabledBuiltins.Contains("demo");
+            WheelItemHome.IsChecked = !_settings.WheelDisabledBuiltins.Contains("home");
             foreach (ComboBoxItem item in WheelTriggerCombo.Items)
             {
                 if (string.Equals((string?)item.Tag, _settings.WheelTriggerButton, StringComparison.OrdinalIgnoreCase))
@@ -1415,7 +1415,7 @@ public partial class SettingsWindow : Window
             foreach (var (box, id) in new (System.Windows.Controls.CheckBox, string)[]
                      {
                          (WheelItemSearch, "search"), (WheelItemShelf, "shelf"), (WheelItemShot, "shot"),
-                         (WheelItemRecord, "record"), (WheelItemSettings, "settings"), (WheelItemDemo, "demo"),
+                         (WheelItemRecord, "record"), (WheelItemSettings, "settings"), (WheelItemHome, "home"),
                      })
             {
                 if (box.IsChecked != true)

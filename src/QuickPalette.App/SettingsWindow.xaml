@@ -1069,7 +1069,7 @@
                                         <CheckBox x:Name="WheelItemShot" Content="截图" Margin="0,0,12,4"/>
                                         <CheckBox x:Name="WheelItemRecord" Content="录屏" Margin="0,0,12,4"/>
                                         <CheckBox x:Name="WheelItemSettings" Content="设置" Margin="0,0,12,4"/>
-                                        <CheckBox x:Name="WheelItemDemo" Content="使用提示" Margin="0,0,12,4"/>
+                                        <CheckBox x:Name="WheelItemHome" Content="主面板" Margin="0,0,12,4"/>
                                     </WrapPanel>
                                     <TextBlock Text="停用后该扇区变为空槽（方向布局不变，不打乱肌肉记忆）"
                                                Foreground="{DynamicResource TextSecondary}"

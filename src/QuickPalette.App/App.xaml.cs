@@ -504,7 +504,6 @@ public partial class App : System.Windows.Application
                     () => _screenshotService?.StartCapture(),
                     ToggleRecordingForWheel,
                     ToggleClipboardHistory,
-                    ShowDemoWindow,
                     files => _clipboardHistoryStore?.Record("files", null, files, null, "轮盘投递"),
                     png => _clipboardHistoryStore?.Record("image", null, null, png, "轮盘截图"));
                 _radialWheel.Start();
