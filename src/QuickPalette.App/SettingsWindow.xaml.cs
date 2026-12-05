@@ -939,8 +939,10 @@ public partial class SettingsWindow : Window
         var merged = app.Resources.MergedDictionaries;
         for (var i = 0; i < merged.Count; i++)
         {
+            // 只认主题字典本体（2.7.0 收紧：原 Contains("Theme") 会把 Styles/Controls.xaml 误当主题换掉）
             var source = merged[i].Source?.OriginalString ?? string.Empty;
-            if (source.Contains("Theme", StringComparison.OrdinalIgnoreCase))
+            if (source.EndsWith("DarkTheme.xaml", StringComparison.OrdinalIgnoreCase)
+                || source.EndsWith("LightTheme.xaml", StringComparison.OrdinalIgnoreCase))
             {
                 merged[i] = new ResourceDictionary { Source = uri };
                 return;

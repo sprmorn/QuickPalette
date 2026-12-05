@@ -647,6 +647,54 @@ public partial class App : System.Windows.Application
                     }
                 });
             }
+
+            // 测试入口：--settings-shot 打开设置并逐页渲染截图（2.7.0 设置页改造验证）
+            if (Environment.GetCommandLineArgs().Any(a => a.Equals("--settings-shot", StringComparison.OrdinalIgnoreCase)))
+            {
+                _ = Dispatcher.InvokeAsync(async () =>
+                {
+                    try
+                    {
+                        await Task.Delay(1500);
+
+                        // 无模态自建（ShowSettings 是 ShowDialog 会阻塞调度器；截图链需要继续跑）
+                        var win = new SettingsWindow(_repository, _logger, _hotkeyService!, OnHotkeyPressed, _fileSearchManager!,
+                            () => _mainWindow?.RefreshApps(),
+                            onUsbCheckRequested: ShowUsbAssistantNow);
+                        TrySetOwner(win);
+                        win.Show();
+                        await Task.Delay(1200);
+
+                        for (var i = 0; i < 8; i++)
+                        {
+                            win.NavList.SelectedIndex = i;
+                            await Task.Delay(500);
+                            var rtb = new System.Windows.Media.Imaging.RenderTargetBitmap(
+                                Math.Max(1, (int)win.ActualWidth),
+                                Math.Max(1, (int)win.ActualHeight),
+                                96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+                            rtb.Render(win);
+                            var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+                            encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(rtb));
+                            var path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"qp_settings_shot_{i}.png");
+                            using (var fs = new System.IO.FileStream(path, System.IO.FileMode.Create))
+                            {
+                                encoder.Save(fs);
+                            }
+                        }
+
+                        _logger.Information("settings-shot saved (8 pages)");
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.Warning(ex, "settings-shot failed");
+                    }
+                    finally
+                    {
+                        Shutdown();
+                    }
+                });
+            }
         }
         catch (Exception ex)
         {

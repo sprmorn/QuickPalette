@@ -10,9 +10,9 @@
     <SolidColorBrush x:Key="BgTitle" Color="#252525"/>
     <SolidColorBrush x:Key="BgCard" Color="#3D3D3D"/>
     <SolidColorBrush x:Key="BgCardBorder" Color="#444444"/>
-    <SolidColorBrush x:Key="BgInput" Color="#3C3C3C"/>
-    <SolidColorBrush x:Key="BgInputBorder" Color="#505050"/>
-    <SolidColorBrush x:Key="BgHover" Color="#3C3C3C"/>
+    <SolidColorBrush x:Key="BgInput" Color="#333333"/>
+    <SolidColorBrush x:Key="BgInputBorder" Color="#5A5A5A"/>
+    <SolidColorBrush x:Key="BgHover" Color="#4A4A4A"/>
     <SolidColorBrush x:Key="BgSelected" Color="#3264C8"/>
     <SolidColorBrush x:Key="BgSelectedHover" Color="#3C78DC"/>
     <SolidColorBrush x:Key="BgBottomBar" Color="#252525"/>
@@ -25,7 +25,7 @@
     <SolidColorBrush x:Key="TextSecondary" Color="#888888"/>
     <SolidColorBrush x:Key="TextHint" Color="#6F6F6F"/>
     <SolidColorBrush x:Key="TextDim" Color="#FFFFFF"/>
-    <SolidColorBrush x:Key="TextDim2" Color="#E8E8E8"/>
+    <SolidColorBrush x:Key="TextDim2" Color="#7A7A7A"/>
 
     <!-- 图标 / 强调 -->
     <SolidColorBrush x:Key="IconBrush" Color="#8A8A8A"/>
@@ -57,7 +57,12 @@
     <!-- 深色玻璃 75%：明确深色+留 25% 壁纸暗染（55% 被亮壁纸拉成'深不深浅不浅'） -->
     <SolidColorBrush x:Key="BgGlass" Color="#59111113"/>
     <SolidColorBrush x:Key="HintBrush" Color="#6F6F6F"/>
-    <SolidColorBrush x:Key="InputBrush" Color="#3C3C3C"/>
+    <SolidColorBrush x:Key="InputBrush" Color="#333333"/>
+    <!-- 开关（Switch）令牌（2.7.0）：轨道用不透明色——半透明叠 Acrylic 深浅主题会偏色 -->
+    <SolidColorBrush x:Key="SwitchTrackOff" Color="#505050"/>
+    <SolidColorBrush x:Key="SwitchTrackOn" Color="#3264C8"/>
+    <SolidColorBrush x:Key="SwitchThumb" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="SwitchRowHover" Color="#14FFFFFF"/>
     <SolidColorBrush x:Key="InputBorderBrush" Color="#505050"/>
     <SolidColorBrush x:Key="HoverBrush" Color="#4A4A4A"/>
 
