@@ -15,8 +15,7 @@
         MinHeight="600"
         ResizeMode="CanResize"
         WindowStartupLocation="CenterScreen"
-        xmlns:acrylic="clr-namespace:QuickPalette.App.Services"
-        acrylic:Backdrop.IsEnabled="True">
+        xmlns:acrylic="clr-namespace:QuickPalette.App.Services">
 
     <Window.Resources>
         <!-- 输入框样式 -->
@@ -220,8 +219,10 @@
     </Window.Resources>
 
     <Border CornerRadius="8"
-            Background="{DynamicResource BgGlass}"
+            Background="{DynamicResource BgWindow}"
             BorderThickness="0">
+        <!-- 2.7.0 收尾：设置窗改'纯色'——accent 合成层间歇白纱（A=0 老坑家族）会造成
+             黑白割裂；不透明 BgWindow 底=树即所见，两主题构造上一致。主窗玻璃保留不动。 -->
 
         <Grid>
             <Grid.RowDefinitions>

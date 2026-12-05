@@ -1142,7 +1142,8 @@ public partial class App : System.Windows.Application
         _mainWindow?.RefreshApps();
     }
 
-    /// <summary>设置页截图（--settings-shot 验证用）</summary>
+    /// <summary>设置页截图（--settings-shot 验证用）：WPF 树渲染 + 真屏合成双份
+    /// ——RenderTargetBitmap 不含 DWM/accent 合成层，白漏必须用真屏对照才能看到（2.7.0）。</summary>
     private static void CaptureSettingsPage(Window win, string fileName)
     {
         var rtb = new System.Windows.Media.Imaging.RenderTargetBitmap(
@@ -1152,9 +1153,27 @@ public partial class App : System.Windows.Application
         rtb.Render(win);
         var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
         encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(rtb));
-        using var fs = new System.IO.FileStream(
-            System.IO.Path.Combine(System.IO.Path.GetTempPath(), fileName), System.IO.FileMode.Create);
-        encoder.Save(fs);
+        using (var fs = new System.IO.FileStream(
+            System.IO.Path.Combine(System.IO.Path.GetTempPath(), fileName), System.IO.FileMode.Create))
+        {
+            encoder.Save(fs);
+        }
+
+        // 真屏合成对照（CopyFromScreen 抓的是最终合成结果；全屏存盘，DPI 无关）
+        try
+        {
+            var vs = System.Windows.Forms.SystemInformation.VirtualScreen;
+            using var bmp = new System.Drawing.Bitmap(vs.Width, vs.Height);
+            using (var g = System.Drawing.Graphics.FromImage(bmp))
+            {
+                g.CopyFromScreen(vs.X, vs.Y, 0, 0, bmp.Size);
+            }
+
+            bmp.Save(System.IO.Path.Combine(System.IO.Path.GetTempPath(), fileName.Replace(".png", "_live.png")));
+        }
+        catch
+        {
+        }
     }
 
     private static T? FindVisualDescendant<T>(DependencyObject root) where T : DependencyObject
@@ -1473,6 +1492,16 @@ public partial class App : System.Windows.Application
             {
                 var color = (bg as System.Windows.Media.SolidColorBrush)?.Color ?? System.Windows.Media.Color.FromRgb(0x2B, 0x34, 0x46);
                 System.Windows.Application.Current.Resources["BgGlass"] = new System.Windows.Media.SolidColorBrush(color);
+            }
+
+            // 主题切换后重刷 accent tint（2.7.0）：tint 按 BgWindow 亮度取色，
+            // 换主题不重刷会留下旧主题的白纱/黑纱（设置窗'一块黑一块白'的根源之一）
+            foreach (Window w in Current.Windows)
+            {
+                if (Services.Backdrop.GetIsEnabled(w))
+                {
+                    Services.Backdrop.Apply(w);
+                }
             }
 
             // 同步窗口与托盘图标到对应主题版本（theme=system 时按实际生效主题选图标）
