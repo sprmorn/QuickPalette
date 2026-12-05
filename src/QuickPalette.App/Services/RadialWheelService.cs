@@ -36,6 +36,7 @@ public sealed class RadialWheelService : IDisposable
     private bool _opened;
     private bool _suppressed; // 本轮按压被黑名单抑制
     private int _startX, _startY;
+    private double _scale = 1.0; // 按下点所在显示器的 DPI 倍率（物理px→DIP 换算）
 
     private IntPtr _ctxHwnd;              // 光标下根窗口（窗口场景）
     private List<string> _ctxFiles = new(); // 资源管理器选中文件（文件场景）
@@ -117,6 +118,7 @@ public sealed class RadialWheelService : IDisposable
             {
                 // 记录按下点（游戏式：轮盘圆心=按下点）
                 GetCursorPos(out _startX, out _startY);
+                _scale = GetScaleAt(_startX, _startY); // 2.4.1：DPI 换算——否则 150% 缩放下轮盘偏心
                 _pressed = true;
                 _opened = false;
                 _suppressed = false;
@@ -138,8 +140,9 @@ public sealed class RadialWheelService : IDisposable
             else if (down && _opened)
             {
                 GetCursorPos(out var cx, out var cy);
-                _wheel?.UpdateSelection(cx - _startX, cy - _startY,
-                    Math.Sqrt(((cx - _startX) * (cx - _startX)) + ((cy - _startY) * (cy - _startY))));
+                var dx = (cx - _startX) / _scale;
+                var dy = (cy - _startY) / _scale;
+                _wheel?.UpdateSelection(dx, dy, Math.Sqrt((dx * dx) + (dy * dy)));
             }
             else if (!down && _pressed)
             {
@@ -192,7 +195,7 @@ public sealed class RadialWheelService : IDisposable
         _wheel ??= new RadialWheelWindow();
         _wheel.HubText = hub;
         _wheel.BuildSectors(slots);
-        _wheel.ShowAt(_startX, _startY);
+        _wheel.ShowAt(_startX / _scale, _startY / _scale); // 物理px→DIP（2.4.1 根治偏心）
         _opened = true;
         _logger.Information("RadialWheel opened hub={Hub} proc={Proc} files={Files}", hub, procName, _ctxFiles.Count);
         return true;
@@ -376,6 +379,25 @@ public sealed class RadialWheelService : IDisposable
     private static string ShortProcName(string? name) =>
         string.IsNullOrWhiteSpace(name) ? "窗口" : name.Length > 12 ? name[..12] : name;
 
+    /// <summary>屏幕点所在显示器的 DPI 倍率（150% → 1.5）。物理px / 倍率 = WPF DIP——
+    /// 2.4.0 曾缺失此换算，150% 缩放下轮盘圆心按 1.5 倍偏出（用户实测'不跟手'）。</summary>
+    private static double GetScaleAt(int x, int y)
+    {
+        try
+        {
+            var mon = MonitorFromPoint(new POINT { X = x, Y = y }, 2 /* MONITOR_DEFAULTTONEAREST */);
+            if (mon != IntPtr.Zero && GetDpiForMonitor(mon, 0 /* MDT_EFFECTIVE_DPI */, out var dpiX, out _) == 0 && dpiX > 0)
+            {
+                return dpiX / 96.0;
+            }
+        }
+        catch
+        {
+        }
+
+        return 1.0;
+    }
+
     // ── Win32（全部只读状态/查询，零钩子）──
     [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int vKey);
     [DllImport("user32.dll")] private static extern bool GetCursorPos(out int x, out int y);
@@ -384,6 +406,14 @@ public sealed class RadialWheelService : IDisposable
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
     [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr hwnd, int cmd);
     [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hwnd, out NativeRect rect);
+    [DllImport("user32.dll")] private static extern IntPtr MonitorFromPoint(POINT pt, uint flags);
+    [DllImport("shcore.dll")] private static extern int GetDpiForMonitor(IntPtr hMonitor, int type, out uint dpiX, out uint dpiY);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct POINT
+    {
+        public int X, Y;
+    }
 
     [StructLayout(LayoutKind.Sequential)]
     private struct NativeRect
