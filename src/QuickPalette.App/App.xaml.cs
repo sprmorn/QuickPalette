@@ -1132,6 +1132,7 @@ public partial class App : System.Windows.Application
         _previewEnabled = updated.PreviewEnabled;
         _deepSeekSearchEnabled = updated.DeepSeekSearchEnabled;
         _currentSettings = updated;
+        _linkAssistant?.UpdateSettings(updated); // 剪贴板排除名单等热更新立即生效（不能等工具箱其他设置变化）
 
         if (Changed(s => s.FolderJumpEnabled))
         {
@@ -1153,7 +1154,15 @@ public partial class App : System.Windows.Application
             UpdateScreenshotHotkey(updated.ScreenshotHotkey);
         }
 
-        if (Changed(s => s.TopmostHotkey) || Changed(s => s.TopmostToolEnabled) || Changed(s => s.UsbAssistantEnabled))
+        var clipExcludeChanged = old == null ||
+                                 !(old.ClipboardExcludePrograms ?? new List<string>())
+                                     .SequenceEqual(updated.ClipboardExcludePrograms ?? new List<string>(),
+                                         StringComparer.OrdinalIgnoreCase);
+        if (Changed(s => s.TopmostHotkey) || Changed(s => s.TopmostToolEnabled) || Changed(s => s.UsbAssistantEnabled) ||
+            Changed(s => s.LinkAssistantEnabled) || Changed(s => s.LinkCatMeeting) || Changed(s => s.LinkCatRemote) ||
+            Changed(s => s.LinkCatCloud) || Changed(s => s.LinkCatDownload) || Changed(s => s.LinkCatMedia) ||
+            Changed(s => s.LinkCatWeb) || Changed(s => s.LinkCatOther) || Changed(s => s.LinkDedupMinutes) ||
+            Changed(s => s.LinkSmartJump) || clipExcludeChanged)
         {
             UpdateToolboxServices(updated);
         }
@@ -1385,8 +1394,8 @@ public partial class App : System.Windows.Application
             }
             else
             {
-                _linkAssistant?.Dispose();
-                _linkAssistant = null;
+                // 只停监听不销毁实例：保留 ContentRecorded 事件接线，重新启用时同一实例恢复即可。
+                _linkAssistant?.Stop();
             }
         }
         catch (Exception ex)

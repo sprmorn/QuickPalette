@@ -42,4 +42,30 @@ public class PageSchemeExtractorTests
 
         Assert.Equal("aliyundrive://drive/backup", PageSchemeExtractor.Extract(html));
     }
+
+    [Theory]
+    [InlineData("wemeet://page/inmeeting?meeting_code=123")]
+    [InlineData("uuremote://external/device/control?anonymous_device_id=abc")]
+    [InlineData("dingtalk://dingtalkclient/action/join")]
+    [InlineData("teamviewer10://contact?s=123")]
+    [InlineData("anydesk:123456789")]
+    public void KnownSchemeUri_Accepts_Whitelisted_Client_Schemes(string uri)
+    {
+        Assert.True(PageSchemeExtractor.IsKnownSchemeUri(uri));
+    }
+
+    [Theory]
+    [InlineData("file:///C:/Windows/System32/cmd.exe")]
+    [InlineData("javascript:alert(1)")]
+    [InlineData("ms-msdt:/id PCWDiagnostic")]
+    [InlineData("shell:startup")]
+    [InlineData("unknown-scheme://payload")]
+    [InlineData("https://example.com/")]
+    [InlineData("wemeet://ok\r\nfile:///C:/Windows/cmd.exe")]
+    [InlineData("")]
+    [InlineData(null)]
+    public void KnownSchemeUri_Rejects_EverythingElse(string? uri)
+    {
+        Assert.False(PageSchemeExtractor.IsKnownSchemeUri(uri));
+    }
 }

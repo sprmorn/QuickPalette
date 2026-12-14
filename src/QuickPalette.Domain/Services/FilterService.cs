@@ -131,18 +131,22 @@ public class FilterService
         foreach (var c in candidates.OrderByDescending(PreferenceScore))
         {
             if (c is null) continue;
-            var duplicate = false;
-
             var pathKey = NormalizePath(c.Path);
-            if (pathKey.Length > 0 && !seenPath.Add(pathKey)) duplicate = true;
-
             var aumidKey = (c.Aumid ?? string.Empty).Trim().ToLowerInvariant();
-            if (aumidKey.Length > 0 && !seenAumid.Add(aumidKey)) duplicate = true;
-
             var nameKey = (c.Name ?? string.Empty).Trim().ToLowerInvariant();
-            if (nameKey.Length > 0 && !seenName.Add(nameKey)) duplicate = true;
 
-            if (!duplicate) yield return c;
+            // 先只检查、不写入：一条被丢弃的记录不能把它未命中的其他键（例如同名）污染集合，
+            // 否则后续本可保留的记录会被误删。只有确认整条保留后才一次性登记所有键。
+            var duplicate =
+                (pathKey.Length > 0 && seenPath.Contains(pathKey)) ||
+                (aumidKey.Length > 0 && seenAumid.Contains(aumidKey)) ||
+                (nameKey.Length > 0 && seenName.Contains(nameKey));
+            if (duplicate) continue;
+
+            if (pathKey.Length > 0) seenPath.Add(pathKey);
+            if (aumidKey.Length > 0) seenAumid.Add(aumidKey);
+            if (nameKey.Length > 0) seenName.Add(nameKey);
+            yield return c;
         }
     }
 
@@ -156,7 +160,8 @@ public class FilterService
         foreach (var w in whitelist)
         {
             if (normName == w) return true;
-            if (normPath.Length > 0 && (normPath == w || normPath.Contains(w))) return true;
+            // 路径按「相同或目录边界下的子路径」匹配：C:\Apps\Tool 不再放行 C:\Apps\Toolbox\x.exe。
+            if (normPath.Length > 0 && IsSameOrUnderPath(normPath, w)) return true;
         }
         return false;
     }

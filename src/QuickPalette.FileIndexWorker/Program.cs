@@ -14,6 +14,8 @@ namespace QuickPalette.FileIndexWorker;
 ///  - 启动参数 --parent &lt;pid&gt;（主进程 PID）；
 ///  - 快照 %APPDATA%\QuickPalette\FileIndex\index.bin + index.meta.json（Version/Count/Status/Volumes）；
 ///  - 全量重建标记 rebuild.request（主进程写、Worker 消费后删除）。
+///  - 停止标记 stop.request（主进程关闭文件搜索/退出时写，Worker 感知后保存快照并退出；
+///    重新启用时由主进程清除，避免上一轮的停止意图误杀新 Worker）。
 ///
 /// 退出码语义：
 ///  0 = 正常退出（--once 完成 / 收到退出请求并已保存最终快照）
@@ -36,6 +38,7 @@ internal static class Program
     private const int ExitUnhandled = 7;
 
     private const int ParentPollIntervalMs = 10000;         // 父进程存活轮询间隔（10s：降低空转唤醒，父退出检测延迟 ≤10s 可接受）
+    private const int StopRequestPollIntervalMs = 1000;      // stop.request 轮询间隔（1s：关闭文件搜索后尽快收尾）
     private static readonly TimeSpan IncrementWait = TimeSpan.FromMilliseconds(3000); // 增量读取等待下一条记录的最小时间（3s：减少空唤醒，变更延迟 ≤3s 可接受）
     private const int SaveJoinTimeoutMs = 5000;             // 退出时等待各卷循环收尾的限时
 
@@ -88,6 +91,14 @@ internal static class Program
             {
                 _store.Log($"父进程校验失败，退出（exit={ExitParentLost}）: {parentError}");
                 return ExitParentLost;
+            }
+
+            // 启动窗口期内主进程可能已经关闭文件搜索（停止标记先于本进程 Main 写入）。
+            // 在加载卷/枚举大索引之前先看一眼，避免将要被停掉的 Worker 还做几分钟全量扫描。
+            if (FileIndexControl.IsStopRequested(_store.DirectoryPath))
+            {
+                _store.Log("启动前发现 stop.request，按主进程停止请求退出");
+                return ExitOk;
             }
 
             // ── 3. 收集支持 USN 的卷 ──
@@ -240,18 +251,29 @@ internal static class Program
             var exitCode = ExitOk;
             var exitReason = "收到退出请求";
             using var shutdownHook = new ShutdownHook(_cts);
+            var nextParentCheckUtc = DateTime.UtcNow.AddMilliseconds(ParentPollIntervalMs);
             while (true)
             {
-                if (_cts.Token.WaitHandle.WaitOne(ParentPollIntervalMs))
+                if (_cts.Token.WaitHandle.WaitOne(StopRequestPollIntervalMs))
                 {
                     exitReason = "收到退出请求";
                     break;
                 }
-                if (!IsParentAlive(_parentPid, _parentStartUtc))
+                if (FileIndexControl.IsStopRequested(_store.DirectoryPath))
                 {
-                    exitReason = "父进程丢失（进程不存在或启动时间不符）";
-                    exitCode = ExitParentLost;
+                    exitReason = "收到主进程停止请求（文件搜索已关闭）";
                     break;
+                }
+
+                if (DateTime.UtcNow >= nextParentCheckUtc)
+                {
+                    nextParentCheckUtc = DateTime.UtcNow.AddMilliseconds(ParentPollIntervalMs);
+                    if (!IsParentAlive(_parentPid, _parentStartUtc))
+                    {
+                        exitReason = "父进程丢失（进程不存在或启动时间不符）";
+                        exitCode = ExitParentLost;
+                        break;
+                    }
                 }
             }
 
@@ -658,6 +680,7 @@ internal static class Program
     private static bool TryResolveParentAuto(out string error)
     {
         error = string.Empty;
+        var mySessionId = Process.GetCurrentProcess().SessionId;
         for (var attempt = 0; attempt < 10; attempt++) // 最多等 5 秒
         {
             try
@@ -667,6 +690,14 @@ internal static class Program
                 {
                     try
                     {
+                        // 计划任务可能与其他登录会话同名并存：只认本 Worker 所在会话的主进程。
+                        // （源码注释一直写"本会话内"，此前漏了实现——多 RDP/多用户会话会绑错父进程。）
+                        if (p.SessionId != mySessionId)
+                        {
+                            p.Dispose();
+                            continue;
+                        }
+
                         if (best == null || p.StartTime > best.StartTime)
                         {
                             best?.Dispose();
@@ -722,6 +753,14 @@ internal static class Program
                 error = $"父进程 (pid={pid}) 已退出";
                 return false;
             }
+
+            var mySessionId = Process.GetCurrentProcess().SessionId;
+            if (p.SessionId != mySessionId)
+            {
+                error = $"父进程 (pid={pid}) 不在本会话（parent={p.SessionId}, worker={mySessionId}）";
+                return false;
+            }
+
             parentStartUtc = p.StartTime;
         }
         catch (Exception ex)

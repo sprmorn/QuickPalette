@@ -3,6 +3,7 @@ namespace QuickPalette.App.Services;
 using System.Net.Http;
 using System.Text;
 using QuickPalette.Domain.Links;
+using QuickPalette.Infrastructure.Net;
 using Serilog;
 
 /// <summary>
@@ -21,17 +22,36 @@ public static class SmartLinkResolver
         try
         {
             using var cts = new CancellationTokenSource(timeoutMs);
-            using var client = new HttpClient(new HttpClientHandler
+            using var handler = new SocketsHttpHandler
             {
                 AllowAutoRedirect = false, // 手动跟随：302 指向协议时直接捕获
-                UseCookies = false
-            });
+                UseCookies = false,
+                UseProxy = false,          // 直连 + 连接时地址校验，避免代理/绕过规则把请求带进内网
+                ConnectTimeout = TimeSpan.FromMilliseconds(Math.Max(1, timeoutMs)),
+                ConnectCallback = NetworkTargetGuard.ConnectPublicAsync
+            };
+            using var client = new HttpClient(handler)
+            {
+                Timeout = Timeout.InfiniteTimeSpan // 整体由 cts 的 1.5s 超时控制
+            };
             client.DefaultRequestHeaders.UserAgent.ParseAdd("QuickPalette/1.7 (link-assistant)");
 
             var current = url;
             for (var i = 0; i <= MaxRedirects; i++)
             {
-                using var response = await client.GetAsync(current, HttpCompletionOption.ResponseHeadersRead, cts.Token);
+                if (!Uri.TryCreate(current, UriKind.Absolute, out var currentUri))
+                {
+                    logger.Information("Smart jump: rejected invalid request target");
+                    return null;
+                }
+
+                if (!NetworkTargetGuard.TryValidateHttpUri(currentUri, out var rejected))
+                {
+                    logger.Information("Smart jump: rejected request target {Reason}", rejected);
+                    return null;
+                }
+
+                using var response = await client.GetAsync(currentUri, HttpCompletionOption.ResponseHeadersRead, cts.Token);
 
                 var location = response.Headers.Location;
                 if (location != null)
@@ -39,15 +59,23 @@ public static class SmartLinkResolver
                     var target = location.IsAbsoluteUri
                         ? location.AbsoluteUri
                         : new Uri(new Uri(current), location).ToString();
-                    if (!target.StartsWith("http://", StringComparison.OrdinalIgnoreCase) &&
-                        !target.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+                    if (target.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+                        target.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+                    {
+                        current = target;
+                        continue;
+                    }
+
+                    // 非网页协议：只允许业务白名单里的会议/远控/网盘客户端协议。
+                    // 绝不能把 Location 里的 file:/javascript:/未知自定义协议交给 ShellExecute。
+                    if (PageSchemeExtractor.IsKnownSchemeUri(target))
                     {
                         logger.Information("Smart jump: redirect hits scheme {Uri}", target);
                         return target;
                     }
 
-                    current = target;
-                    continue;
+                    logger.Information("Smart jump: rejected redirect scheme {Uri}", target);
+                    return null;
                 }
 
                 await using var stream = await response.Content.ReadAsStreamAsync(cts.Token);

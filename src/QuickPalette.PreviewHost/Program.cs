@@ -355,9 +355,11 @@ internal static class Program
     }
 
     /// <summary>
-    /// 把仅存在于 32 位视图（WOW6432Node）的 LocalServer32 注册镜像到
-    /// HKCU\Software\Classes\CLSID（HKCR 每用户共享部分，任意位数进程与 COM 服务端均可见）。
-    /// 仅在缺失时补写，不修改已有注册，无需管理员权限。
+    /// 把 32 位视图（WOW6432Node）的 LocalServer32 注册镜像到
+    /// HKCU\Software\Classes\CLSID（仅在缺失时补写，不修改已有注册，无需管理员权限）。
+    /// 只写 HKCU：HKCR 是 HKLM+HKCU 的合并视图，不能把来源不明的命令提升写入 HKLM
+    /// （PreviewHost 若随主程序以管理员运行，会形成低权限用户可控注册 → 高权限激活的提权面）。
+    /// 管理员上下文的 HKCU 激活兼容性受限时宁可回退文本预览，也不越权写机器级注册。
     /// </summary>
     private static void MirrorRegistrationForActivation(Guid clsid)
     {
@@ -367,40 +369,26 @@ internal static class Program
             var command = FindLocalServerCommand(key);
             if (string.IsNullOrWhiteSpace(command)) return;
 
-            // 机器级（HKLM）优先：任何完整性级别/权限上下文的 COM 激活都必见——
-            // 高完整性（管理员）进程的激活对 HKCU 每用户注册解析不可靠（实测）。
-            // 仅补缺失项；无权限时退回每用户（HKCU）镜像。
-            foreach (var root in new[] { Microsoft.Win32.Registry.LocalMachine, Microsoft.Win32.Registry.CurrentUser })
+            using var shared = Microsoft.Win32.Registry.CurrentUser.CreateSubKey($"Software\\Classes\\CLSID\\{key}");
+            if (shared is null) return;
+
+            // 清理历史误写：LocalServer32 必须是"子键 + 默认值"，不是 CLSID 键下的同名值
+            if (shared.GetValue("LocalServer32") is not null)
             {
-                try
-                {
-                    using var shared = root.CreateSubKey($"Software\\Classes\\CLSID\\{key}");
-                    if (shared is null) continue;
-
-                    // 清理历史误写：LocalServer32 必须是"子键 + 默认值"，不是 CLSID 键下的同名值
-                    if (shared.GetValue("LocalServer32") is not null)
-                    {
-                        shared.DeleteValue("LocalServer32", throwOnMissingValue: false);
-                    }
-
-                    using (var existing = shared.OpenSubKey("LocalServer32"))
-                    {
-                        if (existing?.GetValue(null) is not null) return; // 已有激活注册：完成
-                    }
-                    using (var existingInproc = shared.OpenSubKey("InprocServer32"))
-                    {
-                        if (existingInproc?.GetValue(null) is not null) return;
-                    }
-
-                    using var localServer = shared.CreateSubKey("LocalServer32");
-                    localServer?.SetValue(null, command);
-                    return;
-                }
-                catch
-                {
-                    // 该根无写权限（如普通权限写 HKLM）：尝试下一个
-                }
+                shared.DeleteValue("LocalServer32", throwOnMissingValue: false);
             }
+
+            using (var existing = shared.OpenSubKey("LocalServer32"))
+            {
+                if (existing?.GetValue(null) is not null) return; // 已有激活注册：完成
+            }
+            using (var existingInproc = shared.OpenSubKey("InprocServer32"))
+            {
+                if (existingInproc?.GetValue(null) is not null) return;
+            }
+
+            using var localServer = shared.CreateSubKey("LocalServer32");
+            localServer?.SetValue(null, command);
         }
         catch
         {

@@ -44,6 +44,25 @@ public class DocumentTextExtractorTests : IDisposable
         return p;
     }
 
+    /// <summary>生成单个高度可压缩的超大条目（ZIP 炸弹模拟）。</summary>
+    private string Zip_Bomb(string name, string entryName, int uncompressedBytes)
+    {
+        var p = Path.Combine(_dir, name);
+        using var zip = ZipFile.Open(p, ZipArchiveMode.Create);
+        var e = zip.CreateEntry(entryName, CompressionLevel.Optimal);
+        using var s = e.Open();
+        var chunk = new byte[64 * 1024];
+        Array.Fill(chunk, (byte)' ');
+        var left = uncompressedBytes;
+        while (left > 0)
+        {
+            var n = Math.Min(left, chunk.Length);
+            s.Write(chunk, 0, n);
+            left -= n;
+        }
+        return p;
+    }
+
     [Fact]
     public void Extract_Txt_ReadsAndTruncates()
     {
@@ -188,6 +207,94 @@ public class DocumentTextExtractorTests : IDisposable
 
         var content = DocumentTextExtractor.Extract(p);
         Assert.Contains("Compressed Text", content.Text);
+    }
+
+    [Fact]
+    public void Extract_Docx_ZipBomb_IsStoppedByEntryBudget()
+    {
+        // 17MB 的全空格 XML：压缩后很小，但解压后超过单条 16MB 预算必须立刻中止。
+        var p = Zip_Bomb("bomb.docx", "word/document.xml", 17 * 1024 * 1024);
+
+        var content = DocumentTextExtractor.Extract(p);
+
+        Assert.Equal(PreviewFormat.Unsupported, content.Format);
+        Assert.Contains("安全预算", content.Text);
+        Assert.True(content.Truncated);
+    }
+
+    [Fact]
+    public void Extract_Docx_XmlNodeBudget_IsEnforcedBeforeXDocumentLoad()
+    {
+        // 300,001 个空段落（约 2.4MB，远小于解压字节预算）：节点上限必须先拦住，
+        // 不能等 XDocument 完整装载后才限制段落数量。
+        var xml = new StringBuilder();
+        xml.Append("<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body>");
+        for (var i = 0; i < 300_001; i++) xml.Append("<w:p/>");
+        xml.Append("</w:body></w:document>");
+        var p = Zip_With("many-nodes.docx", ("word/document.xml", xml.ToString()));
+
+        var content = DocumentTextExtractor.Extract(p);
+
+        Assert.Equal(PreviewFormat.Unsupported, content.Format);
+        Assert.Contains("安全预算", content.Text);
+    }
+
+    [Fact]
+    public void Extract_Xlsx_SharedStrings_CountIsCapped()
+    {
+        var sb = new StringBuilder();
+        sb.Append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>");
+        sb.Append("<sst xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">");
+        for (var i = 0; i < 50_001; i++) sb.Append("<si><t>x</t></si>");
+        sb.Append("</sst>");
+        var sheet =
+            "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>" +
+            "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>" +
+            "<row r=\"1\"><c r=\"A1\" t=\"s\"><v>0</v></c></row>" +
+            "</sheetData></worksheet>";
+        var p = Zip_With("many-strings.xlsx",
+            ("xl/sharedStrings.xml", sb.ToString()),
+            ("xl/worksheets/sheet1.xml", sheet));
+
+        var content = DocumentTextExtractor.Extract(p);
+
+        Assert.Equal(PreviewFormat.Excel, content.Format);
+        Assert.True(content.Truncated);
+        Assert.Contains("x", content.Text);
+    }
+
+    [Fact]
+    public void Extract_Pdf_DecompressionBomb_IsStoppedByBudget()
+    {
+        // 49MB 全零的 zlib 流（压缩后约几十 KB）；无界 CopyTo 会先分配完整 49MB 输出。
+        using var compressed = new MemoryStream();
+        using (var z = new ZLibStream(compressed, CompressionMode.Compress, true))
+        {
+            var zeros = new byte[1024 * 1024];
+            for (var i = 0; i < 49; i++) z.Write(zeros, 0, zeros.Length);
+        }
+
+        var pdf = new MemoryStream();
+        pdf.Write(Encoding.ASCII.GetBytes("%PDF-1.4\nstream\n"));
+        pdf.Write(compressed.ToArray());
+        pdf.Write(Encoding.ASCII.GetBytes("\nendstream\n%%EOF"));
+        var p = File_With("bomb.pdf", pdf.ToArray());
+
+        var content = DocumentTextExtractor.Extract(p);
+
+        Assert.Equal(PreviewFormat.Unsupported, content.Format);
+        Assert.Contains("安全预算", content.Text);
+    }
+
+    [Fact]
+    public void Extract_Pdf_Observes_CancellationToken()
+    {
+        var pdf = "%PDF-1.4\nstream\nBT (cancel me) Tj ET\nendstream\n%%EOF";
+        var p = File_With("cancel.pdf", Encoding.ASCII.GetBytes(pdf));
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+
+        Assert.Throws<OperationCanceledException>(() => DocumentTextExtractor.Extract(p, cts.Token));
     }
 
     [Fact]

@@ -88,6 +88,9 @@ public class FileSearchManager : IDisposable
             return;
         }
 
+        // 重新启用：清掉上一轮关闭时留下的停止标记，否则新 Worker 一启动就会看到它而退出。
+        FileIndexControl.ClearStopRequest(_store.DirectoryPath);
+
         // 快照约 200 万条、加载数秒——放到后台线程，避免阻塞 App 启动 / UI
         Task.Run(EnsureRunningCore);
     }
@@ -127,6 +130,7 @@ public class FileSearchManager : IDisposable
             EnsureWorkerRunning();
 
             // 3. 轮询快照版本 + worker 存活监控
+            if (!_enabled) return; // 加载期间被停用：Stop 已写停止标记并清理，勿重建已释放的轮询器
             _pollTimer ??= new System.Threading.Timer(
                 _ => PollTick(), null, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(20));
         }
@@ -517,6 +521,18 @@ public class FileSearchManager : IDisposable
 
     private void Stop()
     {
+        // 先通知提权 Worker 正常退出（保存最终快照后结束），再清理主进程侧轮询/内存索引。
+        // Worker 以管理员运行，普通权限无法直接结束它——沿用重建请求同款文件协议。
+        try
+        {
+            FileIndexControl.RequestStop(_store.DirectoryPath);
+            _logger.Information("FileIndexWorker stop requested via stop.request");
+        }
+        catch (Exception ex)
+        {
+            _logger.Warning(ex, "Failed to write FileIndexWorker stop request");
+        }
+
         _pollTimer?.Dispose();
         _pollTimer = null;
         _engine = new FileSearchEngine(); // 双缓冲式清空：直接换空索引
@@ -551,6 +567,13 @@ public class FileSearchManager : IDisposable
 
     public void Dispose()
     {
+        if (_enabled)
+        {
+            _enabled = false;
+            Stop();
+            return;
+        }
+
         _enabled = false;
         _pollTimer?.Dispose();
         _pollTimer = null;

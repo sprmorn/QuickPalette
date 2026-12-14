@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using System.Text;
+using System.Xml;
 using System.Xml.Linq;
 
 namespace QuickPalette.Infrastructure.Preview;
@@ -35,6 +36,34 @@ public static class DocumentTextExtractor
     private const int MaxSheets = 3;            // xlsx
     private const int MaxRows = 50;             // xlsx
     private const int MaxCols = 10;             // xlsx
+
+    // ── 输入/解压/XML 硬预算（先限制资源，再谈内容截断）──
+    private const long MaxDocumentBytes = 64L * 1024 * 1024;          // 原始 PDF/Office 文件大小
+    private const int MaxZipEntries = 4096;                            // 压缩包条目数
+    private const int MaxEntryBytes = 16 * 1024 * 1024;               // 单个 XML/共享字符串条目解压后
+    private const int MaxTotalDecompressedBytes = 48 * 1024 * 1024;   // 整份文档累计读取/解压字节
+    private const int MaxXmlNodes = 300_000;                           // 单个 XML 的 XmlReader.Read 次数（元素/文本/空白）
+    private const int MaxXmlDepth = 256;
+    private const int MaxSharedStrings = 50_000;                       // XLSX 共享字符串表条目数
+
+    /// <summary>预览资源预算耗尽：由 Extract 统一降级为友好提示，不让异常文件拖垮进程。</summary>
+    private sealed class PreviewLimitExceededException : Exception
+    {
+    }
+
+    /// <summary>整份文档共享的解压/XML 字节预算（PPTX 多张幻灯片 XLSX 多张表共用一份）。</summary>
+    private sealed class PreviewReadBudget
+    {
+        private long _remaining = MaxTotalDecompressedBytes;
+        public long Remaining => _remaining;
+
+        public void Charge(long bytes)
+        {
+            if (bytes < 0 || bytes > _remaining)
+                throw new PreviewLimitExceededException();
+            _remaining -= bytes;
+        }
+    }
 
     private static readonly HashSet<string> SupportedExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -87,19 +116,28 @@ public static class DocumentTextExtractor
     {
         try
         {
+            ct.ThrowIfCancellationRequested();
             if (!File.Exists(path))
             {
                 return new PreviewContent(PreviewFormat.Unsupported, "文件不存在或已被移动。", false);
             }
 
             var ext = Path.GetExtension(path);
-            return GetFormat(ext) switch
+            var format = GetFormat(ext);
+            if (format is PreviewFormat.Word or PreviewFormat.Excel or PreviewFormat.PowerPoint or PreviewFormat.Pdf &&
+                new FileInfo(path).Length > MaxDocumentBytes)
+            {
+                return new PreviewContent(PreviewFormat.Unsupported,
+                    "文件过大，已跳过预览（为保护内存，Office/PDF 预览上限为 64MB）。", true);
+            }
+
+            return format switch
             {
                 PreviewFormat.Text => ExtractPlainText(path),
                 PreviewFormat.Word => ExtractDocx(path, ct),
                 PreviewFormat.Excel => ExtractXlsx(path, ct),
                 PreviewFormat.PowerPoint => ExtractPptx(path, ct),
-                PreviewFormat.Pdf => ExtractPdfText(path),
+                PreviewFormat.Pdf => ExtractPdfText(path, ct),
                 _ => new PreviewContent(PreviewFormat.Unsupported,
                     "该格式暂不支持预览。\n支持：PDF / Word(docx) / Excel(xlsx) / PPT(pptx) / Markdown / TXT。", false)
             };
@@ -107,6 +145,11 @@ public static class DocumentTextExtractor
         catch (OperationCanceledException)
         {
             throw; // 取消交给调用方（切换预览时旧任务作废）
+        }
+        catch (PreviewLimitExceededException)
+        {
+            return new PreviewContent(PreviewFormat.Unsupported,
+                "预览已中止：文件内容超过安全预算（解压体积过大或结构过于复杂），未继续解析。", true);
         }
         catch (Exception ex)
         {
@@ -189,13 +232,15 @@ public static class DocumentTextExtractor
         var sb = new StringBuilder();
         var truncated = false;
         using var zip = ZipFile.OpenRead(path);
+        var budget = new PreviewReadBudget();
+        EnsureEntryCount(zip);
         var doc = zip.GetEntry("word/document.xml");
         if (doc == null)
         {
             return new PreviewContent(PreviewFormat.Unsupported, "文档结构无法识别（word/document.xml 缺失）。", false);
         }
 
-        var xdoc = LoadEntry(doc);
+        var xdoc = LoadEntry(doc, budget);
         XNamespace w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
         var paragraphs = xdoc.Descendants(w + "p").Take(MaxParagraphs + 1).ToList();
         truncated = paragraphs.Count > MaxParagraphs;
@@ -222,6 +267,8 @@ public static class DocumentTextExtractor
         var sb = new StringBuilder();
         var truncated = false;
         using var zip = ZipFile.OpenRead(path);
+        var budget = new PreviewReadBudget();
+        EnsureEntryCount(zip);
 
         var slides = zip.Entries
             .Where(e => e.FullName.StartsWith("ppt/slides/slide", StringComparison.OrdinalIgnoreCase)
@@ -245,7 +292,7 @@ public static class DocumentTextExtractor
             index++;
             sb.AppendLine($"── 幻灯片 {index} ──");
 
-            var xdoc = LoadEntry(slide);
+            var xdoc = LoadEntry(slide, budget);
             XNamespace a = "http://schemas.openxmlformats.org/drawingml/2006/main";
             foreach (var p in xdoc.Descendants(a + "p"))
             {
@@ -278,6 +325,8 @@ public static class DocumentTextExtractor
         var sb = new StringBuilder();
         var truncated = false;
         using var zip = ZipFile.OpenRead(path);
+        var budget = new PreviewReadBudget();
+        EnsureEntryCount(zip);
 
         // 共享字符串表（t="s" 单元格引用）
         var shared = new List<string>();
@@ -285,19 +334,25 @@ public static class DocumentTextExtractor
         if (sstEntry != null)
         {
             XNamespace s = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
-            var sst = LoadEntry(sstEntry);
+            var sst = LoadEntry(sstEntry, budget);
             foreach (var si in sst.Descendants(s + "si"))
             {
+                if (shared.Count >= MaxSharedStrings)
+                {
+                    truncated = true;
+                    break;
+                }
                 shared.Add(string.Concat(si.Descendants(s + "t").Select(t => (string?)t.Value ?? string.Empty)));
             }
         }
 
-        var sheets = zip.Entries
+        var allSheets = zip.Entries
             .Where(e => e.FullName.StartsWith("xl/worksheets/sheet", StringComparison.OrdinalIgnoreCase)
                         && e.FullName.EndsWith(".xml", StringComparison.OrdinalIgnoreCase))
             .OrderBy(e => SlideNumber(e.FullName))
-            .Take(MaxSheets)
             .ToList();
+        if (allSheets.Count > MaxSheets) truncated = true;
+        var sheets = allSheets.Take(MaxSheets).ToList();
         if (sheets.Count == 0)
         {
             return new PreviewContent(PreviewFormat.Unsupported, "文档结构无法识别（未找到工作表）。", false);
@@ -308,7 +363,7 @@ public static class DocumentTextExtractor
             ct.ThrowIfCancellationRequested();
             if (sheets.Count > 1) sb.AppendLine($"══ 工作表 {s + 1} ══");
 
-            var xdoc = LoadEntry(sheets[s]);
+            var xdoc = LoadEntry(sheets[s], budget);
             XNamespace ns = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 
             // 行 → 限行列值
@@ -392,16 +447,19 @@ public static class DocumentTextExtractor
     /// PDF 文本抽取（零依赖文本模式）：定位内容流（Flate 压缩则解压），
     /// 解析 Tj/TJ/'/" 文本算子的括号字符串。无排版、可能不完整，但足以预览正文。
     /// </summary>
-    private static PreviewContent ExtractPdfText(string path)
+    private static PreviewContent ExtractPdfText(string path, CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var bytes = File.ReadAllBytes(path);
         var sb = new StringBuilder();
         var truncated = false;
+        var budget = new PreviewReadBudget();
 
         // 逐个 stream ... endstream 块尝试
         var pos = 0;
         while (true)
         {
+            ct.ThrowIfCancellationRequested();
             var start = IndexOf(bytes, "stream"u8, pos);
             if (start < 0) break;
             var dataStart = start + 6;
@@ -412,11 +470,12 @@ public static class DocumentTextExtractor
             if (end < 0) break;
 
             var raw = bytes.AsSpan(dataStart, end - dataStart);
-            var content = TryInflate(raw);
+            var content = TryInflate(raw, budget, ct);
 
             if (content != null)
             {
-                ExtractPdfTextOperators(content, sb);
+                ExtractPdfTextOperators(content, sb, ct);
+                ct.ThrowIfCancellationRequested();
             }
 
             if (sb.Length > MaxTextChars)
@@ -439,34 +498,52 @@ public static class DocumentTextExtractor
         return new PreviewContent(PreviewFormat.Pdf, text, truncated);
     }
 
-    private static byte[]? TryInflate(ReadOnlySpan<byte> raw)
+    private static byte[]? TryInflate(ReadOnlySpan<byte> raw, PreviewReadBudget budget, CancellationToken ct)
     {
         // zlib 流（PDF FlateDecode：0x78 开头常见）；失败视为未压缩原样返回
+        // 解压输出按 64KB 分块累计：超过本文件预算立即中止，绝不 CopyTo 出无界内存。
         try
         {
             using var input = new MemoryStream(raw.ToArray());
             using var z = new ZLibStream(input, CompressionMode.Decompress);
             using var output = new MemoryStream();
-            z.CopyTo(output);
+            var buffer = new byte[81920];
+            long written = 0;
+            var limit = Math.Min(budget.Remaining, MaxTotalDecompressedBytes);
+            while (true)
+            {
+                ct.ThrowIfCancellationRequested();
+                var n = z.Read(buffer, 0, buffer.Length);
+                if (n <= 0) break;
+                written += n;
+                if (written > limit) throw new PreviewLimitExceededException();
+                output.Write(buffer, 0, n);
+            }
+            budget.Charge(written);
             return output.ToArray();
         }
-        catch
+        catch (Exception ex) when (ex is InvalidDataException or IOException)
         {
+            // 非法/损坏的 zlib 流：沿用原逻辑按未压缩内容处理（预算在成功解压后才扣）。
             return raw.Length > 0 && raw[0] is not (byte)'<' ? raw.ToArray() : null;
         }
     }
 
     /// <summary>从内容流字节里抽 Tj/TJ/'/" 的括号字符串（含转义处理）</summary>
-    private static void ExtractPdfTextOperators(byte[] content, StringBuilder sb)
+    private static void ExtractPdfTextOperators(byte[] content, StringBuilder sb, CancellationToken ct)
     {
         var i = 0;
         var len = content.Length;
+        var checkCounter = 0;
         while (i < len)
         {
+            if ((checkCounter++ & 0x3FFF) == 0) ct.ThrowIfCancellationRequested();
+            if (sb.Length > MaxTextChars) return; // 单个内容流也不能先攒出无界字符串
+
             // 找 ( 字符串
             if (content[i] == (byte)'(')
             {
-                var text = ReadPdfString(content, ref i);
+                var text = ReadPdfString(content, ref i, Math.Max(0, MaxTextChars - sb.Length));
                 if (text.Length > 0)
                 {
                     // 后面紧跟 Tj/TJ/'/" 才是文本；粗略启发：全部收集（PDF 内容流中括号串多为文本）
@@ -485,7 +562,12 @@ public static class DocumentTextExtractor
                     try
                     {
                         var bytes = Convert.FromHexString(hex.Trim());
-                        sb.Append(Encoding.BigEndianUnicode.GetString(bytes));
+                        var maxBytes = Math.Max(0, (MaxTextChars - sb.Length) * 2);
+                        if (maxBytes > 0)
+                        {
+                            var take = Math.Min(bytes.Length, maxBytes) & ~1;
+                            sb.Append(Encoding.BigEndianUnicode.GetString(bytes, 0, take));
+                        }
                     }
                     catch
                     {
@@ -510,12 +592,17 @@ public static class DocumentTextExtractor
     }
 
     /// <summary>读取 PDF 字面字符串（处理 \( \) \\ \n \r \t 及八进制转义），i 停在右括号后</summary>
-    private static string ReadPdfString(byte[] content, ref int i)
+    private static string ReadPdfString(byte[] content, ref int i, int maxChars)
     {
         var sb = new StringBuilder();
         var depth = 1;
         i++; // 跳过 (
         var len = content.Length;
+        void Add(char ch)
+        {
+            if (sb.Length < maxChars) sb.Append(ch);
+        }
+
         while (i < len && depth > 0)
         {
             var b = content[i];
@@ -525,10 +612,10 @@ public static class DocumentTextExtractor
                 var e = (char)content[i];
                 switch (e)
                 {
-                    case 'n': sb.Append('\n'); break;
-                    case 'r': sb.Append('\r'); break;
-                    case 't': sb.Append('\t'); break;
-                    case '(': case ')': case '\\': sb.Append(e); break;
+                    case 'n': Add('\n'); break;
+                    case 'r': Add('\r'); break;
+                    case 't': Add('\t'); break;
+                    case '(': case ')': case '\\': Add(e); break;
                     default:
                         if (e is >= '0' and <= '7')
                         {
@@ -541,7 +628,7 @@ public static class DocumentTextExtractor
                                 val = val * 8 + (content[i] - '0');
                                 count++;
                             }
-                            sb.Append((char)val);
+                            Add((char)val);
                         }
                         break;
                 }
@@ -557,7 +644,7 @@ public static class DocumentTextExtractor
             }
             else if (b is < 0x80 or >= 0xC0) // 粗略跳过 UTF-8 首字节判定（PDF 文本串多为 PDFDocEncoding/ASCII）
             {
-                sb.Append((char)b);
+                Add((char)b);
             }
             i++;
         }
@@ -575,9 +662,59 @@ public static class DocumentTextExtractor
 
     // ───────────────────────── 公共 ─────────────────────────
 
-    private static XDocument LoadEntry(ZipArchiveEntry entry)
+    private static void EnsureEntryCount(ZipArchive archive)
     {
+        if (archive.Entries.Count > MaxZipEntries)
+            throw new PreviewLimitExceededException();
+    }
+
+    /// <summary>有界读取 ZIP 条目：deflate 炸弹在达到单条/累计字节预算时立刻停手。</summary>
+    private static byte[] ReadEntryBounded(ZipArchiveEntry entry, PreviewReadBudget budget)
+    {
+        var limit = Math.Min(MaxEntryBytes, budget.Remaining);
         using var stream = entry.Open();
-        return XDocument.Load(stream);
+        using var output = new MemoryStream();
+        var buffer = new byte[81920];
+        long total = 0;
+        while (true)
+        {
+            var n = stream.Read(buffer, 0, buffer.Length);
+            if (n <= 0) break;
+            total += n;
+            if (total > limit) throw new PreviewLimitExceededException();
+            output.Write(buffer, 0, n);
+        }
+        budget.Charge(total);
+        return output.ToArray();
+    }
+
+    /// <summary>
+    /// 先有界解压，再用受限 XmlReader 预扫节点数/深度，最后才允许 XDocument 装载。
+    /// 禁止 DTD 与外部解析器，避免 XXE；预算耗尽抛 PreviewLimitExceededException。
+    /// </summary>
+    private static XDocument LoadEntry(ZipArchiveEntry entry, PreviewReadBudget budget)
+    {
+        var bytes = ReadEntryBounded(entry, budget);
+        var settings = new XmlReaderSettings
+        {
+            DtdProcessing = DtdProcessing.Prohibit,
+            XmlResolver = null,
+            IgnoreComments = true,
+            IgnoreProcessingInstructions = true,
+            CloseInput = true
+        };
+
+        using (var probe = XmlReader.Create(new MemoryStream(bytes, writable: false), settings))
+        {
+            var nodes = 0;
+            while (probe.Read())
+            {
+                if (++nodes > MaxXmlNodes || probe.Depth > MaxXmlDepth)
+                    throw new PreviewLimitExceededException();
+            }
+        }
+
+        using var reader = XmlReader.Create(new MemoryStream(bytes, writable: false), settings);
+        return XDocument.Load(reader);
     }
 }

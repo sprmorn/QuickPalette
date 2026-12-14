@@ -86,6 +86,18 @@ public class FilterServiceTests
         Assert.False(service.ShouldFilter("cmd", @"C:\Windows\System32\cmd.exe"));
     }
 
+    [Fact]
+    public void Whitelist_Path_Uses_DirectoryBoundary()
+    {
+        var service = Service(s => s.Whitelist = new List<string> { @"C:\Apps\Tool" });
+
+        Assert.True(service.IsWhitelisted("x", @"C:\Apps\Tool\a.exe"));
+        Assert.True(service.IsWhitelisted("x", @"C:\APPS\TOOL\sub\a.exe")); // 路径大小写不敏感
+        Assert.False(service.IsWhitelisted("x", @"C:\Apps\Toolbox\a.exe"));  // 前缀相同但不是子目录
+        Assert.False(service.IsWhitelisted("x", @"C:\Apps\Tool-old\a.exe"));
+        Assert.False(service.IsWhitelisted("x", @"D:\C:\Apps\Tool\a.exe"));
+    }
+
     // ---------- 系统组件 ----------
 
     [Fact]
@@ -110,12 +122,14 @@ public class FilterServiceTests
     {
         var userStartMenu = new RawApp { Name = "微信", Path = @"C:\Users\a\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\WeChat\WeChat.lnk", SourceId = "StartMenu" };
         var desktop = new RawApp { Name = "微信", Path = @"C:\Users\a\Desktop\WeChat.lnk", SourceId = "Desktop" };
-        var samePathAgain = new RawApp { Name = "WeChat", Path = userStartMenu.Path, SourceId = "StartMenu" };
+        // 同路径的低优先级别名：显式低于用户级开始菜单，避免同分平局依赖输入顺序
+        var samePathAgain = new RawApp { Name = "WeChat", Path = userStartMenu.Path, SourceId = "Registry" };
 
         var result = Service().Deduplicate(new[] { desktop, samePathAgain, userStartMenu }).ToList();
 
         Assert.Single(result);
         Assert.Equal(userStartMenu.Path, result[0].Path);
+        Assert.Equal("微信", result[0].Name);
     }
 
     [Fact]
@@ -136,5 +150,30 @@ public class FilterServiceTests
         var b = new RawApp { Name = "A copy", Path = "", Aumid = "pkg.x!App", SourceId = "Uwp" };
 
         Assert.Single(Service().Deduplicate(new[] { a, b }));
+    }
+
+    [Fact]
+    public void Deduplicate_DroppedRecord_DoesNotPoison_OtherKeys()
+    {
+        // A 优先级最高先保留；B 与 A 同路径被丢弃，但 B 的 Name 不能因此占坑，
+        // 否则路径不同、恰与 B 同名的 C 会被误删（BUG-01 回归）。
+        var a = new RawApp
+        {
+            Name = "Alpha", Path = @"C:\Apps\a.exe", SourceId = "StartMenu"
+        };
+        var b = new RawApp
+        {
+            Name = "SharedName", Path = a.Path, SourceId = "Registry"
+        };
+        var c = new RawApp
+        {
+            Name = "SharedName", Path = @"D:\Apps\c.exe", SourceId = "Registry"
+        };
+
+        var result = Service().Deduplicate(new[] { a, b, c }).ToList();
+
+        Assert.Equal(2, result.Count);
+        Assert.Contains(result, x => x.Path == a.Path);
+        Assert.Contains(result, x => x.Path == c.Path);
     }
 }

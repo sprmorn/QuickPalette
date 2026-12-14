@@ -23,6 +23,15 @@ public sealed class ClipboardLinkMonitor : IDisposable
     private HwndSource? _source;
     private uint _lastSequence;
     private bool _suppressNext;
+    private bool _scanRunning;
+    private bool _rescanRequested;
+    private bool _started;
+
+    /// <summary>
+    /// 来源程序排除（由 LinkAssistantService 按设置提供）：在读取剪贴板内容之前调用，
+    /// 命中后本次变化完全不读取、不缓存附件、不做链接分类、不写历史。
+    /// </summary>
+    public Func<string?, bool>? IsSourceExcluded { get; set; }
 
     /// <summary>检出可识别链接（UI 线程回调）</summary>
     public event Action<LinkSuggestion>? LinkFound;
@@ -53,6 +62,7 @@ public sealed class ClipboardLinkMonitor : IDisposable
         _source = new HwndSource(parameters);
         _source.AddHook(WndProc);
         AddClipboardFormatListener(_source.Handle);
+        _started = true;
         _logger.Information("Clipboard link monitor started");
     }
 
@@ -73,9 +83,35 @@ public sealed class ClipboardLinkMonitor : IDisposable
 
     private async void ScanClipboardAsync()
     {
+        // 通知合并：扫描/重试期间再有 WM_CLIPBOARDUPDATE 只置一个重扫标记，
+        // 等当前扫描结束再补扫一次（避免多个 async void 同时读剪贴板、重复记录）。
+        if (_scanRunning)
+        {
+            _rescanRequested = true;
+            return;
+        }
+
+        _scanRunning = true;
+        try
+        {
+            do
+            {
+                _rescanRequested = false;
+                await ScanClipboardCoreAsync();
+            } while (_rescanRequested);
+        }
+        finally
+        {
+            _scanRunning = false;
+        }
+    }
+
+    private async Task ScanClipboardCoreAsync()
+    {
         try
         {
             await Task.Delay(120).ConfigureAwait(true);
+            if (!_started) return; // 延迟期间监听被停用/销毁，迟到通知不再处理
 
             var sequence = GetClipboardSequenceNumber();
             if (sequence == 0 || sequence == _lastSequence)
@@ -92,16 +128,24 @@ public sealed class ClipboardLinkMonitor : IDisposable
                 return;
             }
 
-            var text = ReadClipboardText();
+            // 来源排除必须在读内容之前：被排除程序的剪贴板内容完全不读取、不缓存、不分类。
+            var source = GetClipboardOwnerName();
+            if (IsSourceExcluded?.Invoke(source) == true)
+            {
+                _logger.Debug("Clipboard change skipped (source excluded): {Source}", source);
+                return;
+            }
+
+            var text = await ReadClipboardTextAsync();
             IReadOnlyList<string>? files = null;
             byte[]? imagePng = null;
             if (string.IsNullOrWhiteSpace(text))
             {
                 // 无文本：尝试文件复制（CF_HDROP），再尝试图片
-                files = ReadClipboardFiles();
+                files = await ReadClipboardFilesAsync();
                 if (files == null || files.Count == 0)
                 {
-                    imagePng = ReadClipboardImagePng();
+                    imagePng = await ReadClipboardImagePngAsync();
                 }
             }
 
@@ -115,7 +159,7 @@ public sealed class ClipboardLinkMonitor : IDisposable
             ClipboardAttachment.Record(text, files);
 
             // 剪贴板历史：文字/文件/图片 + 来源程序（UI 线程）
-            ContentRecorded?.Invoke(text, files, imagePng, GetClipboardOwnerName());
+            ContentRecorded?.Invoke(text, files, imagePng, source);
 
             if (string.IsNullOrWhiteSpace(text))
             {
@@ -138,8 +182,8 @@ public sealed class ClipboardLinkMonitor : IDisposable
         }
     }
 
-    /// <summary>读取剪贴板文本（占用时短暂重试）</summary>
-    private static string? ReadClipboardText()
+    /// <summary>读取剪贴板文本（占用时短暂异步重试，不阻塞 UI 线程）</summary>
+    private static async Task<string?> ReadClipboardTextAsync()
     {
         for (var i = 0; i < RetryCount; i++)
         {
@@ -149,7 +193,7 @@ public sealed class ClipboardLinkMonitor : IDisposable
             }
             catch
             {
-                Thread.Sleep(30);
+                await Task.Delay(30);
             }
         }
 
@@ -157,7 +201,7 @@ public sealed class ClipboardLinkMonitor : IDisposable
     }
 
     /// <summary>读取剪贴板文件列表（CF_HDROP）</summary>
-    private static IReadOnlyList<string>? ReadClipboardFiles()
+    private static async Task<IReadOnlyList<string>?> ReadClipboardFilesAsync()
     {
         for (var i = 0; i < RetryCount; i++)
         {
@@ -173,7 +217,7 @@ public sealed class ClipboardLinkMonitor : IDisposable
             }
             catch
             {
-                Thread.Sleep(30);
+                await Task.Delay(30);
             }
         }
 
@@ -181,7 +225,7 @@ public sealed class ClipboardLinkMonitor : IDisposable
     }
 
     /// <summary>读取剪贴板图片 → PNG 字节（历史缩略图用）</summary>
-    private static byte[]? ReadClipboardImagePng()
+    private static async Task<byte[]?> ReadClipboardImagePngAsync()
     {
         for (var i = 0; i < RetryCount; i++)
         {
@@ -206,7 +250,7 @@ public sealed class ClipboardLinkMonitor : IDisposable
             }
             catch
             {
-                Thread.Sleep(30);
+                await Task.Delay(30);
             }
         }
 
@@ -245,8 +289,10 @@ public sealed class ClipboardLinkMonitor : IDisposable
     [DllImport("user32.dll")]
     private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
 
-    public void Dispose()
+    /// <summary>停止监听（保留事件订阅与排除谓词，之后可再次 Start 重新挂监听）。</summary>
+    public void Stop()
     {
+        _started = false;
         try
         {
             if (_source != null)
@@ -262,6 +308,8 @@ public sealed class ClipboardLinkMonitor : IDisposable
             // 释放失败不影响退出
         }
     }
+
+    public void Dispose() => Stop();
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]

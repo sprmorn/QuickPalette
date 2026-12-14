@@ -16,6 +16,42 @@ public static partial class PageSchemeExtractor
         "rustdesk://", "orpheus://", "qqmusic://", "kugou://", "steam://"
     };
 
+    private static readonly string[] KnownSchemeNames = KnownSchemes
+        .Select(static s => s.TrimEnd(':', '/'))
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .ToArray();
+
+    /// <summary>
+    /// 严格校验客户端协议 URI（用于 HTTP 重定向 / 智能直跳结果落地前再校验）：
+    /// 必须是绝对 URI、scheme 在 KnownSchemes 白名单内、不含控制字符。
+    /// file / javascript / ms-msdt / 未知自定义协议一律拒绝。
+    /// </summary>
+    public static bool IsKnownSchemeUri(string? uri)
+    {
+        if (string.IsNullOrWhiteSpace(uri)) return false;
+        foreach (var ch in uri)
+        {
+            if (char.IsControl(ch)) return false;
+        }
+
+        if (!Uri.TryCreate(uri, UriKind.Absolute, out var parsed)) return false;
+        var scheme = parsed.Scheme;
+        if (scheme.Length == 0) return false;
+
+        foreach (var known in KnownSchemeNames)
+        {
+            if (scheme.Equals(known, StringComparison.OrdinalIgnoreCase)) return true;
+            // teamviewer 系列有 teamviewer10:// 等版本前缀（沿用 Extract 的前缀规则）
+            if (known.Equals("teamviewer", StringComparison.OrdinalIgnoreCase) &&
+                scheme.StartsWith("teamviewer", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>任意协议 URI 提取</summary>
     [GeneratedRegex(@"[a-zA-Z][a-zA-Z0-9+.\-]+://[^\s""'<>\\\)]+", RegexOptions.IgnoreCase)]
     private static partial Regex SchemeRegex();

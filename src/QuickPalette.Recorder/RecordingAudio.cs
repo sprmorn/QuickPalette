@@ -13,15 +13,46 @@ public sealed class RecordingAudio : IDisposable
     public const int TargetRate = 48000;
 
     private readonly object _sync = new();
-    private readonly BufferedWaveProvider? _micBuffer;
-    private readonly BufferedWaveProvider? _loopBuffer;
-    private readonly SourceAdapter? _micAdapter;
-    private readonly SourceAdapter? _loopAdapter;
+    private BufferedWaveProvider? _micBuffer;
+    private BufferedWaveProvider? _loopBuffer;
+    private SourceAdapter? _micAdapter;
+    private SourceAdapter? _loopAdapter;
     private WasapiCapture? _mic;
     private WasapiLoopbackCapture? _loop;
+    private volatile bool _micEnabled;
+    private volatile bool _loopbackEnabled;
 
-    public bool MicEnabled { get; set; }
-    public bool LoopbackEnabled { get; set; }
+    /// <summary>按需启停：关闭时释放采集设备（不占用麦克风/输出回环）；录制中再打开按需启动。</summary>
+    public bool MicEnabled
+    {
+        get => _micEnabled;
+        set
+        {
+            lock (_sync)
+            {
+                if (_micEnabled == value) return;
+                _micEnabled = value;
+                if (value) StartMicSource();
+                else StopMicSource();
+            }
+        }
+    }
+
+    /// <summary>按需启停：关闭时不创建 WASAPI 回环采集，避免无谓占用音频设备。</summary>
+    public bool LoopbackEnabled
+    {
+        get => _loopbackEnabled;
+        set
+        {
+            lock (_sync)
+            {
+                if (_loopbackEnabled == value) return;
+                _loopbackEnabled = value;
+                if (value) StartLoopbackSource();
+                else StopLoopbackSource();
+            }
+        }
+    }
 
     public bool MicAvailable => _micAdapter != null;
     public bool LoopbackAvailable => _loopAdapter != null;
@@ -31,16 +62,20 @@ public sealed class RecordingAudio : IDisposable
 
     public RecordingAudio(bool micEnabled, bool loopbackEnabled)
     {
+        // 两个属性只在为 true 时创建设备/启动采集；都关闭时整个录制不碰音频设备。
         MicEnabled = micEnabled;
         LoopbackEnabled = loopbackEnabled;
+    }
 
+    private void StartLoopbackSource()
+    {
+        WasapiLoopbackCapture? loop = null;
         try
         {
-            _loop = new WasapiLoopbackCapture();
-            System.Diagnostics.Trace.TraceInformation($"Loopback fmt: {_loop.WaveFormat}");
-            _loopBuffer = new BufferedWaveProvider(_loop.WaveFormat) { DiscardOnBufferOverflow = true };
-            var capturedLoop = _loop;
-            var loopBuffer = _loopBuffer;
+            loop = new WasapiLoopbackCapture();
+            System.Diagnostics.Trace.TraceInformation($"Loopback fmt: {loop.WaveFormat}");
+            var loopBuffer = new BufferedWaveProvider(loop.WaveFormat) { DiscardOnBufferOverflow = true };
+            var capturedLoop = loop;
             capturedLoop.DataAvailable += (_, e) =>
             {
                 if (Environment.GetEnvironmentVariable("QP_PCM_DUMP") != null)
@@ -51,29 +86,64 @@ public sealed class RecordingAudio : IDisposable
                 loopBuffer.AddSamples(e.Buffer, 0, e.BytesRecorded);
             };
             capturedLoop.StartRecording();
+            _loop = loop;
+            _loopBuffer = loopBuffer;
             _loopAdapter = new SourceAdapter(loopBuffer);
         }
         catch (Exception ex)
         {
             _loop = null; // 无输出设备等环境：仅录麦克风/静音
+            _loopBuffer = null;
+            _loopAdapter = null;
+            try { loop?.StopRecording(); } catch { /* 启动失败兜底 */ }
+            try { loop?.Dispose(); } catch { /* 启动失败兜底 */ }
             System.Diagnostics.Trace.TraceWarning("Loopback init failed: {0}", ex);
         }
+    }
 
+    private void StartMicSource()
+    {
+        WasapiCapture? mic = null;
         try
         {
-            _mic = new WasapiCapture();
-            _micBuffer = new BufferedWaveProvider(_mic.WaveFormat) { DiscardOnBufferOverflow = true };
-            var capturedMic = _mic;
-            var micBuffer = _micBuffer;
+            mic = new WasapiCapture();
+            var micBuffer = new BufferedWaveProvider(mic.WaveFormat) { DiscardOnBufferOverflow = true };
+            var capturedMic = mic;
             capturedMic.DataAvailable += (_, e) => micBuffer.AddSamples(e.Buffer, 0, e.BytesRecorded);
             capturedMic.StartRecording();
+            _mic = mic;
+            _micBuffer = micBuffer;
             _micAdapter = new SourceAdapter(micBuffer);
         }
         catch (Exception ex)
         {
             _mic = null; // 无麦克风/未授权：仅录内录
+            _micBuffer = null;
+            _micAdapter = null;
+            try { mic?.StopRecording(); } catch { /* 启动失败兜底 */ }
+            try { mic?.Dispose(); } catch { /* 启动失败兜底 */ }
             System.Diagnostics.Trace.TraceWarning("Mic init failed: {0}", ex);
         }
+    }
+
+    private void StopMicSource()
+    {
+        var mic = _mic;
+        _mic = null;
+        _micBuffer = null;
+        _micAdapter = null;
+        try { mic?.StopRecording(); } catch { /* 设备已拔出等，忽略 */ }
+        try { mic?.Dispose(); } catch { /* 忽略 */ }
+    }
+
+    private void StopLoopbackSource()
+    {
+        var loop = _loop;
+        _loop = null;
+        _loopBuffer = null;
+        _loopAdapter = null;
+        try { loop?.StopRecording(); } catch { /* 设备已移除等，忽略 */ }
+        try { loop?.Dispose(); } catch { /* 忽略 */ }
     }
 
     /// <summary>
@@ -260,8 +330,10 @@ public sealed class RecordingAudio : IDisposable
 
         lock (_sync)
         {
-            micActive = MicEnabled && _micAdapter != null;
-            loopActive = LoopbackEnabled && _loopAdapter != null;
+            var micAdapter = _micAdapter;
+            var loopAdapter = _loopAdapter;
+            micActive = MicEnabled && micAdapter != null;
+            loopActive = LoopbackEnabled && loopAdapter != null;
             if (!micActive && !loopActive)
             {
                 return 0;
@@ -269,12 +341,12 @@ public sealed class RecordingAudio : IDisposable
 
             if (micActive)
             {
-                micN = _micAdapter.Pull(micBuf, frames);
+                micN = micAdapter!.Pull(micBuf, frames);
             }
 
             if (loopActive)
             {
-                loopN = _loopAdapter.Pull(loopBuf, frames);
+                loopN = loopAdapter!.Pull(loopBuf, frames);
             }
         }
 
@@ -323,16 +395,12 @@ public sealed class RecordingAudio : IDisposable
 
     public void Dispose()
     {
-        try
+        lock (_sync)
         {
-            _mic?.StopRecording();
-            _mic?.Dispose();
-            _loop?.StopRecording();
-            _loop?.Dispose();
-        }
-        catch
-        {
-            // 释放失败不影响退出
+            _micEnabled = false;
+            _loopbackEnabled = false;
+            StopMicSource();
+            StopLoopbackSource();
         }
     }
 }

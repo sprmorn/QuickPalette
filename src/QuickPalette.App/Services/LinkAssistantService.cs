@@ -26,6 +26,8 @@ public sealed class LinkAssistantService : IDisposable
     {
         _logger = logger;
         _monitor = new ClipboardLinkMonitor(logger);
+        // 来源排除在读取剪贴板内容之前执行：排除后不缓存附件、不分类链接、不写历史。
+        _monitor.IsSourceExcluded = IsSourceExcluded;
         _monitor.LinkFound += OnLinkFound;
         _monitor.ContentRecorded += (text, files, imagePng, source) => ContentRecorded?.Invoke(text, files, imagePng, source);
     }
@@ -38,9 +40,21 @@ public sealed class LinkAssistantService : IDisposable
         {
             _monitor.Start();
         }
+        else
+        {
+            _monitor.Stop();
+        }
     }
 
     public void UpdateSettings(Settings settings) => _settings = settings ?? _settings;
+
+    private bool IsSourceExcluded(string? source)
+    {
+        if (string.IsNullOrWhiteSpace(source)) return false;
+        var programs = _settings.ClipboardExcludePrograms;
+        if (programs is null || programs.Count == 0) return false;
+        return programs.Any(p => string.Equals(p?.Trim(), source, StringComparison.OrdinalIgnoreCase));
+    }
 
     private void OnLinkFound(LinkSuggestion suggestion)
     {
@@ -92,10 +106,20 @@ public sealed class LinkAssistantService : IDisposable
             {
                 // 极值兜底：最多再等 2s，还没结果就走浏览器
                 var done = await Task.WhenAny(pending, Task.Delay(2000));
-                if (done == pending && !string.IsNullOrEmpty(pending.Result))
+                var resolved = done == pending ? pending.Result : null;
+                if (!string.IsNullOrEmpty(resolved))
                 {
-                    uri = pending.Result!;
-                    _logger.Information("Smart jump to scheme: {Uri}", uri);
+                    // 结果落地前再校验一次：只接受已知客户端协议且本机确实注册了该协议，
+                    // 否则保留原 http(s) 链接回退浏览器（纵深防御，防解析器回归带进危险 scheme）。
+                    if (PageSchemeExtractor.IsKnownSchemeUri(resolved) && LinkLauncher.CanLaunch(resolved))
+                    {
+                        uri = resolved!;
+                        _logger.Information("Smart jump to scheme: {Uri}", uri);
+                    }
+                    else
+                    {
+                        _logger.Information("Smart jump result rejected, fallback to browser: {Uri}", resolved);
+                    }
                 }
                 else
                 {
@@ -189,6 +213,9 @@ public sealed class LinkAssistantService : IDisposable
         _recent[suggestion.LaunchUri] = now;
         return false;
     }
+
+    /// <summary>暂停监听但保留事件接线，之后设置里重新启用可恢复（无需重建服务）。</summary>
+    public void Stop() => _monitor.Stop();
 
     public void Dispose() => _monitor.Dispose();
 }

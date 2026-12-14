@@ -14,7 +14,7 @@ public sealed class ScreenshotOcrService
     private readonly Serilog.ILogger _logger;
     private readonly WindowsOcrEngine _windows = new();
     private readonly PaddleOcrEngine _paddle = new();
-    private readonly object _paddleGate = new();
+    private readonly SemaphoreSlim _paddleGate = new(1, 1);
 
     public ScreenshotOcrService(Serilog.ILogger logger)
     {
@@ -57,6 +57,13 @@ public sealed class ScreenshotOcrService
     /// <summary>识别已捕获图像（先捕获后弹窗，避免把自己弹出的面板截进识别区）</summary>
     public async Task<OcrTextResult> RecognizeAsync(byte[] bgra, int w, int h, string engineMode = "auto", CancellationToken ct = default)
     {
+        // 新引擎首次 InitModels 是同步重活；整个识别（放大/Paddle 初始化/推理）放线程池，
+        // 让 UI 的 await 立刻让出，不再卡住截图结果窗/主界面。
+        return await Task.Run(() => RecognizeCoreAsync(bgra, w, h, engineMode, ct), ct);
+    }
+
+    private async Task<OcrTextResult> RecognizeCoreAsync(byte[] bgra, int w, int h, string engineMode, CancellationToken ct)
+    {
         // 小字放大 2x（Text-Grab 经验：提升小字号识别率）
         if (w < 480 && h < 480)
         {
@@ -90,18 +97,27 @@ public sealed class ScreenshotOcrService
 
     private async Task<OcrTextResult> PaddleSafeAsync(byte[] bgra, int w, int h, CancellationToken ct)
     {
+        await _paddleGate.WaitAsync(ct);
         try
         {
             return await _paddle.RecognizeAsync(bgra, w, h, ct);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
         }
         catch (Exception ex)
         {
             _logger.Warning(ex, "PaddleOCR failed");
             return OcrTextResult.Empty(_paddle.Name, TimeSpan.Zero);
         }
+        finally
+        {
+            _paddleGate.Release();
+        }
     }
 
-    /// <summary>双线性放大 2 倍（小字识别前预处理）</summary>
+    /// <summary>最近邻放大 2 倍（小字识别前预处理；整数坐标复制像素，非双线性插值）</summary>
     private static (byte[] Bgra, int W, int H) Upscale2x(byte[] bgra, int w, int h)
     {
         var w2 = w * 2;
