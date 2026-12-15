@@ -1,6 +1,6 @@
 # AI 0.5 打磨 + AI 0.6 单文档助手验收说明
 
-版本：**2.12.0.564**
+版本：**2.12.0.564**；补充 **2.13.0.564**：AI 找文件结果单击预览。
 
 本轮依据 ChatGPT 评审逐项评估后的结论实施：只做低风险打磨和单文档助手；不采用 Provider 工厂、统一任务接口、多轮会话、统一意图路由、工作记忆和语义搜索产品化。
 
@@ -64,3 +64,9 @@
   - `--ai-document-shot`：用临时 Markdown 文件验证提取（69 字）与 AI 文档窗口 Markdown 渲染；
   - `--preview-ai-button-shot`：预览窗口标题栏显示「AI 解读」按钮。
 - 真实 DeepSeek 验证：`--ai-filefind-model-shot` 用「关于数据库设计的文档」跑通严格 JSON 解析（状态：DeepSeek 解析）；`--ai-document-model-shot` 用临时 Markdown 文档真实发送「总结全文」，状态为「已完成」并返回 Markdown 摘要/要点（截图 `%TEMP%\qp_ai_document_model_shot.png`）。DeepSeek 的协议/超时/取消/错误映射已有测试。
+
+## 四、补充：AI 找文件结果单击预览（2.13.0.564）
+
+- `AiFileSearchWindow` 结果行单击时调用与主界面相同的 `PreviewWindow`（窗口放在 AI 找文件窗口旁）；支持 `DocumentTextExtractor` 可预览的文档或系统注册了预览处理器的文件，目录和不可预览类型会收起旧预览。
+- 双击仍打开文件，右键菜单仍保留；窗口关闭或失焦到其他应用时收起预览；点击回 AI 找文件窗口时保留预览。文件搜索窗口/预览窗口都带 Topmost/失焦保护，行为与主面板预览一致。
+- 验证钩子 `--ai-filefind-preview-shot`：用真实临时 Markdown 文件构造结果，调用与单击相同的 `ShowPreviewForHit`，实际生成预览窗口并提取显示正文；截图 `%TEMP%\qp_ai_filefind_preview_window_shot.png` 与 `%TEMP%\qp_ai_filefind_preview_shot.png`。本次未新增自动化测试，总数仍为 564。

@@ -1074,6 +1074,66 @@ public partial class App : System.Windows.Application
                 });
             }
 
+            // 测试/验收入口：--ai-filefind-preview-shot 用真实临时 Markdown 文件验证结果单击预览窗
+            if (aiShotArgs.Any(a => a.Equals("--ai-filefind-preview-shot", StringComparison.OrdinalIgnoreCase)))
+            {
+                _ = Dispatcher.InvokeAsync(async () =>
+                {
+                    var tempDir = Path.Combine(Path.GetTempPath(), "qp-ai-filefind-preview-" + Guid.NewGuid().ToString("N"));
+                    AiFileSearchWindow? win = null;
+                    try
+                    {
+                        await Task.Delay(1200);
+                        if (_aiChatService == null) throw new InvalidOperationException("AI service not initialized");
+                        if (_fileSearchManager == null) throw new InvalidOperationException("File search not initialized");
+                        Directory.CreateDirectory(tempDir);
+                        var samplePath = Path.Combine(tempDir, "备份说明.md");
+                        await File.WriteAllTextAsync(samplePath,
+                            "# 夜间备份说明\n\n每天凌晨两点把数据库压缩归档到独立硬盘。\n\n- 保留最近十天的快照\n");
+                        var engine = new Domain.Services.FileSearchEngine();
+                        engine.LoadRaw(new[]
+                        {
+                            new Domain.Models.RawEntry("备份说明.md", 0, 101, 5, DateTime.UtcNow.Ticks, false)
+                        }, new[] { tempDir + "\\" });
+                        var query = new Domain.Models.FileMetadataQuery
+                        {
+                            NameKeywords = new[] { "备份" },
+                            Extensions = new[] { ".md" }
+                        };
+                        var hits = engine.SearchMetadata(query, 20);
+                        win = new AiFileSearchWindow(_aiChatService, _fileSearchManager, "");
+                        win.Show();
+                        win.ShowPreviewForTest(
+                            "备份 md", hits,
+                            "筛选：文件名含「备份」 · 类型 MD",
+                            "本地规则解析（未调用 DeepSeek） · 找到 " + hits.Count + " 条",
+                            query);
+                        win.ShowPreviewForTest(hits[0].Entry);
+                        await Task.Delay(1700);
+                        CaptureSettingsPage(win, "qp_ai_filefind_preview_shot.png");
+                        if (win.PreviewWindowForTest is { } preview)
+                        {
+                            CaptureSettingsPage(preview, "qp_ai_filefind_preview_window_shot.png");
+                            _logger?.Information("ai-filefind-preview-shot saved; preview={Preview}", preview.Title);
+                        }
+                        else
+                        {
+                            _logger?.Warning("ai-filefind-preview-shot: preview window was not created");
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger?.Warning(ex, "ai-filefind-preview-shot failed");
+                    }
+                    finally
+                    {
+                        try { win?.Close(); } catch { /* 忽略 */ }
+                        try { Directory.Delete(tempDir, recursive: true); } catch { /* 忽略清理失败 */ }
+                        Shutdown();
+                    }
+                });
+            }
+
             // 测试/验收入口：--ai-document-shot 用临时 Markdown 文件验证单文档提取与窗口渲染（不发起网络请求）
             if (aiShotArgs.Any(a => a.Equals("--ai-document-shot", StringComparison.OrdinalIgnoreCase)))
             {

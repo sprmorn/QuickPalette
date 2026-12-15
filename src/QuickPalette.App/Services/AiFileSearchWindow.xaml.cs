@@ -3,14 +3,17 @@ namespace QuickPalette.App.Services;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using QuickPalette.AI;
 using QuickPalette.App.Screenshot;
 using QuickPalette.Domain.Models;
 using QuickPalette.Domain.Services;
+using QuickPalette.Infrastructure.Preview;
 
 /// <summary>
 /// 第四阶段：自然语言找文件（仅本地文件元数据）。
@@ -27,6 +30,7 @@ public partial class AiFileSearchWindow : Window
     private readonly AiChatService _aiChatService;
     private readonly FileSearchManager _fileSearchManager;
     private readonly IReadOnlyDictionary<string, string> _folderAliases;
+    private PreviewWindow? _previewWindow;
     private CancellationTokenSource? _requestCts;
     private bool _busy;
     private bool _closed;
@@ -53,7 +57,17 @@ public partial class AiFileSearchWindow : Window
         {
             _closed = true;
             _requestCts?.Cancel();
+            try
+            {
+                _previewWindow?.HidePreview();
+                _previewWindow?.Close();
+            }
+            catch
+            {
+                // 窗口已释放等
+            }
         };
+        Deactivated += (_, _) => Dispatcher.BeginInvoke(new Action(OnFileWindowDeactivated));
     }
 
     private static IReadOnlyDictionary<string, string> BuildFolderAliases()
@@ -422,7 +436,94 @@ public partial class AiFileSearchWindow : Window
         return parts.Count == 0 ? "无" : string.Join(" · ", parts);
     }
 
-    private void ClearResults() => ResultsHost.Children.Clear();
+    private void ClearResults()
+    {
+        HidePreviewWindow();
+        ResultsHost.Children.Clear();
+    }
+
+    private void HidePreviewWindow() => _previewWindow?.HidePreview();
+
+    /// <summary>
+    /// 复用主界面同一套 PreviewWindow：单击文档结果在文件搜索窗旁显示预览，
+    /// 与主面板一样支持文本/Office/PDF（系统处理器优先，失败回落文本抽取）。
+    /// </summary>
+    private void ShowPreviewForHit(FileEntry entry)
+    {
+        try
+        {
+            if (entry.IsDirectory)
+            {
+                HidePreviewWindow();
+                return;
+            }
+            var ext = Path.GetExtension(entry.Path);
+            if (!DocumentTextExtractor.IsSupported(ext) && PreviewHandlerResolver.Shared.Find(ext) is null)
+            {
+                HidePreviewWindow();
+                return;
+            }
+            if (_previewWindow is null)
+            {
+                _previewWindow = new PreviewWindow();
+                _previewWindow.SetDeactivatedHandler(OnPreviewDeactivatedToOutside);
+            }
+            _previewWindow.ShowPreview(entry.Path, entry.Name, TypeLabelFor(entry.Path), this);
+        }
+        catch (Exception ex)
+        {
+            Serilog.Log.Warning(ex, "AI file search preview failed");
+        }
+    }
+
+    private static string TypeLabelFor(string path) => Path.GetExtension(path).ToLowerInvariant() switch
+    {
+        ".pdf" => "PDF",
+        ".md" or ".markdown" => "Markdown",
+        ".docx" => "Word",
+        ".xlsx" => "Excel",
+        ".pptx" => "PPT",
+        ".txt" => "文本",
+        ".log" => "日志",
+        ".csv" => "CSV",
+        _ => Path.GetExtension(path).TrimStart('.').ToUpperInvariant()
+    };
+
+    private void OnFileWindowDeactivated()
+    {
+        if (_closed || IsActive || _previewWindow is null) return;
+        if (_previewWindow.IsActive) return;
+        var root = GetForegroundRoot();
+        if (root == new WindowInteropHelper(this).Handle) return;
+        if (root == new WindowInteropHelper(_previewWindow).Handle) return;
+        _previewWindow.HidePreview();
+    }
+
+    private void OnPreviewDeactivatedToOutside()
+    {
+        if (_closed || IsActive || _previewWindow is null) return;
+        var root = GetForegroundRoot();
+        if (root == new WindowInteropHelper(this).Handle) return;
+        if (root == new WindowInteropHelper(_previewWindow).Handle) return;
+        _previewWindow.HidePreview();
+    }
+
+    private static IntPtr GetForegroundRoot()
+    {
+        var foreground = GetForegroundWindow();
+        return foreground == IntPtr.Zero ? IntPtr.Zero : GetAncestor(foreground, 2);
+    }
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);
+
+    /// <summary>截图验收钩子用：模拟单击某条合成结果，显示真实的预览窗口。</summary>
+    internal void ShowPreviewForTest(FileEntry entry) => ShowPreviewForHit(entry);
+
+    internal PreviewWindow? PreviewWindowForTest => _previewWindow;
 
     private void AddEmptyHint()
     {
@@ -487,9 +588,16 @@ public partial class AiFileSearchWindow : Window
             row.MouseLeave += (_, _) => row.Background = rowBrush;
             row.MouseLeftButtonDown += (_, e) =>
             {
-                if (e.ClickCount != 2) return;
-                e.Handled = true;
-                OpenPath(path);
+                if (e.ClickCount == 1)
+                {
+                    ShowPreviewForHit(entry);
+                    return;
+                }
+                if (e.ClickCount == 2)
+                {
+                    e.Handled = true;
+                    OpenPath(path);
+                }
             };
 
             var menu = new ContextMenu();
