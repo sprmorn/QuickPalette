@@ -1,0 +1,421 @@
+namespace QuickPalette.App.Services;
+
+using System.Diagnostics;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using QuickPalette.AI;
+using QuickPalette.App.Screenshot;
+using QuickPalette.Domain.Models;
+using QuickPalette.Domain.Services;
+
+/// <summary>
+/// 第四阶段：自然语言找文件（仅本地文件元数据）。
+/// 常用时间/类型/目录短语走本地规则，复杂描述才让 DeepSeek 转成 JSON 筛选条件；
+/// 命中列表始终由本地 USN 索引返回。模型不生成文件名、不读内容；不支持按大小/内容搜索。
+/// </summary>
+public partial class AiFileSearchWindow : Window
+{
+    private const int MaxResults = 200;
+    private readonly AiChatService _aiChatService;
+    private readonly FileSearchManager _fileSearchManager;
+    private readonly IReadOnlyDictionary<string, string> _folderAliases;
+    private CancellationTokenSource? _requestCts;
+    private bool _busy;
+    private bool _closed;
+    private bool _autoSearchStarted;
+
+    public AiFileSearchWindow(AiChatService aiChatService, FileSearchManager fileSearchManager, string initialQuery)
+    {
+        _aiChatService = aiChatService;
+        _fileSearchManager = fileSearchManager;
+        _folderAliases = BuildFolderAliases();
+        InitializeComponent();
+        TitleIconHost.Content = ToolbarIcons.Create("nav-ai", 18);
+        var q = (initialQuery ?? string.Empty).Trim();
+        QueryBox.Text = q.Length > 500 ? q[..500] : q;
+
+        Loaded += (_, _) =>
+        {
+            QueryBox.Focus();
+            if (_autoSearchStarted || QueryBox.Text.Trim().Length == 0) return;
+            _autoSearchStarted = true;
+            _ = RunSearchAsync();
+        };
+        Closed += (_, _) =>
+        {
+            _closed = true;
+            _requestCts?.Cancel();
+        };
+    }
+
+    private static IReadOnlyDictionary<string, string> BuildFolderAliases()
+    {
+        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            Add("下载", Path.Combine(home, "Downloads"));
+            Add("桌面", Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory));
+            Add("文档", Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments));
+            Add("图片", Environment.GetFolderPath(Environment.SpecialFolder.MyPictures));
+            Add("音乐", Environment.GetFolderPath(Environment.SpecialFolder.MyMusic));
+            Add("视频", Environment.GetFolderPath(Environment.SpecialFolder.MyVideos));
+        }
+        catch
+        {
+            // 取不到已知目录时仍可使用盘符/类型/时间筛选
+        }
+        return result;
+
+        void Add(string name, string? path)
+        {
+            if (!string.IsNullOrWhiteSpace(path)) result[name] = path;
+        }
+    }
+
+    private async void SearchButton_Click(object sender, RoutedEventArgs e) => await RunSearchAsync();
+
+    private void QueryBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter) return;
+        e.Handled = true;
+        if (!_busy) _ = RunSearchAsync();
+    }
+
+    private void Cancel_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            _requestCts?.Cancel();
+            StatusText.Text = "正在取消…";
+        }
+        catch
+        {
+            // 已结束
+        }
+    }
+
+    private void SetBusy(bool busy)
+    {
+        _busy = busy;
+        SearchButton.IsEnabled = !busy;
+        QueryBox.IsEnabled = !busy;
+        CancelButton.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private async Task RunSearchAsync()
+    {
+        if (_busy) return;
+        var raw = QueryBox.Text.Trim();
+        if (raw.Length == 0)
+        {
+            StatusText.Text = "请输入想找的文件，例如「上周改过的 pdf 报告」。";
+            QueryBox.Focus();
+            return;
+        }
+
+        _requestCts?.Dispose();
+        var cts = new CancellationTokenSource();
+        _requestCts = cts;
+        SetBusy(true);
+        ClearResults();
+        FilterSummaryText.Text = "筛选：正在解析…";
+        StatusText.Text = "正在理解查询…";
+
+        try
+        {
+            var local = FileQueryLocalParser.Parse(raw, DateTime.Now, _folderAliases);
+            if (local.SizeUnsupported)
+            {
+                FilterSummaryText.Text = "筛选：未执行（当前索引不含文件大小）";
+                StatusText.Text = "当前文件索引不包含文件大小，无法按大小筛选。请改用文件名、类型、时间或目录。";
+                return;
+            }
+
+            FileMetadataQuery query;
+            string mode;
+            if (local.Confident && local.Query is not null)
+            {
+                query = local.Query;
+                mode = "本地规则解析（未调用 DeepSeek）";
+            }
+            else
+            {
+                StatusText.Text = "正在让 DeepSeek 理解查询…";
+                var response = await _aiChatService.CompleteFileQueryAsync(
+                    raw, DateTimeOffset.Now, _folderAliases, cts.Token);
+                cts.Token.ThrowIfCancellationRequested();
+
+                if (response is { Success: true })
+                {
+                    var parsed = FileQueryJsonParser.Parse(response.Content);
+                    if (parsed.Query is not null)
+                    {
+                        // 模型只收到目录别名，不收到真实用户目录；真实路径仅在本机映射。
+                        query = ResolveFolderAlias(parsed.Query);
+                        mode = "DeepSeek 解析";
+                    }
+                    else if (parsed.Unsupported)
+                    {
+                        FilterSummaryText.Text = "筛选：未执行（AI 判断该查询依赖不支持的元数据）";
+                        StatusText.Text = "未执行搜索：" + parsed.Error;
+                        return;
+                    }
+                    else if (local.Query is not null)
+                    {
+                        query = local.Query;
+                        mode = "AI 未给出可用筛选，使用本地规则回退";
+                    }
+                    else
+                    {
+                        query = KeywordFallback(raw);
+                        mode = "AI 解析失败，回退为文件名关键词搜索";
+                    }
+                }
+                else if (local.Query is not null)
+                {
+                    query = local.Query;
+                    mode = "AI 暂不可用，使用本地规则回退（" + (response?.ErrorMessage ?? "无返回") + "）";
+                }
+                else
+                {
+                    query = KeywordFallback(raw);
+                    mode = "AI 暂不可用，回退为文件名关键词搜索（" + (response?.ErrorMessage ?? "无返回") + "）";
+                }
+            }
+
+            if (!query.HasAnyFilter)
+            {
+                FilterSummaryText.Text = "筛选：没有可用条件";
+                StatusText.Text = "没有可用的筛选条件，请换个说法试试。";
+                return;
+            }
+
+            FilterSummaryText.Text = "筛选：" + DescribeQuery(query);
+            var engine = _fileSearchManager.Engine;
+            if (engine.Count == 0)
+            {
+                StatusText.Text = mode + " · 本地文件索引尚未就绪（" + _fileSearchManager.Status + "）";
+                return;
+            }
+
+            StatusText.Text = mode + " · 正在本地搜索…";
+            var hits = await Task.Run(() => engine.SearchMetadata(query, MaxResults, cts.Token), cts.Token);
+            cts.Token.ThrowIfCancellationRequested();
+            RenderResults(hits);
+            StatusText.Text = hits.Count == 0
+                ? mode + " · 没有找到匹配文件"
+                : mode + " · 找到 " + hits.Count + " 条" +
+                  (hits.Count >= MaxResults ? $"（显示前 {MaxResults} 条）" : string.Empty);
+            if (hits.Count == 0) AddEmptyHint();
+        }
+        catch (OperationCanceledException)
+        {
+            if (!_closed)
+            {
+                StatusText.Text = "已取消。";
+                FilterSummaryText.Text = "筛选：已取消";
+            }
+        }
+        catch (Exception ex)
+        {
+            Serilog.Log.Error(ex, "AI file search failed");
+            if (!_closed) StatusText.Text = "搜索失败：" + ex.Message;
+        }
+        finally
+        {
+            if (ReferenceEquals(_requestCts, cts))
+            {
+                _requestCts = null;
+                cts.Dispose();
+                if (!_closed) SetBusy(false);
+            }
+        }
+    }
+
+    private static FileMetadataQuery KeywordFallback(string raw)
+        => new() { NameKeywords = new[] { raw.Length > 60 ? raw[..60] : raw } };
+
+    private FileMetadataQuery ResolveFolderAlias(FileMetadataQuery query)
+    {
+        if (query.PathContains is { Length: > 0 } alias &&
+            _folderAliases.TryGetValue(alias.Trim(), out var mapped))
+        {
+            return query with { PathContains = mapped };
+        }
+        return query;
+    }
+
+    /// <summary>截图验收钩子用：用合成索引结果渲染列表，不发起网络请求、不读取真实文件。</summary>
+    internal void ShowPreviewForTest(
+        string query, IReadOnlyList<FileHit> hits, string filterSummary, string status)
+    {
+        QueryBox.Text = query;
+        FilterSummaryText.Text = filterSummary;
+        StatusText.Text = status;
+        RenderResults(hits);
+    }
+
+    private static string DescribeQuery(FileMetadataQuery query)
+    {
+        var parts = new List<string>();
+        if (query.NameKeywords.Count > 0)
+            parts.Add("文件名含「" + string.Join("」且「", query.NameKeywords) + "」");
+        if (query.Extensions.Count > 0)
+            parts.Add("类型 " + string.Join(" / ", query.Extensions.Select(e => e.TrimStart('.').ToUpperInvariant())));
+        if (query.ModifiedAfterUtc is { } after)
+            parts.Add("修改时间 ≥ " + after.ToLocalTime().ToString("yyyy-MM-dd HH:mm"));
+        if (query.ModifiedBeforeUtc is { } before)
+            parts.Add("修改时间 < " + before.ToLocalTime().ToString("yyyy-MM-dd HH:mm"));
+        if (!string.IsNullOrWhiteSpace(query.PathContains))
+            parts.Add("路径含「" + query.PathContains + "」");
+        if (query.DirectoriesOnly) parts.Add("仅文件夹");
+        return parts.Count == 0 ? "无" : string.Join(" · ", parts);
+    }
+
+    private void ClearResults() => ResultsHost.Children.Clear();
+
+    private void AddEmptyHint()
+    {
+        ResultsHost.Children.Add(new TextBlock
+        {
+            Text = "没有找到匹配文件。\n可以试试放宽时间范围、减少文件名关键词，或换个说法（例如「上周改过的 pdf 报告」）。",
+            Foreground = (Brush)FindResource("TextSecondary"),
+            FontSize = 12,
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(8, 14, 8, 8),
+            LineHeight = 20
+        });
+    }
+
+    private void RenderResults(IReadOnlyList<FileHit> hits)
+    {
+        ClearResults();
+        if (hits.Count == 0) return;
+
+        var secondary = (Brush)FindResource("TextSecondary");
+        var rowBrush = (Brush)FindResource("ChipBgBrush");
+        var hover = (Brush)FindResource("HoverBrush");
+
+        foreach (var hit in hits)
+        {
+            var entry = hit.Entry;
+            var path = entry.Path;
+            var folder = Path.GetDirectoryName(path) ?? string.Empty;
+            var modified = entry.Modified.ToLocalTime().ToString("yyyy-MM-dd HH:mm");
+
+            var name = new TextBlock
+            {
+                Text = entry.Name,
+                Foreground = (Brush)FindResource("TextPrimary"),
+                FontSize = 13,
+                FontWeight = FontWeights.Medium,
+                TextTrimming = TextTrimming.CharacterEllipsis
+            };
+            var meta = new TextBlock
+            {
+                Text = folder + " · " + modified,
+                Foreground = secondary,
+                FontSize = 10.5,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                Margin = new Thickness(0, 3, 0, 0)
+            };
+            var content = new StackPanel();
+            content.Children.Add(name);
+            content.Children.Add(meta);
+
+            var row = new Border
+            {
+                Background = rowBrush,
+                CornerRadius = new CornerRadius(6),
+                Padding = new Thickness(10, 7, 10, 7),
+                Margin = new Thickness(0, 0, 0, 5),
+                Cursor = Cursors.Hand,
+                Child = content,
+                ToolTip = path
+            };
+            row.MouseEnter += (_, _) => row.Background = hover;
+            row.MouseLeave += (_, _) => row.Background = rowBrush;
+            row.MouseLeftButtonDown += (_, e) =>
+            {
+                if (e.ClickCount != 2) return;
+                e.Handled = true;
+                OpenPath(path);
+            };
+
+            var menu = new ContextMenu();
+            var open = new MenuItem { Header = "打开" };
+            open.Click += (_, _) => OpenPath(path);
+            menu.Items.Add(open);
+            var reveal = new MenuItem { Header = "打开所在文件夹" };
+            reveal.Click += (_, _) => RevealPath(path);
+            menu.Items.Add(reveal);
+            row.ContextMenu = menu;
+
+            ResultsHost.Children.Add(row);
+        }
+    }
+
+    private void OpenPath(string path)
+    {
+        try
+        {
+            if (!File.Exists(path) && !Directory.Exists(path))
+            {
+                StatusText.Text = "文件不存在或已被移动：" + path;
+                return;
+            }
+            Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            Serilog.Log.Warning(ex, "Open AI file search result failed");
+            StatusText.Text = "打开失败：" + ex.Message;
+        }
+    }
+
+    private void RevealPath(string path)
+    {
+        try
+        {
+            if (File.Exists(path) || Directory.Exists(path))
+            {
+                Process.Start(new ProcessStartInfo("explorer.exe", "/select,\"" + path + "\"")
+                {
+                    UseShellExecute = true
+                });
+            }
+            else
+            {
+                StatusText.Text = "文件不存在或已被移动：" + path;
+            }
+        }
+        catch (Exception ex)
+        {
+            Serilog.Log.Warning(ex, "Reveal AI file search result failed");
+            StatusText.Text = "打开所在文件夹失败：" + ex.Message;
+        }
+    }
+
+    private void Close_Click(object sender, RoutedEventArgs e) => Close();
+
+    private void Window_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape) Close();
+    }
+
+    private void TitleBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        try
+        {
+            DragMove();
+        }
+        catch (InvalidOperationException)
+        {
+            // 鼠标键已释放等竞态
+        }
+    }
+}

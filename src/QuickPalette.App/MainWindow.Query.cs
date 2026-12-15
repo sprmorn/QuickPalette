@@ -41,7 +41,7 @@ public partial class MainWindow
             QueryActions.Children.Add(b);
         }
 
-        if (_host.IsAiContextEnabled())
+        if (_host.IsAiEnabled())
         {
             var aiButton = new Button
             {
@@ -57,6 +57,21 @@ public partial class MainWindow
             };
             aiButton.Click += (_, _) => _host.OpenAiContext(query);
             QueryActions.Children.Add(aiButton);
+
+            var fileButton = new Button
+            {
+                Content = "AI 找文件",
+                Background = new SolidColorBrush(Color.FromArgb(0x14, 0xFF, 0xFF, 0xFF)),
+                Foreground = (Brush)FindResource("TextSecondary"),
+                BorderThickness = new Thickness(0),
+                Padding = new Thickness(10, 4, 10, 4),
+                FontSize = 11,
+                Cursor = Cursors.Hand,
+                Margin = new Thickness(0, 0, 6, 0),
+                ToolTip = "用自然语言找文件：只按文件名/类型/修改时间/目录筛选，不读文件内容",
+            };
+            fileButton.Click += (_, _) => _host.OpenAiFileSearch(query);
+            QueryActions.Children.Add(fileButton);
         }
 
         QueryActions.Visibility = Visibility.Visible;

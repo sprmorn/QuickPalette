@@ -84,7 +84,8 @@ public class FileSearchEngine
             }
 
             var sb = new StringBuilder(256);
-            sb.Append(RootPath);
+            // RootPath 统一以单个 '\' 结尾；拼接条目时不再重复追加，避免根目录旁的 "\\" 双斜杠。
+            sb.Append(RootPath.EndsWith('\\') ? RootPath[..^1] : RootPath);
             for (var i = chain.Count - 1; i >= 0; i--)
                 sb.Append('\\').Append(chain[i]);
             return sb.ToString();
@@ -251,6 +252,200 @@ public class FileSearchEngine
         });
 
         return hits.Count <= maxResults ? hits : hits.GetRange(0, maxResults);
+    }
+
+    /// <summary>
+    /// 第四阶段：按 USN 紧凑索引真实拥有的元数据筛选（文件名关键词 / 扩展名 / 修改时间 / 目录 / 路径片段）。
+    /// 不支持文件大小（紧凑索引不保存 Size）；不走模型，不读取文件内容。
+    /// 扫描为 O(索引条数)，每 16K 条响应一次取消；结果按名称匹配分 → 修改时间新→旧排序。
+    /// </summary>
+    public List<FileHit> SearchMetadata(
+        FileMetadataQuery? query,
+        int maxResults,
+        CancellationToken ct = default)
+    {
+        var result = new List<FileHit>();
+        if (query is null || maxResults <= 0 || !query.HasAnyFilter) return result;
+
+        var keywords = (query.NameKeywords ?? Array.Empty<string>())
+            .Select(k => (k ?? string.Empty).Trim())
+            .Where(k => k.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        var extensions = (query.Extensions ?? Array.Empty<string>())
+            .Select(NormalizeExtension)
+            .Where(e => e is not null)
+            .Select(e => e!)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        var pathContains = string.IsNullOrWhiteSpace(query.PathContains)
+            ? null
+            : query.PathContains.Trim().Replace('/', '\\');
+        var directoriesOnly = query.DirectoriesOnly;
+
+        if (keywords.Length == 0 && extensions.Length == 0 && pathContains is null &&
+            query.ModifiedAfterUtc is null && query.ModifiedBeforeUtc is null && !directoriesOnly)
+        {
+            return result;
+        }
+
+        // 只有单个文件名关键词：复用现有首字符分桶的快速 Match（同样按分数+修改时间排序）。
+        if (keywords.Length == 1 && extensions.Length == 0 && pathContains is null &&
+            query.ModifiedAfterUtc is null && query.ModifiedBeforeUtc is null && !directoriesOnly)
+        {
+            return Match(keywords[0], maxResults);
+        }
+
+        long? afterTicks = query.ModifiedAfterUtc is { } after
+            ? (after.Ticks / TimeSpan.TicksPerMinute) * TimeSpan.TicksPerMinute
+            : null;
+        long? beforeTicks = query.ModifiedBeforeUtc is { } before
+            ? (before.Ticks / TimeSpan.TicksPerMinute) * TimeSpan.TicksPerMinute
+            : null;
+        if (afterTicks is not null && beforeTicks is not null && afterTicks >= beforeTicks) return result;
+
+        var snapshot = Volatile.Read(ref _snapshot);
+        var hits = new List<FileHit>(Math.Min(snapshot.Count, maxResults * 2));
+        long scanned = 0;
+        foreach (var vol in snapshot.Volumes)
+        {
+            // 绝对路径筛选：若该卷的根目录既不是筛选前缀、也不在筛选目录之内，整卷跳过，
+            // 避免为“D盘”查询遍历 C 盘并逐条拼父链。
+            var wholeVolumePathMatch = false;
+            if (pathContains is not null && IsAbsoluteWindowsPath(pathContains))
+            {
+                if (vol.RootPath.StartsWith(pathContains, StringComparison.OrdinalIgnoreCase))
+                {
+                    // 筛选"D:\"这样的根/祖先目录：本卷全部条目都满足。
+                    if (pathContains.EndsWith('\\')) wholeVolumePathMatch = true;
+                }
+                else if (!pathContains.StartsWith(vol.RootPath, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+            }
+
+            var count = vol.Count;
+            for (var i = 0; i < count; i++)
+            {
+                if ((++scanned & 0x3FFF) == 0) ct.ThrowIfCancellationRequested();
+
+                var isDir = (vol.Flags[i] & 1) != 0;
+                if (directoriesOnly && !isDir) continue;
+                if (extensions.Length > 0 && isDir) continue; // 扩展名筛选只返回文件
+
+                var minuteTicks = (long)vol.ModifiedMins[i] * TimeSpan.TicksPerMinute;
+                if (afterTicks is not null && minuteTicks < afterTicks.Value) continue;
+                if (beforeTicks is not null && minuteTicks >= beforeTicks.Value) continue;
+
+                var name = vol.GetName(i);
+                if (extensions.Length > 0)
+                {
+                    var extensionMatched = false;
+                    foreach (var ext in extensions)
+                    {
+                        if (name.EndsWith(ext.AsSpan(), StringComparison.OrdinalIgnoreCase))
+                        {
+                            extensionMatched = true;
+                            break;
+                        }
+                    }
+                    if (!extensionMatched) continue;
+                }
+
+                var score = 0.0;
+                var kind = FileMatchKind.None;
+                if (keywords.Length > 0)
+                {
+                    foreach (var keyword in keywords)
+                    {
+                        if (name.IndexOf(keyword.AsSpan(), StringComparison.OrdinalIgnoreCase) < 0)
+                        {
+                            kind = FileMatchKind.None;
+                            goto NextEntry;
+                        }
+                    }
+
+                    if (keywords.Length == 1)
+                    {
+                        var first = keywords[0].AsSpan();
+                        if (name.Equals(first, StringComparison.OrdinalIgnoreCase))
+                        {
+                            score = 1000;
+                            kind = FileMatchKind.NameExact;
+                        }
+                        else if (name.StartsWith(first, StringComparison.OrdinalIgnoreCase))
+                        {
+                            score = 800;
+                            kind = FileMatchKind.NamePrefix;
+                        }
+                        else
+                        {
+                            score = 600;
+                            kind = FileMatchKind.NameSubstring;
+                        }
+                    }
+                    else
+                    {
+                        score = 600;
+                        kind = FileMatchKind.NameSubstring;
+                    }
+                }
+
+                if (pathContains is not null)
+                {
+                    // 盘符根（D:\）时 volume 内所有条目天然匹配，省掉 200 万次父链拼路径。
+                    if (!wholeVolumePathMatch)
+                    {
+                        var fullPath = vol.GetPath(i);
+                        if (fullPath.IndexOf(pathContains, StringComparison.OrdinalIgnoreCase) < 0)
+                        {
+                            goto NextEntry;
+                        }
+                    }
+                }
+
+                hits.Add(new FileHit(vol, i, score, kind));
+                if (hits.Count > maxResults * 4)
+                {
+                    SortMetadataHits(hits);
+                    if (hits.Count > maxResults)
+                        hits.RemoveRange(maxResults, hits.Count - maxResults);
+                }
+
+            NextEntry:
+                ;
+            }
+        }
+
+        if (hits.Count == 0) return result;
+        SortMetadataHits(hits);
+        result.AddRange(hits.Count <= maxResults ? hits : hits.GetRange(0, maxResults));
+        return result;
+    }
+
+    private static string? NormalizeExtension(string? extension)
+    {
+        if (string.IsNullOrWhiteSpace(extension)) return null;
+        var ext = extension.Trim().ToLowerInvariant();
+        if (!ext.StartsWith('.')) ext = "." + ext;
+        if (ext.Length is < 2 or > 17) return null;
+        if (ext.IndexOfAny(new[] { '\\', '/', '*', '?', ':', ' ', '\t' }) >= 0) return null;
+        return ext;
+    }
+
+    private static bool IsAbsoluteWindowsPath(string path)
+        => path.StartsWith(@"\\", StringComparison.Ordinal) ||
+           (path.Length >= 3 && char.IsLetter(path[0]) && path[1] == ':' && path[2] == '\\');
+
+    private static void SortMetadataHits(List<FileHit> hits)
+    {
+        hits.Sort(static (a, b) =>
+        {
+            var c = b.Score.CompareTo(a.Score);
+            if (c != 0) return c;
+            return b.ModifiedMins.CompareTo(a.ModifiedMins);
+        });
     }
 
     private static double ScoreOf(FileMatchKind kind, CompactIndex vol, int i)

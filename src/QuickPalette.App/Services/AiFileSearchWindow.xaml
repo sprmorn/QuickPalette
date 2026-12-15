@@ -1,0 +1,198 @@
+<Window x:Class="QuickPalette.App.Services.AiFileSearchWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="轻启 AI · 自然语言找文件"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ShowInTaskbar="True"
+        ResizeMode="NoResize"
+        Width="780"
+        Height="740"
+        WindowStartupLocation="CenterScreen"
+        KeyDown="Window_KeyDown">
+    <Window.Resources>
+        <Style x:Key="PrimaryButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FontWeight" Value="Medium"/>
+            <Setter Property="Height" Value="32"/>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource AccentHoverBrush}"/>
+                </Trigger>
+                <Trigger Property="IsEnabled" Value="False">
+                    <Setter Property="Opacity" Value="0.55"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="SecondaryButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="{DynamicResource InputBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Height" Value="32"/>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource HoverBrush}"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="SearchInputStyle" TargetType="TextBox">
+            <Setter Property="Background" Value="{DynamicResource InputBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="8"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="CaretBrush" Value="{DynamicResource TextPrimary}"/>
+        </Style>
+    </Window.Resources>
+
+    <Border Background="{DynamicResource BgWindow}"
+            BorderBrush="{DynamicResource BgWindowBorder}"
+            BorderThickness="1"
+            CornerRadius="12"
+            Margin="10">
+        <Border.Effect>
+            <DropShadowEffect BlurRadius="20" Opacity="0.5" ShadowDepth="0"/>
+        </Border.Effect>
+
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <Border Grid.Row="0" Background="{DynamicResource BgTitle}" CornerRadius="12,12,0,0" Padding="16,12"
+                    MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <ContentControl x:Name="TitleIconHost" Margin="0,0,8,0" VerticalAlignment="Center"
+                                        Foreground="{DynamicResource TextPrimary}"/>
+                        <TextBlock Text="轻启 AI · 自然语言找文件"
+                                   Foreground="{DynamicResource TextPrimary}"
+                                   FontSize="17"
+                                   FontWeight="Medium"
+                                   VerticalAlignment="Center"/>
+                    </StackPanel>
+                    <Button Grid.Column="1" Content="×" Background="Transparent"
+                            Foreground="{DynamicResource CloseButtonBrush}" BorderThickness="0"
+                            FontSize="16" Width="28" Height="28" Cursor="Hand" Click="Close_Click"
+                            HorizontalAlignment="Right" Padding="0"/>
+                </Grid>
+            </Border>
+
+            <Grid Grid.Row="1" Margin="16,12,16,14">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <TextBlock Grid.Row="0"
+                           Foreground="{DynamicResource TextSecondary}"
+                           FontSize="11.5"
+                           TextWrapping="Wrap"
+                           Text="只按文件名、扩展名、修改时间、目录筛选；搜索不读取文件内容，不自动打开或移动文件。当前索引不保存文件大小。"/>
+
+                <Grid Grid.Row="1" Margin="0,10,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBox x:Name="QueryBox"
+                             Grid.Column="0"
+                             Style="{StaticResource SearchInputStyle}"
+                             Height="34"
+                             MaxLength="500"
+                             KeyDown="QueryBox_KeyDown"/>
+                    <Button x:Name="SearchButton"
+                            Grid.Column="1"
+                            Content="AI 找文件"
+                            Style="{StaticResource PrimaryButtonStyle}"
+                            Width="108"
+                            Margin="8,0,0,0"
+                            Click="SearchButton_Click"/>
+                </Grid>
+
+                <Border Grid.Row="2"
+                        Background="{DynamicResource BgCard}"
+                        CornerRadius="6"
+                        Padding="10,7"
+                        Margin="0,8,0,0">
+                    <TextBlock x:Name="FilterSummaryText"
+                               Text="筛选：等待输入"
+                               Foreground="{DynamicResource TextSecondary}"
+                               FontSize="11.5"
+                               TextWrapping="Wrap"/>
+                </Border>
+
+                <Grid Grid.Row="3" Margin="0,10,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="StatusText"
+                               Grid.Column="0"
+                               Text="请输入想找的文件，例如「上周改过的 pdf 报告」。"
+                               Foreground="{DynamicResource TextSecondary}"
+                               FontSize="11.5"
+                               TextWrapping="Wrap"
+                               VerticalAlignment="Center"/>
+                    <Button x:Name="CancelButton"
+                            Grid.Column="1"
+                            Content="取消"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            Width="60"
+                            Height="26"
+                            Visibility="Collapsed"
+                            Margin="10,0,0,0"
+                            Click="Cancel_Click"/>
+                </Grid>
+
+                <Border Grid.Row="4"
+                        Background="{DynamicResource InputBrush}"
+                        BorderBrush="{DynamicResource InputBorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Margin="0,8,0,0">
+                    <ScrollViewer x:Name="ResultsScroll"
+                                  VerticalScrollBarVisibility="Auto"
+                                  HorizontalScrollBarVisibility="Disabled"
+                                  Padding="8">
+                        <StackPanel x:Name="ResultsHost"/>
+                    </ScrollViewer>
+                </Border>
+
+                <Grid Grid.Row="5" Margin="0,12,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0"
+                               Text="双击打开文件 · 右键可打开所在文件夹"
+                               Foreground="{DynamicResource TextSecondary}"
+                               FontSize="11"
+                               VerticalAlignment="Center"/>
+                    <Button Grid.Column="1"
+                            Content="关闭"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            Width="68"
+                            Click="Close_Click"/>
+                </Grid>
+            </Grid>
+        </Grid>
+    </Border>
+</Window>

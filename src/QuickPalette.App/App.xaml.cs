@@ -232,6 +232,8 @@ public partial class App : System.Windows.Application
                 _currentSettings ?? new Settings(),
                 _foregroundTracker?.LastForeground ?? IntPtr.Zero,
                 _lastOcrText);
+            // 主面板 Topmost=True；必须先收起它，否则从查询动作条打开的 AI 窗会被盖在背后。
+            _mainWindow?.HidePalette();
             var window = new AiContextWindow(_aiChatService!, snapshot, initialQuestion ?? string.Empty);
             window.Show();
             window.Activate();
@@ -240,6 +242,32 @@ public partial class App : System.Windows.Application
         {
             _logger?.Warning(ex, "Open AI context window failed");
             MessageBox.Show("打开 AI 上下文窗口失败，请查看日志。", "轻启 AI",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    /// <summary>第四阶段：自然语言找文件（本地元数据索引返回结果；模型只负责解析筛选条件）。</summary>
+    private void OpenAiFileSearchWindow(string initialQuery)
+    {
+        try
+        {
+            if (!EnsureAiReadyForText()) return;
+            if (_fileSearchManager is null)
+            {
+                MessageBox.Show("文件索引服务尚未初始化，请稍后再试。", "轻启 AI",
+                    MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+            // 主面板 Topmost=True；先收起，避免新窗口被主面板盖住。
+            _mainWindow?.HidePalette();
+            var window = new AiFileSearchWindow(_aiChatService!, _fileSearchManager, initialQuery ?? string.Empty);
+            window.Show();
+            window.Activate();
+        }
+        catch (Exception ex)
+        {
+            _logger?.Warning(ex, "Open AI file search window failed");
+            MessageBox.Show("打开 AI 找文件窗口失败，请查看日志。", "轻启 AI",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
@@ -899,6 +927,125 @@ public partial class App : System.Windows.Application
                     }
                 });
             }
+
+            // 测试/验收入口：--ai-filefind-shot 用合成索引结果渲染“自然语言找文件”窗口（不读真实文件）
+            if (aiShotArgs.Any(a => a.Equals("--ai-filefind-shot", StringComparison.OrdinalIgnoreCase)))
+            {
+                _ = Dispatcher.InvokeAsync(async () =>
+                {
+                    try
+                    {
+                        await Task.Delay(1200);
+                        if (_aiChatService == null) throw new InvalidOperationException("AI service not initialized");
+                        if (_fileSearchManager == null) throw new InvalidOperationException("File search not initialized");
+
+                        var now = DateTime.UtcNow;
+                        var root = @"D:\用户\文档\";
+                        var entries = new[]
+                        {
+                            new Domain.Models.RawEntry("2026年Q4报告.pdf", 0, 101, 5, now.AddDays(-3).Ticks, false),
+                            new Domain.Models.RawEntry("销售报告-上周.pdf", 0, 102, 5, now.AddDays(-5).Ticks, false),
+                            new Domain.Models.RawEntry("旧报告.pdf", 0, 103, 5, now.AddDays(-40).Ticks, false),
+                            new Domain.Models.RawEntry("季度报告.docx", 0, 104, 5, now.AddDays(-2).Ticks, false),
+                            new Domain.Models.RawEntry("报告附件", 0, 105, 5, now.AddDays(-1).Ticks, true),
+                        };
+                        var engine = new Domain.Services.FileSearchEngine();
+                        engine.LoadRaw(entries, new[] { root });
+                        var query = new Domain.Models.FileMetadataQuery
+                        {
+                            NameKeywords = new[] { "报告" },
+                            Extensions = new[] { ".pdf" },
+                            ModifiedAfterUtc = now.AddDays(-7)
+                        };
+                        var hits = engine.SearchMetadata(query, 200);
+
+                        var win = new AiFileSearchWindow(_aiChatService, _fileSearchManager, "");
+                        win.Show();
+                        win.ShowPreviewForTest(
+                            "上周改过的 pdf 报告",
+                            hits,
+                            "筛选：文件名含「报告」 · 类型 PDF · 修改时间 ≥ " +
+                            now.AddDays(-7).ToLocalTime().ToString("yyyy-MM-dd HH:mm"),
+                            "本地规则解析（未调用 DeepSeek） · 找到 " + hits.Count + " 条");
+                        await Task.Delay(800);
+                        CaptureSettingsPage(win, "qp_ai_filefind_shot.png");
+                        _logger?.Information("ai-filefind-shot saved");
+                        win.Close();
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger?.Warning(ex, "ai-filefind-shot failed");
+                    }
+                    finally
+                    {
+                        Shutdown();
+                    }
+                });
+            }
+
+            // 验收辅助：--ai-filefind-live-shot 等真实本地索引就绪后跑一次“最近 7 天的 pdf”
+            // （本地规则解析，不发网络请求；实际输出取决于本机索引）。
+            if (aiShotArgs.Any(a => a.Equals("--ai-filefind-live-shot", StringComparison.OrdinalIgnoreCase)))
+            {
+                _ = Dispatcher.InvokeAsync(async () =>
+                {
+                    try
+                    {
+                        await Task.Delay(500);
+                        if (_aiChatService == null) throw new InvalidOperationException("AI service not initialized");
+                        if (_fileSearchManager == null) throw new InvalidOperationException("File search not initialized");
+                        for (var i = 0; i < 80 && _fileSearchManager.Engine.Count == 0; i++) await Task.Delay(500);
+                        if (_fileSearchManager.Engine.Count == 0) throw new InvalidOperationException("File index not ready");
+
+                        var win = new AiFileSearchWindow(_aiChatService, _fileSearchManager, "最近 7 天的 pdf");
+                        win.Show();
+                        await Task.Delay(6000);
+                        CaptureSettingsPage(win, "qp_ai_filefind_live_shot.png");
+                        _logger?.Information("ai-filefind-live-shot saved; index={Count}", _fileSearchManager.Engine.Count);
+                        win.Close();
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger?.Warning(ex, "ai-filefind-live-shot failed");
+                    }
+                    finally
+                    {
+                        Shutdown();
+                    }
+                });
+            }
+
+            // 验收辅助：--ai-filefind-model-shot 用一条非离线高置信查询触发 DeepSeek → JSON 筛选链
+            // （会使用已配置的 API Key 发一次小请求；仅验收用，不用于常规启动）。
+            if (aiShotArgs.Any(a => a.Equals("--ai-filefind-model-shot", StringComparison.OrdinalIgnoreCase)))
+            {
+                _ = Dispatcher.InvokeAsync(async () =>
+                {
+                    try
+                    {
+                        await Task.Delay(500);
+                        if (_aiChatService == null) throw new InvalidOperationException("AI service not initialized");
+                        if (_fileSearchManager == null) throw new InvalidOperationException("File search not initialized");
+                        for (var i = 0; i < 80 && _fileSearchManager.Engine.Count == 0; i++) await Task.Delay(500);
+
+                        var win = new AiFileSearchWindow(_aiChatService, _fileSearchManager, "关于数据库设计的文档");
+                        win.Show();
+                        await Task.Delay(25000);
+                        CaptureSettingsPage(win, "qp_ai_filefind_model_shot.png");
+                        _logger?.Information("ai-filefind-model-shot saved; status={Status}; filter={Filter}",
+                            win.StatusText.Text, win.FilterSummaryText.Text);
+                        win.Close();
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger?.Warning(ex, "ai-filefind-model-shot failed");
+                    }
+                    finally
+                    {
+                        Shutdown();
+                    }
+                });
+            }
         }
         catch (Exception ex)
         {
@@ -1047,8 +1194,9 @@ public partial class App : System.Windows.Application
         TakeScreenshot = () => _screenshotService?.StartCapture(),
         IsPreviewEnabled = () => _previewEnabled,
         IsDeepSeekSearchEnabled = () => _deepSeekSearchEnabled,
-        IsAiContextEnabled = () => _currentSettings?.AiEnabled == true,
+        IsAiEnabled = () => _currentSettings?.AiEnabled == true,
         OpenAiContext = OpenAiContextWindow,
+        OpenAiFileSearch = OpenAiFileSearchWindow,
         GetSettings = () => _currentSettings ?? new Settings()
     };
 

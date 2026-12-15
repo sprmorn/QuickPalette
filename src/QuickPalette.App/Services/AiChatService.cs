@@ -76,6 +76,16 @@ public sealed class AiChatService
                 model, question, clipboardText, foregroundApp, foregroundTitle, recentOcrText),
             "Context", cancellationToken);
 
+    /// <summary>第四阶段：让 DeepSeek 仅把自然语言文件查询解析为 JSON 结构化筛选条件（不生成文件列表）。</summary>
+    public async Task<AiChatResponse> CompleteFileQueryAsync(
+        string query,
+        DateTimeOffset nowLocal,
+        IReadOnlyDictionary<string, string>? folderAliases,
+        CancellationToken cancellationToken = default)
+        => await CompletePreparedAsync(
+            model => FileSearchQueryPrompts.BuildRequest(model, query, nowLocal, folderAliases),
+            "FileQuery", cancellationToken);
+
     private async Task<AiChatResponse> CompletePreparedAsync(
         Func<string, AiChatRequest> buildRequest,
         string operation,

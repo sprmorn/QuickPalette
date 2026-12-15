@@ -35,11 +35,14 @@ public sealed class PaletteHostActions
     /// <summary>DeepSeek 网络搜索快捷模式是否启用（设置中可关闭；关闭后 DS+Tab 不触发）</summary>
     public required Func<bool> IsDeepSeekSearchEnabled { get; init; }
 
-    /// <summary>AI 上下文提问是否启用（设置 → AI 助手开关；按钮只在启用时出现）</summary>
-    public required Func<bool> IsAiContextEnabled { get; init; }
+    /// <summary>AI 助手总开关（设置 → AI 助手；AI 提问/AI 找文件按钮只在启用时出现）</summary>
+    public required Func<bool> IsAiEnabled { get; init; }
 
     /// <summary>打开 AI 上下文提问（可携带初始问题；主面板查询动作条/&gt;ai 命令调用）</summary>
     public required Action<string> OpenAiContext { get; init; }
+
+    /// <summary>打开 AI 自然语言找文件（主面板查询动作条/&gt;find 命令调用）</summary>
+    public required Action<string> OpenAiFileSearch { get; init; }
 
     /// <summary>当前生效设置（首页模块开关/附件窗口等实时读取）</summary>
     public required Func<Settings> GetSettings { get; init; }

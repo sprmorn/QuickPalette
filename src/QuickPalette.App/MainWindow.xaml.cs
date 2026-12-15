@@ -1188,6 +1188,13 @@ public partial class MainWindow : Window
             },
             new()
             {
+                Name = "find", Usage = ">find 上周改过的 pdf 报告",
+                Description = "AI 找文件（只按文件名 / 扩展名 / 修改时间 / 目录筛选，不读文件内容）",
+                Execute = s => _host.OpenAiFileSearch(s),
+                CloseAfterExecute = true
+            },
+            new()
+            {
                 Name = "settings", Usage = ">settings",
                 Description = UiText.T("main.cmd.settings"),
                 Execute = _ => _host.OpenSettings()
