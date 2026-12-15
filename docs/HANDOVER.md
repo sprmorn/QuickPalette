@@ -92,6 +92,7 @@
 | `src\QuickPalette.App\Themes\DarkTheme.xaml`/`LightTheme.xaml` | 主题键：BgGlass/BgLum/TextDim/TextDim2/CardBgBrush/ChipBgBrush/GlassHighlight |
 | `src\QuickPalette.App\Screenshot\ToolbarIcons.cs` | SVG 图标键（含 ui-upload/ui-pin/ui-close） |
 | `build\apiprobe\Program.cs` | 冒烟/渲染验证（被反复重写） |
+| `tools\QuickPalette.SemanticPoc\README.md` | 阶段 5 内容语义检索可行性 POC（独立命令行，不参与主解决方案/安装包；结论未产品化） |
 | `docs\Pane质感实现研究.md` | Pane 7 层材质拆解 |
 | `docs\Pane技术调研与落地方案.md` | P0/P1 计划表 |
 
