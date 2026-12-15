@@ -9,9 +9,11 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Microsoft.Win32;
+using QuickPalette.AI.Providers;
 using QuickPalette.App.Services;
 using QuickPalette.Domain.Models;
 using QuickPalette.Domain.Services;
+using QuickPalette.Infrastructure.Security;
 using QuickPalette.Infrastructure.Storage;
 using Serilog;
 
@@ -46,6 +48,8 @@ public partial class SettingsWindow : Window
     private Settings _settings = new();
     private List<AppItem> _allApps = new();
     private List<AppItem> _filteredApps = new();
+    private readonly DpapiSecretStore _aiSecrets;
+    private bool _aiTestRunning;
 
     /// <summary>窗口构造时的原热键快照（取消/关闭时恢复原注册用）</summary>
     private string _originalHotkey = string.Empty;
@@ -93,6 +97,7 @@ public partial class SettingsWindow : Window
 
         _repository = repository;
         _logger = logger;
+        _aiSecrets = new DpapiSecretStore(repository.DataDirectory);
         _hotkeyService = hotkeyService;
         _onHotkeyPressed = onHotkeyPressed;
         _onAppsImported = onAppsImported;
@@ -138,6 +143,7 @@ public partial class SettingsWindow : Window
         NavHotkeyIcon.Content = QuickPalette.App.Screenshot.ToolbarIcons.Create("nav-hotkey", 17);
         NavScreenshotIcon.Content = QuickPalette.App.Screenshot.ToolbarIcons.Create("nav-screenshot", 17);
         NavToolboxIcon.Content = QuickPalette.App.Screenshot.ToolbarIcons.Create("nav-toolbox", 17);
+        NavAiIcon.Content = QuickPalette.App.Screenshot.ToolbarIcons.Create("nav-ai", 17);
         NavGeneralIcon.Content = QuickPalette.App.Screenshot.ToolbarIcons.Create("nav-general", 17);
         NavFiltersIcon.Content = QuickPalette.App.Screenshot.ToolbarIcons.Create("nav-filters", 17);
         NavBackupIcon.Content = QuickPalette.App.Screenshot.ToolbarIcons.Create("nav-backup", 17);
@@ -192,6 +198,7 @@ public partial class SettingsWindow : Window
         TabAppsItem.Header = UiText.T("Settings.TabApps");
         TabHotkeyItem.Header = UiText.T("Settings.TabHotkey");
         TabScreenshotItem.Header = UiText.T("Settings.TabScreenshot");
+        TabAiItem.Header = UiText.T("Settings.TabAi");
         TabGeneralItem.Header = UiText.T("Settings.TabGeneral");
         TabFiltersItem.Header = UiText.T("Settings.TabFilters");
         TabBackupItem.Header = UiText.T("Settings.TabBackup");
@@ -201,6 +208,7 @@ public partial class SettingsWindow : Window
         NavHotkeyText.Text = StripEmoji(UiText.T("Settings.TabHotkey"));
         NavScreenshotText.Text = StripEmoji(UiText.T("Settings.TabScreenshot"));
         NavToolboxText.Text = StripEmoji(UiText.T("Settings.TabToolbox"));
+        NavAiText.Text = StripEmoji(UiText.T("Settings.TabAi"));
         NavGeneralText.Text = StripEmoji(UiText.T("Settings.TabGeneral"));
         NavFiltersText.Text = StripEmoji(UiText.T("Settings.TabFilters"));
         NavBackupText.Text = StripEmoji(UiText.T("Settings.TabBackup"));
@@ -414,6 +422,19 @@ public partial class SettingsWindow : Window
             }
             PreviewCheckBox.IsChecked = _settings.PreviewEnabled;
             DeepSeekCheckBox.IsChecked = _settings.DeepSeekSearchEnabled;
+
+            // AI 助手（2.8.0 第一阶段：DeepSeek；API Key 单独走 DPAPI，不回显明文）
+            AiEnabledCheckBox.IsChecked = _settings.AiEnabled;
+            AiApiUrlBox.Text = string.IsNullOrWhiteSpace(_settings.AiApiBaseUrl)
+                ? DeepSeekChatClient.DefaultBaseUrl
+                : _settings.AiApiBaseUrl.Trim();
+            AiModelNameBox.Text = string.IsNullOrWhiteSpace(_settings.AiModel)
+                ? DeepSeekChatClient.DefaultModel
+                : _settings.AiModel.Trim();
+            AiApiKeyBox.Password = string.Empty;
+            AiTestStatusText.Text = string.Empty;
+            RefreshAiStatus();
+
             FileSearchCheckBox.IsChecked = _settings.FileSearchEnabled;
             FilterSystemComponentsCheckBox.IsChecked = _settings.FilterSystemComponents;
 
@@ -1400,6 +1421,119 @@ public partial class SettingsWindow : Window
 
     #endregion
 
+    #region AI 助手（2.8.0 第一阶段：DeepSeek）
+
+    /// <summary>刷新 AI 状态与密钥状态文案；绝不显示已保存密钥的明文。</summary>
+    private void RefreshAiStatus()
+    {
+        if (AiStatusText is null || AiKeyStatusText is null) return;
+
+        var hasSavedKey = _aiSecrets.HasSecret(AiChatService.DeepSeekSecretName);
+        var enteredKey = AiApiKeyBox.Password.Length > 0;
+        var enabled = AiEnabledCheckBox.IsChecked == true;
+
+        AiKeyStatusText.Text = enteredKey
+            ? "已输入新密钥。点击底部「保存」后写入（Windows DPAPI 加密）；保存前不会替换旧密钥。"
+            : hasSavedKey
+                ? "已保存密钥（Windows DPAPI，当前用户范围加密）。输入新值可替换；明文不会显示或写入设置 JSON。"
+                : "尚未设置密钥。请粘贴 DeepSeek 官方 API Key（以 sk- 开头）。";
+        AiClearKeyButton.IsEnabled = hasSavedKey && !enteredKey;
+
+        AiStatusText.Text = !enabled
+            ? "AI 已关闭。OCR 结果窗不显示 AI 入口，原有功能不受影响。"
+            : enteredKey || hasSavedKey
+                ? "AI 已启用。需要在 OCR 结果窗点击「AI 解读」，再在 AI 窗口点击发送。"
+                : "AI 已启用，但尚未保存 API Key。保存 Key 后才能发起请求。";
+    }
+
+    private void AiApiKeyBox_PasswordChanged(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        RefreshAiStatus();
+    }
+
+    private void AiClearKey_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (!_aiSecrets.HasSecret(AiChatService.DeepSeekSecretName)) return;
+            var result = MessageBox.Show(this,
+                "确定清除已保存的 DeepSeek API Key 吗？\n清除后需要重新填写并保存 Key 才能使用 AI。",
+                "清除 AI 密钥", MessageBoxButton.YesNo, MessageBoxImage.Question);
+            if (result != MessageBoxResult.Yes) return;
+
+            _aiSecrets.Delete(AiChatService.DeepSeekSecretName);
+            AiApiKeyBox.Password = string.Empty;
+            AiTestStatusText.Text = string.Empty;
+            RefreshAiStatus();
+            _logger.Information("AI API key cleared by user");
+        }
+        catch (Exception ex)
+        {
+            _logger.Warning(ex, "Clear AI key failed");
+            MessageBox.Show(ex.Message, "清除 AI 密钥", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private async void AiTestButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_aiTestRunning) return;
+
+        var key = AiApiKeyBox.Password.Length > 0
+            ? AiApiKeyBox.Password
+            : _aiSecrets.Load(AiChatService.DeepSeekSecretName);
+        if (string.IsNullOrWhiteSpace(key))
+        {
+            AiTestStatusText.Text = "请先输入并保存 DeepSeek API Key，再测试连接。";
+            return;
+        }
+
+        _aiTestRunning = true;
+        AiTestButton.IsEnabled = false;
+        AiTestStatusText.Text = "正在测试 DeepSeek 连接…";
+        try
+        {
+            var service = new AiChatService(_repository.DataDirectory, _logger, () => _settings);
+            var response = await service.TestDeepSeekAsync(key, AiModelNameBox.Text, AiApiUrlBox.Text);
+            AiTestStatusText.Text = response.Success
+                ? "连接成功，DeepSeek 返回正常。"
+                : "连接失败：" + response.ErrorMessage;
+        }
+        catch (Exception ex)
+        {
+            AiTestStatusText.Text = "连接失败：" + ex.Message;
+        }
+        finally
+        {
+            _aiTestRunning = false;
+            AiTestButton.IsEnabled = true;
+        }
+    }
+
+    /// <summary>把 AI 区的界面值写入待保存的 _settings（不含 API Key）。</summary>
+    private void CollectAiSettingsFromUi()
+    {
+        _settings.AiEnabled = AiEnabledCheckBox.IsChecked == true;
+        _settings.AiApiBaseUrl = string.IsNullOrWhiteSpace(AiApiUrlBox.Text)
+            ? DeepSeekChatClient.DefaultBaseUrl
+            : AiApiUrlBox.Text.Trim();
+        _settings.AiModel = string.IsNullOrWhiteSpace(AiModelNameBox.Text)
+            ? DeepSeekChatClient.DefaultModel
+            : AiModelNameBox.Text.Trim();
+    }
+
+    /// <summary>仅在用户输入了新密钥时覆盖旧值；空输入 = 不改密钥。清除有独立按钮。</summary>
+    private void PersistAiKeyFromUi()
+    {
+        var entered = AiApiKeyBox.Password.Trim();
+        if (entered.Length == 0) return;
+        _aiSecrets.Save(AiChatService.DeepSeekSecretName, entered);
+        AiApiKeyBox.Password = string.Empty;
+        _logger.Information("AI API key saved with DPAPI (value not logged)");
+    }
+
+    #endregion
+
     #region 窗口操作
 
     private async void Save_Click(object sender, RoutedEventArgs e)
@@ -1512,6 +1646,9 @@ public partial class SettingsWindow : Window
                 ? "录屏_yyyyMMdd_HHmmss"
                 : RecordTemplateBox.Text.Trim();
 
+            // AI 助手（2.8.0）：模型/地址/开关进 settings.json；API Key 只走 DPAPI 密钥文件
+            CollectAiSettingsFromUi();
+
             // 热键一致性：保存时统一注册 _settings.Hotkey；
             // 注册失败则中止保存（避免运行注册与 settings.json 不一致）
             if (!_hotkeyService.RegisterHotkey(_settings.Hotkey, _onHotkeyPressed))
@@ -1524,6 +1661,7 @@ public partial class SettingsWindow : Window
             _registrationChanged = true;
             HotkeyRecorder.RegisteredHotkey = _settings.Hotkey;
 
+            PersistAiKeyFromUi();
             await _repository.SaveAsync(_settings);
 
             // 已持久化，关闭时无需回滚
@@ -1662,6 +1800,7 @@ public partial class SettingsWindow : Window
                 case "FileSearchCheckBox": _settings.FileSearchEnabled = FileSearchCheckBox.IsChecked == true; break;
                 case "PreviewCheckBox": _settings.PreviewEnabled = PreviewCheckBox.IsChecked == true; break;
                 case "DeepSeekCheckBox": _settings.DeepSeekSearchEnabled = DeepSeekCheckBox.IsChecked == true; break;
+                case "AiEnabledCheckBox": _settings.AiEnabled = AiEnabledCheckBox.IsChecked == true; break;
                 case "FilterSystemComponentsCheckBox": _settings.FilterSystemComponents = FilterSystemComponentsCheckBox.IsChecked == true; break;
                 case "ScreenshotSmartCheckBox": _settings.ScreenshotSmartSelect = ScreenshotSmartCheckBox.IsChecked == true; break;
                 case "TopmostToolCheckBox": _settings.TopmostToolEnabled = TopmostToolCheckBox.IsChecked == true; break;
@@ -1684,6 +1823,11 @@ public partial class SettingsWindow : Window
             if (fe.Name == "AutoStartCheckBox")
             {
                 ApplyAutoStart(_settings.AutoStart);
+            }
+
+            if (fe.Name == "AiEnabledCheckBox")
+            {
+                RefreshAiStatus();
             }
 
             _onSettingsApplied?.Invoke();
@@ -1809,6 +1953,32 @@ public partial class SettingsWindow : Window
     {
         try
         {
+            if ((AiEnabledCheckBox.IsChecked == true) != _settings.AiEnabled)
+            {
+                return true;
+            }
+
+            var savedAiUrl = string.IsNullOrWhiteSpace(_settings.AiApiBaseUrl)
+                ? DeepSeekChatClient.DefaultBaseUrl
+                : _settings.AiApiBaseUrl.Trim();
+            if (!string.Equals(AiApiUrlBox.Text.Trim(), savedAiUrl, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            var savedAiModel = string.IsNullOrWhiteSpace(_settings.AiModel)
+                ? DeepSeekChatClient.DefaultModel
+                : _settings.AiModel.Trim();
+            if (!string.Equals(AiModelNameBox.Text.Trim(), savedAiModel, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            if (AiApiKeyBox.Password.Length > 0)
+            {
+                return true; // 输入了新密钥但还没保存
+            }
+
             if (!string.Equals(WheelSlotABox.Text?.Trim(), _settings.WheelCustomSlotA ?? string.Empty, StringComparison.OrdinalIgnoreCase)
                 || !string.Equals(WheelSlotBBox.Text?.Trim(), _settings.WheelCustomSlotB ?? string.Empty, StringComparison.OrdinalIgnoreCase))
             {

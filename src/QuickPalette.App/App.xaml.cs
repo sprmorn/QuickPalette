@@ -185,6 +185,7 @@ public partial class App : System.Windows.Application
         }
     }
     private ScreenshotOcrService? _ocrService;
+    private AiChatService? _aiChatService;
 
     /// <summary>选区文字识别：先捕获图像（在弹窗之前！否则会把面板截进识别区），
     /// 再弹结果窗，后台双引擎识别后回填</summary>
@@ -198,7 +199,8 @@ public partial class App : System.Windows.Application
         try
         {
             var (bgra, w, h) = ScreenshotOcrService.CaptureRegion(region);
-            var window = new Ocr.OcrResultWindow();
+            var window = new Ocr.OcrResultWindow(_currentSettings?.AiEnabled == true);
+            window.AiRequested += OpenAiOcrWindow;
             window.ShowRecognizing();
             var result = await _ocrService.RecognizeAsync(bgra, w, h);
             await Dispatcher.InvokeAsync(() => window.ShowResult(result));
@@ -207,6 +209,40 @@ public partial class App : System.Windows.Application
         {
             _logger.Error(ex, "Run OCR failed");
             MessageBox.Show("文字识别失败，请查看日志。", "OCR", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    /// <summary>OCR 结果窗的「AI 解读」：未配置 Key 时引导到设置 → AI；已配置才打开对话窗。</summary>
+    private void OpenAiOcrWindow(string ocrText)
+    {
+        try
+        {
+            if (_aiChatService == null || string.IsNullOrWhiteSpace(ocrText)) return;
+            if (_currentSettings?.AiEnabled != true)
+            {
+                MessageBox.Show("AI 助手未启用。\n请到 设置 → AI 助手 开启并保存。",
+                    "轻启 AI", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
+            if (!_aiChatService.HasSavedKey)
+            {
+                var result = MessageBox.Show(
+                    "尚未配置 DeepSeek API Key。\n\n请先在 设置 → AI 助手 填写 API Key 并保存。\n现在打开设置吗？",
+                    "轻启 AI", MessageBoxButton.YesNo, MessageBoxImage.Information);
+                if (result == MessageBoxResult.Yes) ShowSettings();
+                return;
+            }
+
+            var window = new AiResultWindow(_aiChatService, ocrText);
+            window.Show();
+            window.Activate();
+        }
+        catch (Exception ex)
+        {
+            _logger?.Warning(ex, "Open AI OCR window failed");
+            MessageBox.Show("打开 AI 窗口失败，请查看日志。", "轻启 AI",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
@@ -354,6 +390,7 @@ public partial class App : System.Windows.Application
             _previewEnabled = settings.PreviewEnabled;
             _deepSeekSearchEnabled = settings.DeepSeekSearchEnabled;
             _currentSettings = settings;
+            _aiChatService = new AiChatService(_repository.DataDirectory, _logger, () => _currentSettings ?? settings);
 
             // 7. 检查是否首次运行
             if (!degraded && apps.Count == 0 && !File.Exists(Path.Combine(dataDir, "apps.json")))
@@ -666,7 +703,8 @@ public partial class App : System.Windows.Application
                         win.Show();
                         await Task.Delay(1200);
 
-                        for (var i = 0; i < 8; i++)
+                        var pageCount = win.NavList.Items.Count;
+                        for (var i = 0; i < pageCount; i++)
                         {
                             win.NavList.SelectedIndex = i;
                             await Task.Delay(500);
@@ -690,11 +728,40 @@ public partial class App : System.Windows.Application
                             sv?.ScrollToTop();
                         }
 
-                        _logger.Information("settings-shot saved (8 pages)");
+                        _logger.Information("settings-shot saved ({PageCount} pages)", pageCount);
                     }
                     catch (Exception ex)
                     {
                         _logger.Warning(ex, "settings-shot failed");
+                    }
+                    finally
+                    {
+                        Shutdown();
+                    }
+                });
+            }
+
+            // 测试/验收入口：--ai-shot 打开 AI 解读窗口（只渲染 UI，不自动发送请求、不需要 API Key）
+            if (Environment.GetCommandLineArgs().Any(a => a.Equals("--ai-shot", StringComparison.OrdinalIgnoreCase)))
+            {
+                _ = Dispatcher.InvokeAsync(async () =>
+                {
+                    try
+                    {
+                        await Task.Delay(1200);
+                        if (_aiChatService == null) throw new InvalidOperationException("AI service not initialized");
+                        var win = new AiResultWindow(_aiChatService,
+                            "示例 OCR 文本：\nSystem.NullReferenceException: Object reference not set to an instance of an object.\n" +
+                            "   在 QuickPalette.App.MainWindow.RefreshApps()\n请解释这段报错并给出排查建议。");
+                        win.Show();
+                        await Task.Delay(800);
+                        CaptureSettingsPage(win, "qp_ai_shot.png");
+                        _logger?.Information("ai-shot saved");
+                        win.Close();
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger?.Warning(ex, "ai-shot failed");
                     }
                     finally
                     {

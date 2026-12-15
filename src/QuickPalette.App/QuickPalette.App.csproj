@@ -3,6 +3,7 @@
   <ItemGroup>
     <ProjectReference Include="..\QuickPalette.Application\QuickPalette.Application.csproj" />
     <ProjectReference Include="..\QuickPalette.Infrastructure\QuickPalette.Infrastructure.csproj" />
+    <ProjectReference Include="..\QuickPalette.AI\QuickPalette.AI.csproj" />
     <!-- 文件索引 Worker：先构建（仅依赖、不引用程序集），再复制 exe 到输出目录 -->
     <ProjectReference Include="..\QuickPalette.FileIndexWorker\QuickPalette.FileIndexWorker.csproj" ReferenceOutputAssembly="false" />
     <!-- 预览宿主进程（承载系统预览处理器，崩溃隔离）：同上模式；
@@ -54,7 +55,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <UseWindowsForms>true</UseWindowsForms>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <Version>2.7.2.481</Version>
+    <Version>2.8.0.514</Version>
     <Product>轻启 QuickPalette</Product>
     <Description>轻量 Windows 快捷启动器</Description>
   </PropertyGroup>

@@ -69,6 +69,19 @@ public class Settings
     /// </summary>
     public bool DeepSeekSearchEnabled { get; set; } = true;
 
+    // ---------- AI 助手（2.8.0 第一阶段：仅 DeepSeek） ----------
+
+    /// <summary>AI 助手总开关（默认关；关闭时 OCR 结果窗不显示 AI 入口）</summary>
+    public bool AiEnabled { get; set; }
+
+    /// <summary>DeepSeek API 根地址（官方 https://api.deepseek.com；也允许完整 chat/completions 地址）</summary>
+    public string AiApiBaseUrl { get; set; } = "https://api.deepseek.com";
+
+    /// <summary>DeepSeek 模型名（默认 deepseek-chat；可填 deepseek-reasoner）</summary>
+    public string AiModel { get; set; } = "deepseek-chat";
+
+    // API Key 不在此处：由 DpapiSecretStore 以当前 Windows 用户 DPAPI 加密单独保存。
+
     /// <summary>
     /// 启用的候选来源
     /// </summary>

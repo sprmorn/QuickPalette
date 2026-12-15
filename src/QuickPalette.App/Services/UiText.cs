@@ -113,6 +113,7 @@ public static partial class UiText
         ["Settings.ImportApps"] = "批量导入",
         // ---- 截图 ----
         ["Settings.TabScreenshot"] = "📷 截图",
+        ["Settings.TabAi"] = "AI 助手",
         ["Settings.ScreenshotSection"] = "截图",
         ["Settings.ScreenshotHotkey"] = "截图快捷键",
         ["Settings.ScreenshotHotkeyHint"] = "修改后立即生效；被占用时保留原快捷键并提示",
@@ -334,6 +335,7 @@ public static partial class UiText
         ["Settings.ImportApps"] = "Batch Import",
         // ---- Screenshot ----
         ["Settings.TabScreenshot"] = "📷 Screenshot",
+        ["Settings.TabAi"] = "AI Assistant",
         ["Settings.ScreenshotSection"] = "Screenshot",
         ["Settings.ScreenshotHotkey"] = "Screenshot hotkey",
         ["Settings.ScreenshotHotkeyHint"] = "Applies immediately; keeps the old hotkey and warns if the new one is taken",

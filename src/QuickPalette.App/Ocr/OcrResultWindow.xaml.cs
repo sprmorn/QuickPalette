@@ -16,11 +16,18 @@ public partial class OcrResultWindow : Window
     private string _plainText = string.Empty;
     private string _markdown = string.Empty;
     private string _tsv = string.Empty;
+    private readonly bool _aiAvailable;
 
-    public OcrResultWindow()
+    /// <summary>用户点击「AI 解读」：把当前 OCR 文本交给 App 层打开 AI 窗口。</summary>
+    public event Action<string>? AiRequested;
+
+    public OcrResultWindow(bool aiAvailable = false)
     {
+        _aiAvailable = aiAvailable;
         InitializeComponent();
         TitleIconHost.Content = ToolbarIcons.Create("ocr", 18); // Foreground 绑定 XAML 主题资源，深浅色自适应
+        AiButton.Visibility = aiAvailable ? Visibility.Visible : Visibility.Collapsed;
+        AiButton.IsEnabled = false;
 
         // 自动列：文字用主题色 + 超宽省略（默认黑字在深色面板上很丑）
         TableGrid.AutoGeneratingColumn += (_, e) =>
@@ -103,6 +110,7 @@ public partial class OcrResultWindow : Window
         StatusText.Text = result.IsEmpty
             ? $"引擎：{result.EngineName}"
             : $"{result.EngineName} · {result.Elapsed.TotalSeconds:0.0}s · {structureNote} · 结果可编辑";
+        AiButton.IsEnabled = _aiAvailable && !result.IsEmpty;
 
         Show();
         Activate();
@@ -112,6 +120,7 @@ public partial class OcrResultWindow : Window
     public void ShowRecognizing()
     {
         StatusText.Text = "正在识别…";
+        AiButton.IsEnabled = false;
         Show();
         Activate();
     }
@@ -190,6 +199,15 @@ public partial class OcrResultWindow : Window
         catch (Exception ex)
         {
             Serilog.Log.Warning(ex, "Open search failed");
+        }
+    }
+
+    private void AiExplain_Click(object sender, RoutedEventArgs e)
+    {
+        var text = ResultBox.Text;
+        if (!string.IsNullOrWhiteSpace(text))
+        {
+            AiRequested?.Invoke(text);
         }
     }
 }

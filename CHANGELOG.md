@@ -3,6 +3,18 @@
 本项目遵循[语义化版本](https://semver.org/lang/zh-CN/)，以下为各版本的用户可见变更。
 2.0.0 起版本号采用四位制：`主版本.小功能.修复组.记忆数`（详见 README「打包发布」）。
 
+## [2.8.0.514] - 2026-12-15
+
+### 新增 · AI 助手（第一阶段，仅 DeepSeek，默认关闭）
+- **设置 → AI 助手**：独立设置页，可开关 AI 助手、填写 DeepSeek API Key、API 地址、模型名；支持「测试连接」与「清除已保存的密钥」。
+- **DeepSeek 接入**：新增独立 `QuickPalette.AI` 类库（不依赖 WPF）。按 OpenAI 兼容的 `chat/completions` 调用 DeepSeek，先接 `deepseek-chat` / `deepseek-reasoner`；超时、取消、401/402/429/5xx、断网、响应格式错误均有可读分类。
+- **OCR「AI 解读」**：OCR 结果窗新增「AI 解读」按钮 → AI 窗口；可选「解释内容 / 整理要点 / 翻译成中文」，可填补充要求、展开查看将发送的 OCR 文本、发送给 DeepSeek、复制回复、取消请求。
+- **隐私边界**：只有用户点击发送才会上传本次 OCR 文本；不会自动上传剪贴板历史、截图原图、文件索引或文档；超过 12,000 字时只发送前 12,000 字并在窗口明确提示；OCR 文本按外部不可信数据处理。
+- **密钥安全**：API Key 用 Windows DPAPI（当前用户范围）单独加密保存在 `数据目录\secrets\deepseek.bin`，不写 `settings.json`、不进日志或普通备份；AI 默认关闭，关闭时 OCR 窗不显示 AI 入口，原有功能不受影响。
+
+### 测试
+- 新增 `QuickPalette.AI.Tests`（31 项：请求协议、响应提取、错误映射、超时/取消、端点校验、OCR 提示词与截断）+ DPAPI 存储 2 项。当前 514 项测试全绿（140 Domain + 297 Infrastructure + 46 Screenshot + 31 AI）。
+
 ## [2.7.2.481] - 2026-12-14
 
 ### 修复

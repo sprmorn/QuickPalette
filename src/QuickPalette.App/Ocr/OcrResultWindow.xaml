@@ -69,7 +69,7 @@
             <DropShadowEffect BlurRadius="20" Opacity="0.5" ShadowDepth="0"/>
         </Border.Effect>
 
-        <StackPanel Width="620">
+        <StackPanel Width="720">
             <!-- 标题栏 -->
             <Border Background="{DynamicResource BgTitle}" CornerRadius="12,12,0,0" Padding="16,12"
                     MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
@@ -204,6 +204,7 @@
 
             <!-- 操作 -->
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="16,14,16,18">
+                <Button x:Name="AiButton" Content="AI 解读" Style="{StaticResource PrimaryButtonStyle}" Width="84" Margin="0,0,8,0" Click="AiExplain_Click"/>
                 <Button Content="搜索此文本" Style="{StaticResource SecondaryButtonStyle}" Width="102" Click="Search_Click"/>
                 <Button Content="复制纯文本" Style="{StaticResource SecondaryButtonStyle}" Width="102" Margin="8,0,0,0" Click="CopyText_Click"/>
                 <Button Content="复制 Markdown" Style="{StaticResource SecondaryButtonStyle}" Width="118" Margin="8,0,0,0" Click="CopyMd_Click"/>

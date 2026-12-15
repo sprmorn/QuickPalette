@@ -29,6 +29,16 @@
             <Setter Property="CaretBrush" Value="{DynamicResource TextPrimary}"/>
         </Style>
 
+        <Style x:Key="PasswordInputStyle" TargetType="PasswordBox">
+            <Setter Property="Background" Value="{DynamicResource BgInput}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BgInputBorder}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="8"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+
         <!-- 主按钮样式 -->
         <Style x:Key="PrimaryButtonStyle" TargetType="Button">
             <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
@@ -292,6 +302,12 @@
                             <StackPanel Orientation="Horizontal">
                                 <ContentControl x:Name="NavToolboxIcon" Margin="0,0,10,0" VerticalAlignment="Center"/>
                                 <TextBlock x:Name="NavToolboxText" Text="工具箱" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </ListBoxItem>
+                        <ListBoxItem x:Name="NavAi">
+                            <StackPanel Orientation="Horizontal">
+                                <ContentControl x:Name="NavAiIcon" Margin="0,0,10,0" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="NavAiText" Text="AI 助手" VerticalAlignment="Center"/>
                             </StackPanel>
                         </ListBoxItem>
                         <ListBoxItem x:Name="NavGeneral">
@@ -938,6 +954,150 @@
                         </Border>
 
                     </StackPanel>
+                    </ScrollViewer>
+                </TabItem>
+
+                <!-- AI 助手（2.8.0 第一阶段：DeepSeek 接入） -->
+                <TabItem x:Name="TabAiItem" Header="AI 助手">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <StackPanel Margin="20" MaxWidth="900" HorizontalAlignment="Center">
+                            <TextBlock x:Name="AiTitle"
+                                       Text="AI 助手"
+                                       Style="{StaticResource PageTitleStyle}"/>
+
+                            <Border Background="{DynamicResource BgCard}"
+                                    CornerRadius="8"
+                                    Padding="15"
+                                    Margin="0,0,0,16">
+                                <StackPanel>
+                                    <TextBlock x:Name="AiProviderTitle"
+                                               Text="DeepSeek 接入"
+                                               Foreground="{DynamicResource TextPrimary}"
+                                               FontSize="14"
+                                               FontWeight="Medium"
+                                               Margin="0,0,0,12"/>
+
+                                    <local:Switch Style="{StaticResource SwitchStyle}"
+                                                  Checked="SwitchToggled" Unchecked="SwitchToggled"
+                                                  x:Name="AiEnabledCheckBox"
+                                                  Content="启用 AI 助手（默认关闭；关闭时 OCR 结果窗不显示 AI 入口）"/>
+                                    <TextBlock x:Name="AiStatusText"
+                                               Foreground="{DynamicResource TextSecondary}"
+                                               FontSize="11"
+                                               TextWrapping="Wrap"
+                                               Margin="0,6,0,0"/>
+                                    <TextBlock Text="开启后，在 OCR 结果窗点击「AI 解读」，再在 AI 窗口点击发送，本次 OCR 文本才会发送给 DeepSeek。不会自动上传你的历史内容。"
+                                               Foreground="{DynamicResource TextSecondary}"
+                                               FontSize="11"
+                                               TextWrapping="Wrap"
+                                               Margin="0,4,0,0"/>
+
+                                    <TextBlock Text="DeepSeek API Key"
+                                               Foreground="{DynamicResource TextPrimary}"
+                                               FontSize="13"
+                                               Margin="0,16,0,5"/>
+                                    <PasswordBox x:Name="AiApiKeyBox"
+                                                 Style="{StaticResource PasswordInputStyle}"
+                                                 Height="32"
+                                                 PasswordChanged="AiApiKeyBox_PasswordChanged"/>
+                                    <Grid Margin="0,6,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock x:Name="AiKeyStatusText"
+                                                   Grid.Column="0"
+                                                   Foreground="{DynamicResource TextSecondary}"
+                                                   FontSize="11"
+                                                   TextWrapping="Wrap"
+                                                   VerticalAlignment="Center"/>
+                                        <Button x:Name="AiClearKeyButton"
+                                                Grid.Column="1"
+                                                Style="{StaticResource SecondaryButtonStyle}"
+                                                Content="清除已保存的密钥"
+                                                FontSize="11"
+                                                Padding="8,4"
+                                                Margin="10,0,0,0"
+                                                Click="AiClearKey_Click"/>
+                                    </Grid>
+
+                                    <TextBlock Text="API 地址"
+                                               Foreground="{DynamicResource TextPrimary}"
+                                               FontSize="13"
+                                               Margin="0,14,0,5"/>
+                                    <TextBox x:Name="AiApiUrlBox"
+                                             Style="{StaticResource InputStyle}"
+                                             Height="32"/>
+                                    <TextBlock Text="默认 https://api.deepseek.com；只接受 https 地址。"
+                                               Foreground="{DynamicResource TextSecondary}"
+                                               FontSize="11"
+                                               Margin="0,4,0,0"/>
+
+                                    <TextBlock Text="模型"
+                                               Foreground="{DynamicResource TextPrimary}"
+                                               FontSize="13"
+                                               Margin="0,14,0,5"/>
+                                    <TextBox x:Name="AiModelNameBox"
+                                             Style="{StaticResource InputStyle}"
+                                             Height="32"/>
+                                    <TextBlock Text="常用：deepseek-chat（通用）/ deepseek-reasoner（深度推理，响应更慢）。"
+                                               Foreground="{DynamicResource TextSecondary}"
+                                               FontSize="11"
+                                               Margin="0,4,0,0"/>
+
+                                    <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+                                        <Button x:Name="AiTestButton"
+                                                Style="{StaticResource SecondaryButtonStyle}"
+                                                Content="测试连接"
+                                                Click="AiTestButton_Click"/>
+                                        <TextBlock x:Name="AiTestStatusText"
+                                                   Foreground="{DynamicResource TextSecondary}"
+                                                   FontSize="11.5"
+                                                   TextWrapping="Wrap"
+                                                   MaxWidth="560"
+                                                   VerticalAlignment="Center"
+                                                   Margin="12,0,0,0"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Background="{DynamicResource BgCard}"
+                                    CornerRadius="8"
+                                    Padding="15"
+                                    Margin="0,0,0,16">
+                                <StackPanel>
+                                    <TextBlock Text="发送与隐私"
+                                               Foreground="{DynamicResource TextPrimary}"
+                                               FontSize="14"
+                                               FontWeight="Medium"
+                                               Margin="0,0,0,8"/>
+                                    <TextBlock Text="• 只有你主动点击 OCR 结果窗的「AI 解读」，再点击 AI 窗口的「发送给 DeepSeek」，本次 OCR 文本才会发给 DeepSeek。"
+                                               Foreground="{DynamicResource TextSecondary}"
+                                               FontSize="11.5"
+                                               TextWrapping="Wrap"
+                                               Margin="0,0,0,4"/>
+                                    <TextBlock Text="• 不会自动上传剪贴板历史、截图原图、文件索引或文档内容。"
+                                               Foreground="{DynamicResource TextSecondary}"
+                                               FontSize="11.5"
+                                               TextWrapping="Wrap"
+                                               Margin="0,0,0,4"/>
+                                    <TextBlock Text="• API Key 使用 Windows DPAPI（当前用户范围）单独加密保存，不写入 settings.json、不写入日志。"
+                                               Foreground="{DynamicResource TextSecondary}"
+                                               FontSize="11.5"
+                                               TextWrapping="Wrap"
+                                               Margin="0,0,0,4"/>
+                                    <TextBlock Text="• OCR 文本超过 12000 字时只发送前 12000 字，AI 窗口会明确提示截断。"
+                                               Foreground="{DynamicResource TextSecondary}"
+                                               FontSize="11.5"
+                                               TextWrapping="Wrap"
+                                               Margin="0,0,0,4"/>
+                                    <TextBlock Text="• 关闭 AI 开关后，OCR 结果窗不再显示 AI 入口；原有功能不受影响。"
+                                               Foreground="{DynamicResource TextSecondary}"
+                                               FontSize="11.5"
+                                               TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
                     </ScrollViewer>
                 </TabItem>
 
