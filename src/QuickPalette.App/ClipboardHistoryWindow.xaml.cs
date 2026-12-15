@@ -15,16 +15,19 @@ using QuickPalette.Infrastructure.Storage;
 /// · 点击条目 = **直接粘贴到呼出前的原窗口**（复制→目标前台→Ctrl+V）
 /// · 失焦自动关闭；左上角 📌 钉住后失焦不关；标题栏可拖动
 /// · 支持拖文件入面板存为中转条目；右键：复制/打开/打开路径/固定/删除
+/// · AI 助手启用时，文字条目显示 AI 按钮（总结 / 翻译 / 改写）；只处理用户点选的单条
 /// </summary>
 public partial class ClipboardHistoryWindow : Window
 {
     private readonly ClipboardHistoryStore _store;
+    private readonly Action<string>? _aiRequested;
     private readonly IntPtr _targetHwnd;
     private bool _pinned;
 
-    public ClipboardHistoryWindow(ClipboardHistoryStore store)
+    public ClipboardHistoryWindow(ClipboardHistoryStore store, Action<string>? aiRequested = null)
     {
         _store = store;
+        _aiRequested = aiRequested;
 
         // 目标窗口 = 呼出前的前台窗口（热键触发时前台即用户正用的窗口）
         _targetHwnd = GetForegroundWindow();
@@ -116,6 +119,19 @@ public partial class ClipboardHistoryWindow : Window
         };
         copyBtn.Click += (_, _) => CopyBack(item);
         ops.Children.Add(copyBtn);
+
+        var hasClipboardAi = _aiRequested != null && item.Kind == "text" && !string.IsNullOrWhiteSpace(item.Text);
+        if (hasClipboardAi)
+        {
+            var aiBtn = new Button
+            {
+                Content = Screenshot.ToolbarIcons.Create("nav-ai", 12, (Brush)FindResource("TextSecondary")),
+                Style = (Style)FindResource("MiniButtonStyle"),
+                ToolTip = "AI 处理（总结 / 翻译 / 改写）",
+            };
+            aiBtn.Click += (_, _) => _aiRequested!(item.Text!);
+            ops.Children.Add(aiBtn);
+        }
 
         var pin = new Button
         {
@@ -221,6 +237,13 @@ public partial class ClipboardHistoryWindow : Window
         var copy = new MenuItem { Header = "仅复制到剪贴板" };
         copy.Click += (_, _) => CopyBack(item);
         menu.Items.Add(copy);
+
+        if (hasClipboardAi)
+        {
+            var aiItem = new MenuItem { Header = "AI 处理…" };
+            aiItem.Click += (_, _) => _aiRequested!(item.Text!);
+            menu.Items.Add(aiItem);
+        }
 
         if (item.Kind == "files" && item.Files.Count > 0)
         {

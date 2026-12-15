@@ -8,10 +8,10 @@ using QuickPalette.Infrastructure.Security;
 using Serilog;
 
 /// <summary>
-/// App 层的 AI 编排（第一阶段只接 DeepSeek）：
-/// 读取当前设置 → 从 DPAPI 密钥存储取 Key → 构造一次性 OCR 请求 → 调 DeepSeek 客户端。
+/// App 层的 AI 编排（当前只接 DeepSeek）：
+/// 读取当前设置 → 从 DPAPI 密钥存储取 Key → 构造一次性文本请求（OCR / 剪贴板）→ 调 DeepSeek 客户端。
 /// 本类不缓存设置（通过 Func 读当前值），设置保存后下一次请求立即生效。
-/// 不记录 OCR 正文或 API Key。
+/// 不记录原文或 API Key。
 /// </summary>
 public sealed class AiChatService
 {
@@ -49,6 +49,24 @@ public sealed class AiChatService
         OcrAiTask task,
         string? extraRequirement,
         CancellationToken cancellationToken = default)
+        => await CompletePreparedAsync(
+            model => OcrAiPrompts.BuildOcrRequest(model, ocrText, task, extraRequirement),
+            "OCR", cancellationToken);
+
+    /// <summary>从剪贴板文本发起一次 AI 处理（总结 / 翻译 / 改写）。</summary>
+    public async Task<AiChatResponse> CompleteClipboardAsync(
+        string text,
+        ClipboardAiTask task,
+        string? extraRequirement,
+        CancellationToken cancellationToken = default)
+        => await CompletePreparedAsync(
+            model => ClipboardAiPrompts.BuildRequest(model, text, task, extraRequirement),
+            "Clipboard", cancellationToken);
+
+    private async Task<AiChatResponse> CompletePreparedAsync(
+        Func<string, AiChatRequest> buildRequest,
+        string operation,
+        CancellationToken cancellationToken)
     {
         var settings = _getSettings();
         if (!settings.AiEnabled)
@@ -67,12 +85,12 @@ public sealed class AiChatService
         try
         {
             using var client = new DeepSeekChatClient(new DeepSeekOptions(key, model, settings.AiApiBaseUrl));
-            var request = OcrAiPrompts.BuildOcrRequest(model, ocrText, task, extraRequirement);
+            var request = buildRequest(model);
             var response = await client.CompleteAsync(request, cancellationToken);
             if (!response.Success)
             {
-                _logger.Warning("AI OCR request failed: {Kind} status={Status} model={Model}",
-                    response.ErrorKind, response.StatusCode, model);
+                _logger.Warning("AI {Operation} request failed: {Kind} status={Status} model={Model}",
+                    operation, response.ErrorKind, response.StatusCode, model);
             }
             return response;
         }
@@ -82,7 +100,7 @@ public sealed class AiChatService
         }
         catch (Exception ex)
         {
-            _logger.Warning(ex, "AI OCR request crashed before/after provider call");
+            _logger.Warning(ex, "AI {Operation} request crashed before/after provider call", operation);
             return AiChatResponse.Fail(AiErrorKind.Unknown, "AI 请求失败：" + ex.Message);
         }
     }

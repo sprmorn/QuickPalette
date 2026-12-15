@@ -86,7 +86,7 @@ public partial class App : System.Windows.Application
                     }
                     else
                     {
-                        _clipboardHistoryWindow = new ClipboardHistoryWindow(_clipboardHistoryStore!);
+                        _clipboardHistoryWindow = new ClipboardHistoryWindow(_clipboardHistoryStore!, ClipboardAiAction());
                         _clipboardHistoryWindow.Closed += (_, _) => _clipboardHistoryWindow = null;
                         _clipboardHistoryWindow.Show();
                         _clipboardHistoryWindow.Activate();
@@ -146,7 +146,7 @@ public partial class App : System.Windows.Application
                 return;
             }
 
-            _clipboardHistoryWindow = new ClipboardHistoryWindow(_clipboardHistoryStore);
+            _clipboardHistoryWindow = new ClipboardHistoryWindow(_clipboardHistoryStore, ClipboardAiAction());
             _clipboardHistoryWindow.Closed += (_, _) => _clipboardHistoryWindow = null;
             _clipboardHistoryWindow.Show();
             _clipboardHistoryWindow.Activate();
@@ -212,12 +212,20 @@ public partial class App : System.Windows.Application
         }
     }
 
-    /// <summary>OCR 结果窗的「AI 解读」：未配置 Key 时引导到设置 → AI；已配置才打开对话窗。</summary>
-    private void OpenAiOcrWindow(string ocrText)
+    /// <summary>剪贴板窗只在 AI 已启用时拿到回调；关闭 AI 时文字条目没有 AI 按钮。</summary>
+    private Action<string>? ClipboardAiAction()
+        => _currentSettings?.AiEnabled == true ? OpenAiClipboardWindow : null;
+
+    private void OpenAiOcrWindow(string ocrText) => OpenAiTextWindow(ocrText, AiResultSource.Ocr);
+
+    private void OpenAiClipboardWindow(string text) => OpenAiTextWindow(text, AiResultSource.Clipboard);
+
+    /// <summary>OCR / 剪贴板共用的 AI 入口：未配置 Key 时引导到设置 → AI；已配置才打开结果窗。</summary>
+    private void OpenAiTextWindow(string sourceText, AiResultSource source)
     {
         try
         {
-            if (_aiChatService == null || string.IsNullOrWhiteSpace(ocrText)) return;
+            if (_aiChatService == null || string.IsNullOrWhiteSpace(sourceText)) return;
             if (_currentSettings?.AiEnabled != true)
             {
                 MessageBox.Show("AI 助手未启用。\n请到 设置 → AI 助手 开启并保存。",
@@ -234,13 +242,13 @@ public partial class App : System.Windows.Application
                 return;
             }
 
-            var window = new AiResultWindow(_aiChatService, ocrText);
+            var window = new AiResultWindow(_aiChatService, sourceText, source);
             window.Show();
             window.Activate();
         }
         catch (Exception ex)
         {
-            _logger?.Warning(ex, "Open AI OCR window failed");
+            _logger?.Warning(ex, "Open AI window failed ({Source})", source);
             MessageBox.Show("打开 AI 窗口失败，请查看日志。", "轻启 AI",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
         }
@@ -741,8 +749,10 @@ public partial class App : System.Windows.Application
                 });
             }
 
-            // 测试/验收入口：--ai-shot 打开 AI 解读窗口（只渲染 UI，不自动发送请求、不需要 API Key）
-            if (Environment.GetCommandLineArgs().Any(a => a.Equals("--ai-shot", StringComparison.OrdinalIgnoreCase)))
+            // 测试/验收入口：--ai-shot / --ai-clipboard-shot 分别打开 OCR / 剪贴板 AI 窗口（只渲染 UI，不发送请求、不需要 Key）
+            var aiShotArgs = Environment.GetCommandLineArgs();
+            var aiClipboardShot = aiShotArgs.Any(a => a.Equals("--ai-clipboard-shot", StringComparison.OrdinalIgnoreCase));
+            if (aiClipboardShot || aiShotArgs.Any(a => a.Equals("--ai-shot", StringComparison.OrdinalIgnoreCase)))
             {
                 _ = Dispatcher.InvokeAsync(async () =>
                 {
@@ -750,13 +760,18 @@ public partial class App : System.Windows.Application
                     {
                         await Task.Delay(1200);
                         if (_aiChatService == null) throw new InvalidOperationException("AI service not initialized");
-                        var win = new AiResultWindow(_aiChatService,
-                            "示例 OCR 文本：\nSystem.NullReferenceException: Object reference not set to an instance of an object.\n" +
-                            "   在 QuickPalette.App.MainWindow.RefreshApps()\n请解释这段报错并给出排查建议。");
+                        var sample = aiClipboardShot
+                            ? "复制来的日志：\n[ERROR] Failed to connect to database at 10.0.0.12:5432\n" +
+                              "Timeout after 30s. Check the connection string and firewall rules."
+                            : "示例 OCR 文本：\nSystem.NullReferenceException: Object reference not set to an instance of an object.\n" +
+                              "   在 QuickPalette.App.MainWindow.RefreshApps()\n请解释这段报错并给出排查建议。";
+                        var win = new AiResultWindow(
+                            _aiChatService, sample,
+                            aiClipboardShot ? AiResultSource.Clipboard : AiResultSource.Ocr);
                         win.Show();
                         await Task.Delay(800);
-                        CaptureSettingsPage(win, "qp_ai_shot.png");
-                        _logger?.Information("ai-shot saved");
+                        CaptureSettingsPage(win, aiClipboardShot ? "qp_ai_clipboard_shot.png" : "qp_ai_shot.png");
+                        _logger?.Information("{Shot} saved", aiClipboardShot ? "ai-clipboard-shot" : "ai-shot");
                         win.Close();
                     }
                     catch (Exception ex)
@@ -765,6 +780,38 @@ public partial class App : System.Windows.Application
                     }
                     finally
                     {
+                        Shutdown();
+                    }
+                });
+            }
+
+            // 测试/验收入口：--clipboard-ai-shot 用临时剪贴板历史样本渲染中转窗（不读取、不修改真实历史）
+            if (aiShotArgs.Any(a => a.Equals("--clipboard-ai-shot", StringComparison.OrdinalIgnoreCase)))
+            {
+                _ = Dispatcher.InvokeAsync(async () =>
+                {
+                    var shotDir = Path.Combine(Path.GetTempPath(), "qp-clipboard-ai-shot-" + Guid.NewGuid().ToString("N"));
+                    try
+                    {
+                        await Task.Delay(1200);
+                        var store = new ClipboardHistoryStore(shotDir, _logger);
+                        store.Record("text",
+                            "复制来的日志：[ERROR] Failed to connect to database at 10.0.0.12:5432；Timeout after 30s. 请帮我总结并给出下一步。",
+                            null, null, "示例程序");
+                        var win = new ClipboardHistoryWindow(store, _ => { });
+                        win.Show();
+                        await Task.Delay(800);
+                        CaptureSettingsPage(win, "qp_clipboard_ai_shot.png");
+                        _logger?.Information("clipboard-ai-shot saved");
+                        win.Close();
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger?.Warning(ex, "clipboard-ai-shot failed");
+                    }
+                    finally
+                    {
+                        try { Directory.Delete(shotDir, recursive: true); } catch { /* 忽略清理失败 */ }
                         Shutdown();
                     }
                 });

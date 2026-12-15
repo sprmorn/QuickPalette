@@ -8,7 +8,7 @@
 ## 一、项目概览
 
 - **轻启 QuickPalette**：WPF/C#/.NET 9 Windows 启动器。品牌：春晨制品 Made By SprMorn，口号 "Make It Easily"。
-- TFM `net9.0-windows10.0.22621.0`；xunit 测试 514（46 Screenshot + 140 Domain + 297 Infrastructure + 31 AI）。
+- TFM `net9.0-windows10.0.22621.0`；xunit 测试 519（46 Screenshot + 140 Domain + 297 Infrastructure + 36 AI）。
 - 安装包：Inno Setup（`build\轻启-installer.iss`，ISCC 在 `C:\Users\Lenovo\AppData\Local\Programs\Inno Setup 6\ISCC.exe`）。
 - 数据目录 `%APPDATA%\QuickPalette`（settings.json camelCase、usage.json、pinned.json、home-todo.json、home-countdown.json、home-folders.json、clipboard-history.json、clipboard-images\、logs\）。
 - 竞品参照：Pane（https://github.com/LBEILC/Pane，源码 `D:\Desktop\Pane-main`）。官网 https://sprquick.pages.dev/，宣传片 `D:\Desktop\宣传片\轻启宣传片_v2.mp4`。
@@ -19,7 +19,7 @@
 2. **GitHub 推送仅在用户明确要求时执行**（不主动 push）。
 3. **每个版本的固定流程**：
    - 杀掉所有 `QuickPalette*` 进程（单实例锁 `Local\QuickPalette-Lenovo` 会挡测试）
-   - `dotnet test QuickPalette.sln`（期望 514 全绿）
+   - `dotnet test QuickPalette.sln`（期望 519 全绿）
    - `git add -A` + 中文描述性 commit
    - `& 'D:\Desktop\轻启\build\publish.ps1' -Version X -SelfContained -Installer`（自动同步 csproj 版本）
    - 交付 `dist\轻启-Setup-X.exe`
