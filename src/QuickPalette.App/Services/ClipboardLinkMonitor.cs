@@ -258,7 +258,7 @@ public sealed class ClipboardLinkMonitor : IDisposable
     }
 
     /// <summary>剪贴板所有者窗口的进程名（来源程序，用于排除列表）</summary>
-    private static string? GetClipboardOwnerName()
+    public static string? GetClipboardOwnerName()
     {
         try
         {

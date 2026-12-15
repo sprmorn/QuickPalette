@@ -172,17 +172,17 @@
                             BorderThickness="1"
                             CornerRadius="8"
                             Margin="0,6,0,0">
-                        <TextBox x:Name="ResultBox"
-                                 IsReadOnly="True"
-                                 AcceptsReturn="True"
-                                 AcceptsTab="True"
-                                 TextWrapping="Wrap"
-                                 VerticalScrollBarVisibility="Auto"
-                                 Background="Transparent"
-                                 BorderThickness="0"
-                                 Foreground="{DynamicResource TextPrimary}"
-                                 FontSize="13.5"
-                                 Padding="10"/>
+                        <RichTextBox x:Name="ResultView"
+                                     IsReadOnly="True"
+                                     IsDocumentEnabled="True"
+                                     IsReadOnlyCaretVisible="False"
+                                     VerticalScrollBarVisibility="Auto"
+                                     HorizontalScrollBarVisibility="Disabled"
+                                     Background="Transparent"
+                                     BorderThickness="0"
+                                     Foreground="{DynamicResource TextPrimary}"
+                                     FontSize="13.5"
+                                     Padding="10"/>
                     </Border>
                 </Grid>
 
@@ -191,8 +191,8 @@
                             Width="88" Margin="0,0,8,0" Visibility="Collapsed" Click="Stop_Click"/>
                     <Button x:Name="SendButton" Content="发送给 DeepSeek" Style="{StaticResource PrimaryButtonStyle}"
                             Width="138" Margin="0,0,8,0" Click="Send_Click"/>
-                    <Button x:Name="CopyButton" Content="复制回复" Style="{StaticResource SecondaryButtonStyle}"
-                            Width="86" Margin="0,0,8,0" IsEnabled="False" Click="Copy_Click"/>
+                    <Button x:Name="CopyButton" Content="复制 Markdown" Style="{StaticResource SecondaryButtonStyle}"
+                            Width="104" Margin="0,0,8,0" IsEnabled="False" Click="Copy_Click"/>
                     <Button Content="关闭" Style="{StaticResource SecondaryButtonStyle}"
                             Width="68" Click="Close_Click"/>
                 </StackPanel>

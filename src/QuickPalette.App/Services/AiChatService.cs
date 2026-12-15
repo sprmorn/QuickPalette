@@ -63,6 +63,19 @@ public sealed class AiChatService
             model => ClipboardAiPrompts.BuildRequest(model, text, task, extraRequirement),
             "Clipboard", cancellationToken);
 
+    /// <summary>第三阶段：问题 + 用户勾选的少量上下文（未勾选的传 null）。</summary>
+    public async Task<AiChatResponse> CompleteContextAsync(
+        string question,
+        string? clipboardText,
+        string? foregroundApp,
+        string? foregroundTitle,
+        string? recentOcrText,
+        CancellationToken cancellationToken = default)
+        => await CompletePreparedAsync(
+            model => ContextAiPrompts.BuildRequest(
+                model, question, clipboardText, foregroundApp, foregroundTitle, recentOcrText),
+            "Context", cancellationToken);
+
     private async Task<AiChatResponse> CompletePreparedAsync(
         Func<string, AiChatRequest> buildRequest,
         string operation,

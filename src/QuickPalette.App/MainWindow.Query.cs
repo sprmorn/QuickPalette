@@ -41,6 +41,24 @@ public partial class MainWindow
             QueryActions.Children.Add(b);
         }
 
+        if (_host.IsAiContextEnabled())
+        {
+            var aiButton = new Button
+            {
+                Content = "AI 提问",
+                Background = new SolidColorBrush(Color.FromArgb(0x14, 0xFF, 0xFF, 0xFF)),
+                Foreground = (Brush)FindResource("TextSecondary"),
+                BorderThickness = new Thickness(0),
+                Padding = new Thickness(10, 4, 10, 4),
+                FontSize = 11,
+                Cursor = Cursors.Hand,
+                Margin = new Thickness(0, 0, 6, 0),
+                ToolTip = "向 AI 提问：可携带当前剪贴板 / 前台应用 / 最近 OCR（发送前可取消勾选）",
+            };
+            aiButton.Click += (_, _) => _host.OpenAiContext(query);
+            QueryActions.Children.Add(aiButton);
+        }
+
         QueryActions.Visibility = Visibility.Visible;
     }
 

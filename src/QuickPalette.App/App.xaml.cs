@@ -186,6 +186,7 @@ public partial class App : System.Windows.Application
     }
     private ScreenshotOcrService? _ocrService;
     private AiChatService? _aiChatService;
+    private string? _lastOcrText; // 本次会话最近一次 OCR 结果，仅内存；用于第三阶段上下文
 
     /// <summary>选区文字识别：先捕获图像（在弹窗之前！否则会把面板截进识别区），
     /// 再弹结果窗，后台双引擎识别后回填</summary>
@@ -203,6 +204,7 @@ public partial class App : System.Windows.Application
             window.AiRequested += OpenAiOcrWindow;
             window.ShowRecognizing();
             var result = await _ocrService.RecognizeAsync(bgra, w, h);
+            _lastOcrText = result.IsEmpty ? null : result.Text;
             await Dispatcher.InvokeAsync(() => window.ShowResult(result));
         }
         catch (Exception ex)
@@ -220,29 +222,57 @@ public partial class App : System.Windows.Application
 
     private void OpenAiClipboardWindow(string text) => OpenAiTextWindow(text, AiResultSource.Clipboard);
 
+    /// <summary>第三阶段：问题 + 用户勾选的少量上下文的单轮 AI 窗口。</summary>
+    private void OpenAiContextWindow(string initialQuestion)
+    {
+        try
+        {
+            if (!EnsureAiReadyForText()) return;
+            var snapshot = AiContextCollector.Capture(
+                _currentSettings ?? new Settings(),
+                _foregroundTracker?.LastForeground ?? IntPtr.Zero,
+                _lastOcrText);
+            var window = new AiContextWindow(_aiChatService!, snapshot, initialQuestion ?? string.Empty);
+            window.Show();
+            window.Activate();
+        }
+        catch (Exception ex)
+        {
+            _logger?.Warning(ex, "Open AI context window failed");
+            MessageBox.Show("打开 AI 上下文窗口失败，请查看日志。", "轻启 AI",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    /// <summary>AI 入口共用的配置检查；未启用/未配置 Key 时提示并返回 false。</summary>
+    private bool EnsureAiReadyForText()
+    {
+        if (_aiChatService == null) return false;
+        if (_currentSettings?.AiEnabled != true)
+        {
+            MessageBox.Show("AI 助手未启用。\n请到 设置 → AI 助手 开启并保存。",
+                "轻启 AI", MessageBoxButton.OK, MessageBoxImage.Information);
+            return false;
+        }
+
+        if (!_aiChatService.HasSavedKey)
+        {
+            var result = MessageBox.Show(
+                "尚未配置 DeepSeek API Key。\n\n请先在 设置 → AI 助手 填写 API Key 并保存。\n现在打开设置吗？",
+                "轻启 AI", MessageBoxButton.YesNo, MessageBoxImage.Information);
+            if (result == MessageBoxResult.Yes) ShowSettings();
+            return false;
+        }
+        return true;
+    }
+
     /// <summary>OCR / 剪贴板共用的 AI 入口：未配置 Key 时引导到设置 → AI；已配置才打开结果窗。</summary>
     private void OpenAiTextWindow(string sourceText, AiResultSource source)
     {
         try
         {
-            if (_aiChatService == null || string.IsNullOrWhiteSpace(sourceText)) return;
-            if (_currentSettings?.AiEnabled != true)
-            {
-                MessageBox.Show("AI 助手未启用。\n请到 设置 → AI 助手 开启并保存。",
-                    "轻启 AI", MessageBoxButton.OK, MessageBoxImage.Information);
-                return;
-            }
-
-            if (!_aiChatService.HasSavedKey)
-            {
-                var result = MessageBox.Show(
-                    "尚未配置 DeepSeek API Key。\n\n请先在 设置 → AI 助手 填写 API Key 并保存。\n现在打开设置吗？",
-                    "轻启 AI", MessageBoxButton.YesNo, MessageBoxImage.Information);
-                if (result == MessageBoxResult.Yes) ShowSettings();
-                return;
-            }
-
-            var window = new AiResultWindow(_aiChatService, sourceText, source);
+            if (string.IsNullOrWhiteSpace(sourceText) || !EnsureAiReadyForText()) return;
+            var window = new AiResultWindow(_aiChatService!, sourceText, source);
             window.Show();
             window.Activate();
         }
@@ -769,6 +799,19 @@ public partial class App : System.Windows.Application
                             _aiChatService, sample,
                             aiClipboardShot ? AiResultSource.Clipboard : AiResultSource.Ocr);
                         win.Show();
+                        var sampleMarkdown =
+                            "## 关键信息\n\n" +
+                            "这段内容的核心是 **NullReferenceException**：代码访问了值为 `null` 的对象成员。\n\n" +
+                            "### 可能原因\n" +
+                            "- 启动时访问了尚未初始化的集合；\n" +
+                            "- 数据绑定早于窗口初始化触发。\n\n" +
+                            "### 建议排查\n" +
+                            "1. 检查 `RefreshApps` 里的集合初始化顺序；\n" +
+                            "2. 入口处加空值保护并记录来源。\n\n" +
+                            "```csharp\nif (_apps == null) return;\n```\n\n" +
+                            "| 项目 | 说明 |\n|---|---|\n| 异常类型 | NullReferenceException |\n| 涉及位置 | MainWindow.RefreshApps() |\n\n" +
+                            "> 提示：这是用于 Markdown 渲染验收的示例回复，不是真实模型输出。";
+                        win.ShowMarkdownForTest(sampleMarkdown);
                         await Task.Delay(800);
                         CaptureSettingsPage(win, aiClipboardShot ? "qp_ai_clipboard_shot.png" : "qp_ai_shot.png");
                         _logger?.Information("{Shot} saved", aiClipboardShot ? "ai-clipboard-shot" : "ai-shot");
@@ -812,6 +855,46 @@ public partial class App : System.Windows.Application
                     finally
                     {
                         try { Directory.Delete(shotDir, recursive: true); } catch { /* 忽略清理失败 */ }
+                        Shutdown();
+                    }
+                });
+            }
+
+            // 测试/验收入口：--ai-context-shot 用固定样本快照渲染上下文提问窗（不读取真实剪贴板/窗口）
+            if (aiShotArgs.Any(a => a.Equals("--ai-context-shot", StringComparison.OrdinalIgnoreCase)))
+            {
+                _ = Dispatcher.InvokeAsync(async () =>
+                {
+                    try
+                    {
+                        await Task.Delay(1200);
+                        if (_aiChatService == null) throw new InvalidOperationException("AI service not initialized");
+                        var snapshot = new AiContextSnapshot(
+                            "复制来的日志：[ERROR] Failed to connect to database at 10.0.0.12:5432\nTimeout after 30s.",
+                            false,
+                            "Code.exe",
+                            "Program.cs - Visual Studio Code",
+                            "一段最近的 OCR 示例文本");
+                        var win = new AiContextWindow(_aiChatService, snapshot, "这段日志说明什么？下一步怎么排查？");
+                        win.Show();
+                        win.ShowMarkdownForTest(
+                            "## 结论\n\n这是 **数据库连接超时**，不是语法错误。\n\n" +
+                            "### 建议排查\n" +
+                            "1. 确认 `10.0.0.12:5432` 的数据库服务是否运行；\n" +
+                            "2. 检查防火墙与连接池设置；\n" +
+                            "3. 在应用侧增加超时日志。\n\n" +
+                            "> 仅根据你勾选的上下文回答。");
+                        await Task.Delay(800);
+                        CaptureSettingsPage(win, "qp_ai_context_shot.png");
+                        _logger?.Information("ai-context-shot saved");
+                        win.Close();
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger?.Warning(ex, "ai-context-shot failed");
+                    }
+                    finally
+                    {
                         Shutdown();
                     }
                 });
@@ -964,6 +1047,8 @@ public partial class App : System.Windows.Application
         TakeScreenshot = () => _screenshotService?.StartCapture(),
         IsPreviewEnabled = () => _previewEnabled,
         IsDeepSeekSearchEnabled = () => _deepSeekSearchEnabled,
+        IsAiContextEnabled = () => _currentSettings?.AiEnabled == true,
+        OpenAiContext = OpenAiContextWindow,
         GetSettings = () => _currentSettings ?? new Settings()
     };
 

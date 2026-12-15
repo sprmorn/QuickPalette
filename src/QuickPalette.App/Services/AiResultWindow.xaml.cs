@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using QuickPalette.AI;
 using QuickPalette.AI.Prompts;
 using QuickPalette.App.Screenshot;
@@ -30,6 +31,7 @@ public partial class AiResultWindow : Window
     private CancellationTokenSource? _requestCts;
     private bool _sending;
     private bool _closed;
+    private string _lastMarkdown = string.Empty;
 
     public AiResultWindow(AiChatService service, string sourceText, AiResultSource source = AiResultSource.Ocr)
     {
@@ -105,7 +107,41 @@ public partial class AiResultWindow : Window
         ExtraBox.IsEnabled = !busy;
         if (!busy)
         {
-            CopyButton.IsEnabled = !string.IsNullOrWhiteSpace(ResultBox.Text);
+            CopyButton.IsEnabled = !string.IsNullOrWhiteSpace(_lastMarkdown);
+        }
+    }
+
+    /// <summary>把模型返回的 Markdown 渲染为 WPF 文档（查看是给人看的，复制仍是 Markdown）</summary>
+    private void SetDisplayedMarkdown(string markdown)
+    {
+        _lastMarkdown = markdown ?? string.Empty;
+        var foreground = (Brush)FindResource("TextPrimary");
+        var secondary = (Brush)FindResource("TextSecondary");
+        var accent = (Brush)FindResource("AccentBrush");
+        var codeBackground = (Brush)FindResource("BgInput");
+        var border = (Brush)FindResource("BgInputBorder");
+        ResultView.Document = MarkdownRenderer.Render(
+            _lastMarkdown, foreground, secondary, accent, codeBackground, border, NavigateMarkdownLink);
+        CopyButton.IsEnabled = !string.IsNullOrWhiteSpace(_lastMarkdown);
+    }
+
+    private void ClearResult()
+    {
+        _lastMarkdown = string.Empty;
+        ResultView.Document.Blocks.Clear();
+        CopyButton.IsEnabled = false;
+    }
+
+    private static void NavigateMarkdownLink(Uri uri)
+    {
+        if (uri.Scheme is not ("http" or "https" or "mailto")) return;
+        try
+        {
+            Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            Serilog.Log.Warning(ex, "Open AI markdown link failed");
         }
     }
 
@@ -121,7 +157,7 @@ public partial class AiResultWindow : Window
 
         SetBusy(true);
         CopyButton.IsEnabled = false;
-        ResultBox.Clear();
+        ClearResult();
         StatusText.Text = "正在请求 DeepSeek…";
 
         try
@@ -143,9 +179,8 @@ public partial class AiResultWindow : Window
 
             if (response.Success)
             {
-                ResultBox.Text = response.Content;
+                SetDisplayedMarkdown(response.Content);
                 StatusText.Text = $"已完成 · {sw.Elapsed.TotalSeconds:0.0}s";
-                CopyButton.IsEnabled = true;
             }
             else
             {
@@ -188,16 +223,24 @@ public partial class AiResultWindow : Window
     {
         try
         {
-            if (!string.IsNullOrWhiteSpace(ResultBox.Text))
+            if (!string.IsNullOrWhiteSpace(_lastMarkdown))
             {
-                Clipboard.SetText(ResultBox.Text);
-                StatusText.Text = "已复制回复";
+                Clipboard.SetText(_lastMarkdown);
+                StatusText.Text = "已复制 Markdown";
             }
         }
         catch
         {
             // 剪贴板被占用等情况：不抛到 UI
         }
+    }
+
+    /// <summary>截图验收钩子用：直接展示一段已有 Markdown，不发起网络请求。</summary>
+    internal void ShowMarkdownForTest(string markdown)
+    {
+        _closed = false;
+        SetDisplayedMarkdown(markdown);
+        StatusText.Text = "Markdown 渲染预览";
     }
 
     private void Close_Click(object sender, RoutedEventArgs e) => Close();

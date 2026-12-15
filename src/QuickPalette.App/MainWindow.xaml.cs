@@ -1181,6 +1181,13 @@ public partial class MainWindow : Window
         {
             new()
             {
+                Name = "ai", Usage = ">ai 你的问题",
+                Description = "向 AI 提问（可携带当前剪贴板 / 前台应用 / 最近 OCR；发送前可取消勾选）",
+                Execute = s => _host.OpenAiContext(s),
+                CloseAfterExecute = true
+            },
+            new()
+            {
                 Name = "settings", Usage = ">settings",
                 Description = UiText.T("main.cmd.settings"),
                 Execute = _ => _host.OpenSettings()
