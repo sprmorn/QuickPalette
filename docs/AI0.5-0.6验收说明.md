@@ -1,6 +1,6 @@
 # AI 0.5 打磨 + AI 0.6 单文档助手验收说明
 
-版本：**2.12.0.564**；补充 **2.13.0.564**：AI 找文件结果单击预览。
+版本：**2.12.0.564**；补充 **2.13.0.564**：AI 找文件结果单击预览；修复 **2.14.0.565**：自然语言多关键词改为模糊线索。
 
 本轮依据 ChatGPT 评审逐项评估后的结论实施：只做低风险打磨和单文档助手；不采用 Provider 工厂、统一任务接口、多轮会话、统一意图路由、工作记忆和语义搜索产品化。
 
@@ -70,3 +70,15 @@
 - `AiFileSearchWindow` 结果行单击时调用与主界面相同的 `PreviewWindow`（窗口放在 AI 找文件窗口旁）；支持 `DocumentTextExtractor` 可预览的文档或系统注册了预览处理器的文件，目录和不可预览类型会收起旧预览。
 - 双击仍打开文件，右键菜单仍保留；窗口关闭或失焦到其他应用时收起预览；点击回 AI 找文件窗口时保留预览。文件搜索窗口/预览窗口都带 Topmost/失焦保护，行为与主面板预览一致。
 - 验证钩子 `--ai-filefind-preview-shot`：用真实临时 Markdown 文件构造结果，调用与单击相同的 `ShowPreviewForHit`，实际生成预览窗口并提取显示正文；截图 `%TEMP%\qp_ai_filefind_preview_window_shot.png` 与 `%TEMP%\qp_ai_filefind_preview_shot.png`。本次未新增自动化测试，总数仍为 564。
+
+## 五、修复：自然语言多关键词过严（2.14.0.565）
+
+- **问题**：用户输入「帮我找一下我那个计算机设计大赛人工智能的那个证书PDF」，模型把记忆不准的“证书”也当必含文件名关键词，导致目标文件（`中国大学生计算机设计大赛人工智能.pdf`）被排除；只保留“人工智能”才搜到。
+- **根因**：`SearchMetadata` 对多个 `NameKeywords` 采取 AND 语义；自然语言里的描述性词/泛称并不保证在文件名里。
+- **修复**：
+  - `FileMetadataQuery.MatchAllNameKeywords`（默认 true 兼容旧调用）；模型/本地自然语言解析结果设为 false。
+  - 模糊模式：关键词数为 N 时至少命中 N-1 个（N≥2；N=1 仍精确/前缀/子串）；得分 = 400 + 100×命中数，命中越多越靠前；严格模式仍要求全中。
+  - DeepSeek 提示词：最多 4 个、优先 1–3 个关键词；不要求全部出现；不要把“证书/文档/报告/文件/照片/截图/资料”等泛称当关键词。
+  - 「调整筛选条件」加「所有关键词都必须匹配」复选框（默认不勾）；摘要会显示“至少命中 N 个，命中越多越靠前”或“且”。
+  - 新增回归测试 `FuzzyModelKeywords_AllowOneMissingHint_AndRankMoreMatchesFirst`。
+- **真实复测**：`--ai-filefind-fuzzy-shot` 用用户原查询、真实 DeepSeek + 真实本地索引；模型返回「计算机设计大赛 / 人工智能」，本地找到 9 条，目标文件排第 1 位。截图 `%TEMP%\qp_ai_filefind_fuzzy_shot.png`。测试总数 565（171 Domain + 297 Infrastructure + 46 Screenshot + 51 AI）。

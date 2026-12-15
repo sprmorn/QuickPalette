@@ -112,4 +112,31 @@ public class FileSearchMetadataTests
             Extensions = new[] { "PDF" } // 无点/大写也归一化
         }, 2).Count);
     }
+
+    [Fact]
+    public void FuzzyModelKeywords_AllowOneMissingHint_AndRankMoreMatchesFirst()
+    {
+        // 复现已报告的问题：模型把用户口语“证书PDF”也当成文件名关键词，
+        // 实际文件名只含“计算机设计大赛”“人工智能”两个线索。
+        var engine = new FileSearchEngine();
+        engine.Load(new[]
+        {
+            Entry("中国大学生计算机设计大赛人工智能.pdf", @"D:\中国大学生计算机设计大赛人工智能.pdf", 501, 5, Dec12),
+            Entry("人工智能导论.pdf", @"D:\人工智能导论.pdf", 502, 5, Dec12.AddDays(-1)),
+            Entry("计算机设计大赛指南.pdf", @"D:\计算机设计大赛指南.pdf", 503, 5, Dec12.AddDays(-2)),
+            Entry("证书.pdf", @"D:\证书.pdf", 504, 5, Dec12.AddDays(-3)),
+        }, new[] { @"D:\" });
+        var query = new FileMetadataQuery
+        {
+            NameKeywords = new[] { "计算机设计大赛", "人工智能", "证书" },
+            Extensions = new[] { ".pdf" },
+            MatchAllNameKeywords = false
+        };
+
+        var hits = engine.SearchMetadata(query, 20);
+
+        var hit = Assert.Single(hits);
+        Assert.Equal("中国大学生计算机设计大赛人工智能.pdf", hit.Entry.Name);
+        Assert.Empty(engine.SearchMetadata(query with { MatchAllNameKeywords = true }, 20));
+    }
 }

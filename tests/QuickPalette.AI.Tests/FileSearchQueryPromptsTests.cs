@@ -23,6 +23,8 @@ public class FileSearchQueryPromptsTests
         Assert.Contains("pathContains", sys);
         Assert.Contains("directoriesOnly", sys);
         Assert.Contains("unsupportedReason", sys);
+        Assert.Contains("最多 4 个", sys);
+        Assert.Contains("不要求全部出现", sys);
         Assert.Contains("没有文件大小", sys);
         Assert.Contains("不要 Markdown", sys);
         Assert.Contains("2026-12-15 19:30:00 +08:00", sys);

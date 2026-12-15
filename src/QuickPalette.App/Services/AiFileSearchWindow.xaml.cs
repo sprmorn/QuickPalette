@@ -275,6 +275,7 @@ public partial class AiFileSearchWindow : Window
             : string.Empty;
         EditPathBox.Text = query.PathContains ?? string.Empty;
         EditDirsOnlyCheck.IsChecked = query.DirectoriesOnly;
+        EditAllKeywordsCheck.IsChecked = query.MatchAllNameKeywords;
     }
 
     private void ApplyFilter_Click(object sender, RoutedEventArgs e) => _ = ApplyEditedFiltersAsync();
@@ -362,6 +363,7 @@ public partial class AiFileSearchWindow : Window
         query = new FileMetadataQuery
         {
             NameKeywords = keywords,
+            MatchAllNameKeywords = EditAllKeywordsCheck.IsChecked == true,
             Extensions = extensions.Take(20).ToList(),
             ModifiedAfterUtc = afterUtc,
             ModifiedBeforeUtc = beforeUtc,
@@ -422,8 +424,18 @@ public partial class AiFileSearchWindow : Window
     private static string DescribeQuery(FileMetadataQuery query)
     {
         var parts = new List<string>();
-        if (query.NameKeywords.Count > 0)
-            parts.Add("文件名含「" + string.Join("」且「", query.NameKeywords) + "」");
+        if (query.NameKeywords.Count == 1)
+        {
+            parts.Add("文件名含「" + query.NameKeywords[0] + "」");
+        }
+        else if (query.NameKeywords.Count > 1)
+        {
+            if (query.MatchAllNameKeywords)
+                parts.Add("文件名含「" + string.Join("」且「", query.NameKeywords) + "」");
+            else
+                parts.Add($"文件名关键词（至少命中 {Math.Max(1, query.NameKeywords.Count - 1)} 个，命中越多越靠前）：" +
+                          string.Join(" / ", query.NameKeywords));
+        }
         if (query.Extensions.Count > 0)
             parts.Add("类型 " + string.Join(" / ", query.Extensions.Select(e => e.TrimStart('.').ToUpperInvariant())));
         if (query.ModifiedAfterUtc is { } after)

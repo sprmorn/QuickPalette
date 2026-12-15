@@ -181,13 +181,20 @@
                                         <TextBlock Text="路径包含（如 D:\ 或完整目录）" Foreground="{DynamicResource TextSecondary}" FontSize="10.5"/>
                                         <TextBox x:Name="EditPathBox" Style="{StaticResource SearchInputStyle}" Height="30" FontSize="11.5" Margin="0,3,0,0"/>
                                     </StackPanel>
-                                    <CheckBox x:Name="EditDirsOnlyCheck"
-                                              Grid.Column="1"
-                                              Content="仅文件夹"
-                                              Foreground="{DynamicResource TextPrimary}"
-                                              FontSize="11.5"
-                                              VerticalAlignment="Bottom"
-                                              Margin="10,0,0,4"/>
+                                    <StackPanel Grid.Column="1"
+                                                VerticalAlignment="Bottom"
+                                                Margin="10,0,0,2">
+                                        <CheckBox x:Name="EditDirsOnlyCheck"
+                                                  Content="仅文件夹"
+                                                  Foreground="{DynamicResource TextPrimary}"
+                                                  FontSize="11"
+                                                  Margin="0,0,0,4"/>
+                                        <CheckBox x:Name="EditAllKeywordsCheck"
+                                                  Content="所有关键词都必须匹配"
+                                                  Foreground="{DynamicResource TextPrimary}"
+                                                  FontSize="11"
+                                                  ToolTip="默认允许模糊查询缺一个关键词；勾选后要求全部出现"/>
+                                    </StackPanel>
                                 </Grid>
                                 <Button x:Name="ApplyFilterButton"
                                         Content="按这些条件搜索"

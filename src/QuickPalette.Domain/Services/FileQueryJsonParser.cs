@@ -93,7 +93,9 @@ public static class FileQueryJsonParser
 
             var query = new FileMetadataQuery
             {
-                NameKeywords = keywords.Take(6).ToList(),
+                NameKeywords = keywords.Take(4).ToList(),
+                // 模型给出的多个关键词是“用户可能记得的名字线索”，允许缺一个，不当作全部硬匹配。
+                MatchAllNameKeywords = false,
                 Extensions = extensions.Take(20).ToList(),
                 ModifiedAfterUtc = after,
                 ModifiedBeforeUtc = before,

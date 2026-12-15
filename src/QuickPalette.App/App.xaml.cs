@@ -980,6 +980,7 @@ public partial class App : System.Windows.Application
                         var query = new Domain.Models.FileMetadataQuery
                         {
                             NameKeywords = new[] { "报告" },
+                            MatchAllNameKeywords = false,
                             Extensions = new[] { ".pdf" },
                             ModifiedAfterUtc = now.AddDays(-7)
                         };
@@ -1074,6 +1075,39 @@ public partial class App : System.Windows.Application
                 });
             }
 
+            // 回归辅助：--ai-filefind-fuzzy-shot 用用户报告的口语查询跑真实模型 + 真实索引，
+            // 验证多个模糊关键词不会把只差一个词的匹配文件全部排除（会使用一次 DeepSeek 调用）。
+            if (aiShotArgs.Any(a => a.Equals("--ai-filefind-fuzzy-shot", StringComparison.OrdinalIgnoreCase)))
+            {
+                _ = Dispatcher.InvokeAsync(async () =>
+                {
+                    try
+                    {
+                        await Task.Delay(1200);
+                        if (_aiChatService == null) throw new InvalidOperationException("AI service not initialized");
+                        if (_fileSearchManager == null) throw new InvalidOperationException("File search not initialized");
+                        for (var i = 0; i < 80 && _fileSearchManager.Engine.Count == 0; i++) await Task.Delay(500);
+                        var win = new AiFileSearchWindow(
+                            _aiChatService, _fileSearchManager,
+                            "帮我找一下我那个计算机设计大赛人工智能的那个证书PDF");
+                        win.Show();
+                        await Task.Delay(25000);
+                        CaptureSettingsPage(win, "qp_ai_filefind_fuzzy_shot.png");
+                        _logger?.Information("ai-filefind-fuzzy-shot saved; status={Status}; filter={Filter}",
+                            win.StatusText.Text, win.FilterSummaryText.Text);
+                        win.Close();
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger?.Warning(ex, "ai-filefind-fuzzy-shot failed");
+                    }
+                    finally
+                    {
+                        Shutdown();
+                    }
+                });
+            }
+
             // 测试/验收入口：--ai-filefind-preview-shot 用真实临时 Markdown 文件验证结果单击预览窗
             if (aiShotArgs.Any(a => a.Equals("--ai-filefind-preview-shot", StringComparison.OrdinalIgnoreCase)))
             {
@@ -1098,6 +1132,7 @@ public partial class App : System.Windows.Application
                         var query = new Domain.Models.FileMetadataQuery
                         {
                             NameKeywords = new[] { "备份" },
+                            MatchAllNameKeywords = false,
                             Extensions = new[] { ".md" }
                         };
                         var hits = engine.SearchMetadata(query, 20);

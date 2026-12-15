@@ -19,6 +19,7 @@ public class FileQueryJsonParserTests
         Assert.Empty(r.Error);
         var q = Assert.IsType<QuickPalette.Domain.Models.FileMetadataQuery>(r.Query);
         Assert.Equal(new[] { "报告", "2026" }, q.NameKeywords);
+        Assert.False(q.MatchAllNameKeywords); // 模型返回的是模糊线索，不能要求全部出现
         Assert.Equal(new[] { ".pdf", ".docx" }, q.Extensions);
         Assert.Equal(new DateTime(2026, 12, 6, 16, 0, 0, DateTimeKind.Utc), q.ModifiedAfterUtc);
         Assert.Equal(new DateTime(2026, 12, 13, 16, 0, 0, DateTimeKind.Utc), q.ModifiedBeforeUtc);

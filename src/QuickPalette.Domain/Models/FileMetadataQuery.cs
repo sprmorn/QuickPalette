@@ -7,8 +7,15 @@ namespace QuickPalette.Domain.Models;
 /// </summary>
 public sealed record FileMetadataQuery
 {
-    /// <summary>文件名必须全部包含的关键词（不区分大小写）。</summary>
+    /// <summary>文件名关键词（不区分大小写）；严格/模糊匹配由 <see cref="MatchAllNameKeywords"/> 决定。</summary>
     public IReadOnlyList<string> NameKeywords { get; init; } = Array.Empty<string>();
+
+    /// <summary>
+    /// true = 所有文件名关键词都必须出现在文件名中（手动严格筛选）。
+    /// false = 自然语言/模型解析的模糊查询：多个关键词是匹配线索，允许缺一个，命中越多排名越高。
+    /// 单关键词不受此开关影响。
+    /// </summary>
+    public bool MatchAllNameKeywords { get; init; } = true;
 
     /// <summary>扩展名白名单（含点，小写；如 .pdf）。空 = 不过滤扩展名。</summary>
     public IReadOnlyList<string> Extensions { get; init; } = Array.Empty<string>();

@@ -191,6 +191,8 @@ public static class FileQueryLocalParser
         var query = new FileMetadataQuery
         {
             NameKeywords = keywords,
+            // 自然语言查询往往有模糊/描述性词，不能把每个词都当硬条件。
+            MatchAllNameKeywords = false,
             Extensions = extensions,
             ModifiedAfterUtc = afterUtc,
             ModifiedBeforeUtc = beforeUtc,

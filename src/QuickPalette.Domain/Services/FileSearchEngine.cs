@@ -282,6 +282,11 @@ public class FileSearchEngine
             ? null
             : query.PathContains.Trim().Replace('/', '\\');
         var directoriesOnly = query.DirectoriesOnly;
+        var requiredKeywordMatches = keywords.Length <= 1
+            ? keywords.Length
+            : query.MatchAllNameKeywords
+                ? keywords.Length
+                : Math.Max(1, keywords.Length - 1);
 
         if (keywords.Length == 0 && extensions.Length == 0 && pathContains is null &&
             query.ModifiedAfterUtc is null && query.ModifiedBeforeUtc is null && !directoriesOnly)
@@ -357,18 +362,13 @@ public class FileSearchEngine
                 var kind = FileMatchKind.None;
                 if (keywords.Length > 0)
                 {
-                    foreach (var keyword in keywords)
-                    {
-                        if (name.IndexOf(keyword.AsSpan(), StringComparison.OrdinalIgnoreCase) < 0)
-                        {
-                            kind = FileMatchKind.None;
-                            goto NextEntry;
-                        }
-                    }
-
                     if (keywords.Length == 1)
                     {
                         var first = keywords[0].AsSpan();
+                        if (name.IndexOf(first, StringComparison.OrdinalIgnoreCase) < 0)
+                        {
+                            goto NextEntry;
+                        }
                         if (name.Equals(first, StringComparison.OrdinalIgnoreCase))
                         {
                             score = 1000;
@@ -387,7 +387,18 @@ public class FileSearchEngine
                     }
                     else
                     {
-                        score = 600;
+                        var matched = 0;
+                        foreach (var keyword in keywords)
+                        {
+                            if (name.IndexOf(keyword.AsSpan(), StringComparison.OrdinalIgnoreCase) >= 0)
+                                matched++;
+                        }
+                        if (matched < requiredKeywordMatches)
+                        {
+                            goto NextEntry;
+                        }
+                        // 命中越多分数越高：3 个关键词命中 2 个为 600，全中为 700。
+                        score = 400 + matched * 100;
                         kind = FileMatchKind.NameSubstring;
                     }
                 }
