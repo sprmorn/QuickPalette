@@ -9,6 +9,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Threading;
 using QuickPalette.AI;
 using QuickPalette.App.Screenshot;
 using QuickPalette.Domain.Models;
@@ -30,6 +31,7 @@ public partial class AiFileSearchWindow : Window
     private readonly AiChatService _aiChatService;
     private readonly FileSearchManager _fileSearchManager;
     private readonly IReadOnlyDictionary<string, string> _folderAliases;
+    private readonly DispatcherTimer _previewFocusTimer = new() { Interval = TimeSpan.FromMilliseconds(300) };
     private PreviewWindow? _previewWindow;
     private CancellationTokenSource? _requestCts;
     private bool _busy;
@@ -42,6 +44,7 @@ public partial class AiFileSearchWindow : Window
         _fileSearchManager = fileSearchManager;
         _folderAliases = BuildFolderAliases();
         InitializeComponent();
+        _previewFocusTimer.Tick += (_, _) => CheckPreviewForeground();
         TitleIconHost.Content = ToolbarIcons.Create("nav-ai", 18);
         var q = (initialQuery ?? string.Empty).Trim();
         QueryBox.Text = q.Length > 500 ? q[..500] : q;
@@ -56,6 +59,7 @@ public partial class AiFileSearchWindow : Window
         Closed += (_, _) =>
         {
             _closed = true;
+            _previewFocusTimer.Stop();
             _requestCts?.Cancel();
             try
             {
@@ -67,7 +71,7 @@ public partial class AiFileSearchWindow : Window
                 // 窗口已释放等
             }
         };
-        Deactivated += (_, _) => Dispatcher.BeginInvoke(new Action(OnFileWindowDeactivated));
+        Deactivated += (_, _) => Dispatcher.BeginInvoke(new Action(CheckPreviewForeground));
     }
 
     private static IReadOnlyDictionary<string, string> BuildFolderAliases()
@@ -454,7 +458,11 @@ public partial class AiFileSearchWindow : Window
         ResultsHost.Children.Clear();
     }
 
-    private void HidePreviewWindow() => _previewWindow?.HidePreview();
+    private void HidePreviewWindow()
+    {
+        _previewFocusTimer.Stop();
+        _previewWindow?.HidePreview();
+    }
 
     /// <summary>
     /// 复用主界面同一套 PreviewWindow：单击文档结果在文件搜索窗旁显示预览，
@@ -478,9 +486,10 @@ public partial class AiFileSearchWindow : Window
             if (_previewWindow is null)
             {
                 _previewWindow = new PreviewWindow();
-                _previewWindow.SetDeactivatedHandler(OnPreviewDeactivatedToOutside);
+                _previewWindow.SetDeactivatedHandler(() => Dispatcher.BeginInvoke(new Action(CheckPreviewForeground)));
             }
             _previewWindow.ShowPreview(entry.Path, entry.Name, TypeLabelFor(entry.Path), this);
+            if (!_previewFocusTimer.IsEnabled) _previewFocusTimer.Start();
         }
         catch (Exception ex)
         {
@@ -501,24 +510,53 @@ public partial class AiFileSearchWindow : Window
         _ => Path.GetExtension(path).TrimStart('.').ToUpperInvariant()
     };
 
-    private void OnFileWindowDeactivated()
+    /// <summary>
+    /// AI 找文件窗口的预览失焦收起：不能只看 WPF IsActive/顶层句柄。
+    /// WPS 表格等 LocalServer 预览处理器会把 et.exe 的 XLMAIN 顶层窗口置前，
+    /// 以为“切到外部程序”会在加载瞬间把预览隐藏（用户看到闪一下）。
+    /// 这里把本进程窗口、PreviewHost 以及已知 Office/WPS 预览宿主视为仍在预览上下文；
+    /// 其他前台应用（Chrome/资源管理器等）才收起预览。定时器兜底处理
+    /// “预览窗口从未成为 WPF IsActive、前台后来直接切到别的程序”的情况。
+    /// </summary>
+    private void CheckPreviewForeground()
     {
-        if (_closed || IsActive || _previewWindow is null) return;
-        if (_previewWindow.IsActive) return;
+        if (_closed || _previewWindow is null || !_previewWindow.IsVisible)
+        {
+            _previewFocusTimer.Stop();
+            return;
+        }
+        if (IsActive || _previewWindow.IsActive) return;
         var root = GetForegroundRoot();
-        if (root == new WindowInteropHelper(this).Handle) return;
-        if (root == new WindowInteropHelper(_previewWindow).Handle) return;
+        if (root == IntPtr.Zero) return;
+        if (IsPreviewOwnedForeground(root)) return;
+        _previewFocusTimer.Stop();
         _previewWindow.HidePreview();
     }
 
-    private void OnPreviewDeactivatedToOutside()
+    private bool IsPreviewOwnedForeground(IntPtr root)
     {
-        if (_closed || IsActive || _previewWindow is null) return;
-        var root = GetForegroundRoot();
-        if (root == new WindowInteropHelper(this).Handle) return;
-        if (root == new WindowInteropHelper(_previewWindow).Handle) return;
-        _previewWindow.HidePreview();
+        if (root == new WindowInteropHelper(this).Handle) return true;
+        if (_previewWindow is not null && root == new WindowInteropHelper(_previewWindow).Handle) return true;
+        try
+        {
+            GetWindowThreadProcessId(root, out var pid);
+            if (pid == 0) return false;
+            if (pid == (uint)Environment.ProcessId) return true;
+            var processName = System.Diagnostics.Process.GetProcessById((int)pid).ProcessName;
+            return PreviewRelatedProcessNames.Contains(processName);
+        }
+        catch
+        {
+            return false;
+        }
     }
+
+    private static readonly HashSet<string> PreviewRelatedProcessNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        // 本项目的预览宿主；系统 Office/WPS 预览器 LocalServer 顶层窗口（如 et.exe 的 XLMAIN）。
+        "QuickPalette.PreviewHost", "QuickPalette.PreviewHost32", "prevhost",
+        "et", "wps", "wpp", "winword", "excel", "powerpnt"
+    };
 
     private static IntPtr GetForegroundRoot()
     {
@@ -531,6 +569,9 @@ public partial class AiFileSearchWindow : Window
 
     [DllImport("user32.dll")]
     private static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint processId);
 
     /// <summary>截图验收钩子用：模拟单击某条合成结果，显示真实的预览窗口。</summary>
     internal void ShowPreviewForTest(FileEntry entry) => ShowPreviewForHit(entry);

@@ -55,7 +55,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <UseWindowsForms>true</UseWindowsForms>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <Version>2.14.0.565</Version>
+    <Version>2.14.1.565</Version>
     <Product>轻启 QuickPalette</Product>
     <Description>轻量 Windows 快捷启动器</Description>
   </PropertyGroup>

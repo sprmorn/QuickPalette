@@ -1169,6 +1169,61 @@ public partial class App : System.Windows.Application
                 });
             }
 
+            // 回归辅助：--ai-filefind-handler-preview-shot 通过环境变量 QP_AI_PREVIEW_TEST_FILE
+            // 指定一个真实文件（如 xlsx），验证系统预览处理器在 AI 找文件窗旁的预览稳定性。
+            if (aiShotArgs.Any(a => a.Equals("--ai-filefind-handler-preview-shot", StringComparison.OrdinalIgnoreCase)))
+            {
+                _ = Dispatcher.InvokeAsync(async () =>
+                {
+                    AiFileSearchWindow? win = null;
+                    try
+                    {
+                        await Task.Delay(1200);
+                        if (_aiChatService == null) throw new InvalidOperationException("AI service not initialized");
+                        if (_fileSearchManager == null) throw new InvalidOperationException("File search not initialized");
+                        var testFile = Environment.GetEnvironmentVariable("QP_AI_PREVIEW_TEST_FILE");
+                        if (string.IsNullOrWhiteSpace(testFile) || !File.Exists(testFile))
+                            throw new InvalidOperationException("QP_AI_PREVIEW_TEST_FILE is missing or not found");
+                        var dir = Path.GetDirectoryName(testFile)!;
+                        var name = Path.GetFileName(testFile);
+                        var ext = Path.GetExtension(testFile);
+                        var engine = new Domain.Services.FileSearchEngine();
+                        engine.LoadRaw(new[]
+                        {
+                            new Domain.Models.RawEntry(name, 0, 101, 5, File.GetLastWriteTimeUtc(testFile).Ticks, false)
+                        }, new[] { dir.TrimEnd('\\') + "\\" });
+                        var query = new Domain.Models.FileMetadataQuery
+                        {
+                            Extensions = new[] { ext },
+                            MatchAllNameKeywords = false
+                        };
+                        var hits = engine.SearchMetadata(query, 20);
+                        if (hits.Count == 0) throw new InvalidOperationException("No synthetic hit for test file");
+                        win = new AiFileSearchWindow(_aiChatService, _fileSearchManager, "");
+                        win.Show();
+                        win.ShowPreviewForTest("表格预览测试", hits, "筛选：类型 " + ext,
+                            "测试 · 找到 " + hits.Count + " 条", query);
+                        win.ShowPreviewForTest(hits[0].Entry);
+                        await Task.Delay(6000);
+                        _logger?.Information(
+                            "ai-filefind-handler-preview-shot: previewVisible={Visible} previewActive={Active}",
+                            win.PreviewWindowForTest?.IsVisible, win.PreviewWindowForTest?.IsActive);
+                        if (win.PreviewWindowForTest is { } preview)
+                            CaptureSettingsPage(preview, "qp_ai_filefind_handler_preview_window_shot.png");
+                        CaptureSettingsPage(win, "qp_ai_filefind_handler_preview_shot.png");
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger?.Warning(ex, "ai-filefind-handler-preview-shot failed");
+                    }
+                    finally
+                    {
+                        try { win?.Close(); } catch { /* 忽略 */ }
+                        Shutdown();
+                    }
+                });
+            }
+
             // 测试/验收入口：--ai-document-shot 用临时 Markdown 文件验证单文档提取与窗口渲染（不发起网络请求）
             if (aiShotArgs.Any(a => a.Equals("--ai-document-shot", StringComparison.OrdinalIgnoreCase)))
             {

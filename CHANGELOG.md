@@ -3,6 +3,13 @@
 本项目遵循[语义化版本](https://semver.org/lang/zh-CN/)，以下为各版本的用户可见变更。
 2.0.0 起版本号采用四位制：`主版本.小功能.修复组.记忆数`（详见 README「打包发布」）。
 
+## [2.14.1.565] - 2026-12-15
+
+### 修复 · AI 找文件里的表格预览闪一下就消失
+- 根因：xlsx 走系统预览处理器（WPS 表格 `et.exe` / XLMAIN 顶层窗口）时，处理器加载期间会把前台抢走；旧的文件搜索窗失焦处理误以为用户切到外部程序，立刻 `HidePreview()`，用户看到预览闪一下。
+- 修复：AI 找文件窗的预览失焦判断改为“前台根句柄属于本进程 / PreviewWindow / PreviewHost / Office-WPS 预览宿主（et、wps、wpp、winword、excel、powerpnt、prevhost）就保留；其他应用才收起”，并用 300ms DispatcherTimer 兜底处理后续从 WPS 预览直接切到其他应用的情况（此时 WPF 预览窗可能从未 IsActive）。Markdown/文本/PDF 等原有预览行为保持不变。
+- 验证：用报告中的真实 `.xlsx` 和实际系统预览处理器测试，6 秒后预览仍可见（`previewVisible=true`），不再被隐藏；Markdown 预览回归正常。诊断钩子 `--ai-filefind-handler-preview-shot`（环境变量 `QP_AI_PREVIEW_TEST_FILE` 指定文件）。本次未新增自动化测试，测试总数仍为 565。
+
 ## [2.14.0.565] - 2026-12-15
 
 ### 修复 · AI 找文件把记忆不准的关键词当成硬条件

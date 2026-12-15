@@ -1,6 +1,6 @@
 # AI 0.5 打磨 + AI 0.6 单文档助手验收说明
 
-版本：**2.12.0.564**；补充 **2.13.0.564**：AI 找文件结果单击预览；修复 **2.14.0.565**：自然语言多关键词改为模糊线索。
+版本：**2.12.0.564**；补充 **2.13.0.564**：AI 找文件结果单击预览；修复 **2.14.0.565**：自然语言多关键词改为模糊线索；修复 **2.14.1.565**：xlsx 预览闪退。
 
 本轮依据 ChatGPT 评审逐项评估后的结论实施：只做低风险打磨和单文档助手；不采用 Provider 工厂、统一任务接口、多轮会话、统一意图路由、工作记忆和语义搜索产品化。
 
@@ -82,3 +82,10 @@
   - 「调整筛选条件」加「所有关键词都必须匹配」复选框（默认不勾）；摘要会显示“至少命中 N 个，命中越多越靠前”或“且”。
   - 新增回归测试 `FuzzyModelKeywords_AllowOneMissingHint_AndRankMoreMatchesFirst`。
 - **真实复测**：`--ai-filefind-fuzzy-shot` 用用户原查询、真实 DeepSeek + 真实本地索引；模型返回「计算机设计大赛 / 人工智能」，本地找到 9 条，目标文件排第 1 位。截图 `%TEMP%\qp_ai_filefind_fuzzy_shot.png`。测试总数 565（171 Domain + 297 Infrastructure + 46 Screenshot + 51 AI）。
+
+## 六、修复：AI 找文件里 xlsx 预览闪一下消失（2.14.1.565）
+
+- **现象**：自然语言找文件结果中单击表格（xlsx）时预览窗口闪一下就被隐藏；其他文档正常。
+- **定位**：日志显示 xlsx 经系统处理器 `PreviewHost.exe` 加载后，前台根窗口变成 WPS 表格 `et.exe` 的 `XLMAIN` 窗口。`AiFileSearchWindow` 的旧失焦逻辑只认本窗口/PreviewWindow 句柄，误判为切到外部应用并立即 `HidePreview()`。
+- **修复**：`CheckPreviewForeground` 通过周期性（300ms）检查前台根窗口所属进程，本进程 / PreviewWindow / PreviewHost / Office-WPS 预览宿主（et、wps、wpp、winword、excel、powerpnt、prevhost）视为预览上下文；其他应用（Chrome、资源管理器等）才收起预览。WPF `Deactivated` 事件仍即时触发检查，定时器负责“文件窗已失焦后前台再直接切到别的应用”的兜底。
+- **验证**：真实 `.xlsx` + 真实系统预览处理器，6 秒后 `previewVisible=true`；Markdown 预览回归正常。诊断钩子：`--ai-filefind-handler-preview-shot`（设置 `QP_AI_PREVIEW_TEST_FILE`）。无新增自动化测试，565 全绿；构建 0 错误。
