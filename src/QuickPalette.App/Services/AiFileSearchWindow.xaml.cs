@@ -1,6 +1,7 @@
 namespace QuickPalette.App.Services;
 
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
@@ -19,6 +20,10 @@ using QuickPalette.Domain.Services;
 public partial class AiFileSearchWindow : Window
 {
     private const int MaxResults = 200;
+    private static readonly string[] LocalTimeFormats =
+    {
+        "yyyy-MM-dd HH:mm", "yyyy-MM-dd", "yyyy/M/d HH:mm", "yyyy/M/d", "yyyy-MM-dd HH:mm:ss"
+    };
     private readonly AiChatService _aiChatService;
     private readonly FileSearchManager _fileSearchManager;
     private readonly IReadOnlyDictionary<string, string> _folderAliases;
@@ -103,6 +108,7 @@ public partial class AiFileSearchWindow : Window
         _busy = busy;
         SearchButton.IsEnabled = !busy;
         QueryBox.IsEnabled = !busy;
+        FilterEditExpander.IsEnabled = !busy;
         CancelButton.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -194,23 +200,7 @@ public partial class AiFileSearchWindow : Window
                 return;
             }
 
-            FilterSummaryText.Text = "筛选：" + DescribeQuery(query);
-            var engine = _fileSearchManager.Engine;
-            if (engine.Count == 0)
-            {
-                StatusText.Text = mode + " · 本地文件索引尚未就绪（" + _fileSearchManager.Status + "）";
-                return;
-            }
-
-            StatusText.Text = mode + " · 正在本地搜索…";
-            var hits = await Task.Run(() => engine.SearchMetadata(query, MaxResults, cts.Token), cts.Token);
-            cts.Token.ThrowIfCancellationRequested();
-            RenderResults(hits);
-            StatusText.Text = hits.Count == 0
-                ? mode + " · 没有找到匹配文件"
-                : mode + " · 找到 " + hits.Count + " 条" +
-                  (hits.Count >= MaxResults ? $"（显示前 {MaxResults} 条）" : string.Empty);
-            if (hits.Count == 0) AddEmptyHint();
+            await ExecuteSearchAsync(query, mode, cts.Token);
         }
         catch (OperationCanceledException)
         {
@@ -236,6 +226,159 @@ public partial class AiFileSearchWindow : Window
         }
     }
 
+    private async Task ExecuteSearchAsync(FileMetadataQuery query, string mode, CancellationToken ct)
+    {
+        FilterSummaryText.Text = "筛选：" + DescribeQuery(query);
+        LoadFilterEditor(query);
+        var engine = _fileSearchManager.Engine;
+        if (engine.Count == 0)
+        {
+            StatusText.Text = mode + " · 本地文件索引尚未就绪（" + _fileSearchManager.Status + "）";
+            return;
+        }
+
+        StatusText.Text = mode + " · 正在本地搜索…";
+        var hits = await Task.Run(() => engine.SearchMetadata(query, MaxResults, ct), ct);
+        ct.ThrowIfCancellationRequested();
+        RenderResults(hits);
+        StatusText.Text = hits.Count == 0
+            ? mode + " · 没有找到匹配文件"
+            : mode + " · 找到 " + hits.Count + " 条" +
+              (hits.Count >= MaxResults ? $"（显示前 {MaxResults} 条）" : string.Empty);
+        if (hits.Count == 0) AddEmptyHint();
+    }
+
+    /// <summary>模型/本地解析完成后，把条件回填到可编辑区域，用户可在不重新组织语言的情况下纠正。</summary>
+    private void LoadFilterEditor(FileMetadataQuery query)
+    {
+        EditKeywordsBox.Text = string.Join(" ", query.NameKeywords);
+        EditExtensionsBox.Text = string.Join(", ", query.Extensions);
+        EditAfterBox.Text = query.ModifiedAfterUtc is { } after
+            ? after.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)
+            : string.Empty;
+        EditBeforeBox.Text = query.ModifiedBeforeUtc is { } before
+            ? before.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)
+            : string.Empty;
+        EditPathBox.Text = query.PathContains ?? string.Empty;
+        EditDirsOnlyCheck.IsChecked = query.DirectoriesOnly;
+    }
+
+    private void ApplyFilter_Click(object sender, RoutedEventArgs e) => _ = ApplyEditedFiltersAsync();
+
+    private async Task ApplyEditedFiltersAsync()
+    {
+        if (_busy) return;
+        var error = TryBuildEditedQuery(out var query);
+        if (error is not null)
+        {
+            StatusText.Text = "筛选条件无效：" + error;
+            return;
+        }
+
+        _requestCts?.Dispose();
+        var cts = new CancellationTokenSource();
+        _requestCts = cts;
+        SetBusy(true);
+        ClearResults();
+        FilterEditExpander.IsExpanded = false;
+        try
+        {
+            await ExecuteSearchAsync(query!, "手动调整筛选条件", cts.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            if (!_closed) StatusText.Text = "已取消。";
+        }
+        catch (Exception ex)
+        {
+            Serilog.Log.Error(ex, "Edited AI file filter search failed");
+            if (!_closed) StatusText.Text = "搜索失败：" + ex.Message;
+        }
+        finally
+        {
+            if (ReferenceEquals(_requestCts, cts))
+            {
+                _requestCts = null;
+                cts.Dispose();
+                if (!_closed) SetBusy(false);
+            }
+        }
+    }
+
+    private string? TryBuildEditedQuery(out FileMetadataQuery? query)
+    {
+        query = null;
+        var keywords = EditKeywordsBox.Text
+            .Split(new[] { ',', '，', ';', '；', '、', ' ', '\t', '\n', '\r' },
+                StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(k => k.Trim())
+            .Where(k => k.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Take(12)
+            .ToList();
+
+        var extensions = new List<string>();
+        foreach (var raw in EditExtensionsBox.Text.Split(
+                     new[] { ',', '，', ';', '；', ' ', '\t', '\n', '\r' },
+                     StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var ext = raw.Trim().ToLowerInvariant();
+            if (ext.StartsWith("*.", StringComparison.Ordinal)) ext = ext[1..];
+            if (!ext.StartsWith('.')) ext = "." + ext;
+            if (ext.Length is < 2 or > 17 ||
+                ext.Any(ch => !(char.IsLetterOrDigit(ch) || ch is '.' or '_' or '-' or '+')) ||
+                ext.Skip(1).All(ch => ch == '.'))
+            {
+                return "类型无效：" + raw + "（示例：.pdf, .docx）";
+            }
+            if (!extensions.Contains(ext, StringComparer.OrdinalIgnoreCase)) extensions.Add(ext);
+        }
+
+        if (!TryParseLocalBound(EditAfterBox.Text, out var afterUtc))
+            return "修改时间起无法识别（示例：2026-12-07 00:00）";
+        if (!TryParseLocalBound(EditBeforeBox.Text, out var beforeUtc))
+            return "修改时间止无法识别（示例：2026-12-14 00:00）";
+        if (afterUtc is not null && beforeUtc is not null && afterUtc >= beforeUtc)
+            return "修改时间起必须早于止时间";
+        if (EditDirsOnlyCheck.IsChecked == true && extensions.Count > 0)
+            return "“仅文件夹”和类型条件不能同时使用，请去掉其中一个";
+
+        var path = EditPathBox.Text.Trim();
+        if (path.Length > 500) return "路径条件过长";
+        query = new FileMetadataQuery
+        {
+            NameKeywords = keywords,
+            Extensions = extensions.Take(20).ToList(),
+            ModifiedAfterUtc = afterUtc,
+            ModifiedBeforeUtc = beforeUtc,
+            PathContains = path.Length == 0 ? null : path,
+            DirectoriesOnly = EditDirsOnlyCheck.IsChecked == true
+        };
+        return query.HasAnyFilter ? null : "至少保留一个筛选条件（关键词、类型、时间、路径或仅文件夹）";
+    }
+
+    private static bool TryParseLocalBound(string text, out DateTime? utc)
+    {
+        utc = null;
+        var raw = (text ?? string.Empty).Trim();
+        if (raw.Length == 0) return true;
+        DateTime local;
+        if (!DateTime.TryParseExact(raw, LocalTimeFormats, CultureInfo.InvariantCulture,
+                DateTimeStyles.None, out local))
+        {
+            if (!DateTime.TryParse(raw, CultureInfo.CurrentCulture, DateTimeStyles.AssumeLocal, out local))
+                return false;
+        }
+        if (local.Kind == DateTimeKind.Utc) utc = local;
+        else
+        {
+            if (local.Kind == DateTimeKind.Unspecified)
+                local = DateTime.SpecifyKind(local, DateTimeKind.Local);
+            utc = local.ToUniversalTime();
+        }
+        return true;
+    }
+
     private static FileMetadataQuery KeywordFallback(string raw)
         => new() { NameKeywords = new[] { raw.Length > 60 ? raw[..60] : raw } };
 
@@ -251,11 +394,14 @@ public partial class AiFileSearchWindow : Window
 
     /// <summary>截图验收钩子用：用合成索引结果渲染列表，不发起网络请求、不读取真实文件。</summary>
     internal void ShowPreviewForTest(
-        string query, IReadOnlyList<FileHit> hits, string filterSummary, string status)
+        string query, IReadOnlyList<FileHit> hits, string filterSummary, string status,
+        FileMetadataQuery? filter = null, bool expandEditor = false)
     {
         QueryBox.Text = query;
         FilterSummaryText.Text = filterSummary;
         StatusText.Text = status;
+        if (filter is not null) LoadFilterEditor(filter);
+        FilterEditExpander.IsExpanded = expandEditor;
         RenderResults(hits);
     }
 

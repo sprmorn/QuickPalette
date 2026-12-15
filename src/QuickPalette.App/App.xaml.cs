@@ -272,6 +272,32 @@ public partial class App : System.Windows.Application
         }
     }
 
+    /// <summary>第六阶段：预览窗口当前文档的 AI 总结 / 关键要点 / 自由提问。</summary>
+    private void OpenAiDocumentWindow(string path)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+            {
+                MessageBox.Show("文件不存在或已被移动。", "轻启 AI",
+                    MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+            if (!EnsureAiReadyForText()) return;
+            // 预览窗口也是 Topmost；先收起主面板（会联动隐藏预览），再打开 AI 文档窗口。
+            _mainWindow?.HidePalette();
+            var window = new AiDocumentWindow(_aiChatService!, path);
+            window.Show();
+            window.Activate();
+        }
+        catch (Exception ex)
+        {
+            _logger?.Warning(ex, "Open AI document window failed");
+            MessageBox.Show("打开 AI 文档窗口失败，请查看日志。", "轻启 AI",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
     /// <summary>AI 入口共用的配置检查；未启用/未配置 Key 时提示并返回 false。</summary>
     private bool EnsureAiReadyForText()
     {
@@ -966,7 +992,8 @@ public partial class App : System.Windows.Application
                             hits,
                             "筛选：文件名含「报告」 · 类型 PDF · 修改时间 ≥ " +
                             now.AddDays(-7).ToLocalTime().ToString("yyyy-MM-dd HH:mm"),
-                            "本地规则解析（未调用 DeepSeek） · 找到 " + hits.Count + " 条");
+                            "本地规则解析（未调用 DeepSeek） · 找到 " + hits.Count + " 条",
+                            query, expandEditor: true);
                         await Task.Delay(800);
                         CaptureSettingsPage(win, "qp_ai_filefind_shot.png");
                         _logger?.Information("ai-filefind-shot saved");
@@ -1042,6 +1069,118 @@ public partial class App : System.Windows.Application
                     }
                     finally
                     {
+                        Shutdown();
+                    }
+                });
+            }
+
+            // 测试/验收入口：--ai-document-shot 用临时 Markdown 文件验证单文档提取与窗口渲染（不发起网络请求）
+            if (aiShotArgs.Any(a => a.Equals("--ai-document-shot", StringComparison.OrdinalIgnoreCase)))
+            {
+                _ = Dispatcher.InvokeAsync(async () =>
+                {
+                    var samplePath = Path.Combine(Path.GetTempPath(), "qp-ai-document-shot-" + Guid.NewGuid().ToString("N") + ".md");
+                    try
+                    {
+                        await Task.Delay(1200);
+                        if (_aiChatService == null) throw new InvalidOperationException("AI service not initialized");
+                        await File.WriteAllTextAsync(samplePath,
+                            "# 夜间备份说明\n\n每天凌晨两点把数据库压缩归档到独立硬盘。\n\n" +
+                            "- 保留最近十天的快照\n- 增量备份只保存变化的页面\n- 旧备份自动清理\n");
+                        var win = new AiDocumentWindow(_aiChatService, samplePath);
+                        win.Show();
+                        await Task.Delay(1500);
+                        win.ShowMarkdownForTest(
+                            "## 摘要\n\n这是一份 **夜间备份说明**，核心是每天把数据库归档到独立硬盘。\n\n" +
+                            "### 关键要点\n" +
+                            "1. 每天凌晨两点执行压缩备份；\n" +
+                            "2. 快照保留十天，增量备份只记录变化页面；\n" +
+                            "3. 旧备份会自动清理。\n\n" +
+                            "> 文档提取状态：" + win.FileMetaText.Text);
+                        await Task.Delay(800);
+                        CaptureSettingsPage(win, "qp_ai_document_shot.png");
+                        _logger?.Information("ai-document-shot saved; meta={Meta}", win.FileMetaText.Text);
+                        win.Close();
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger?.Warning(ex, "ai-document-shot failed");
+                    }
+                    finally
+                    {
+                        try { if (File.Exists(samplePath)) File.Delete(samplePath); } catch { /* 忽略清理失败 */ }
+                        Shutdown();
+                    }
+                });
+            }
+
+            // 验收辅助：--ai-document-model-shot 对临时文档真实发送一次“总结全文”请求（消耗一次 DeepSeek 调用）
+            if (aiShotArgs.Any(a => a.Equals("--ai-document-model-shot", StringComparison.OrdinalIgnoreCase)))
+            {
+                _ = Dispatcher.InvokeAsync(async () =>
+                {
+                    var samplePath = Path.Combine(Path.GetTempPath(), "qp-ai-document-model-" + Guid.NewGuid().ToString("N") + ".md");
+                    try
+                    {
+                        await Task.Delay(1200);
+                        if (_aiChatService == null) throw new InvalidOperationException("AI service not initialized");
+                        await File.WriteAllTextAsync(samplePath,
+                            "# 夜间备份说明\n\n每天凌晨两点把数据库压缩归档到独立硬盘。\n\n" +
+                            "- 保留最近十天的快照\n- 增量备份只保存变化的页面\n- 旧备份自动清理\n");
+                        var win = new AiDocumentWindow(_aiChatService, samplePath);
+                        win.Show();
+                        for (var i = 0; i < 80 && !win.SendButton.IsEnabled; i++) await Task.Delay(100);
+                        if (!win.SendButton.IsEnabled)
+                            throw new InvalidOperationException("Document extraction did not become ready: " + win.StatusText.Text);
+                        win.StartSendForTest();
+                        for (var i = 0; i < 600 && win.StatusText.Text == "正在请求 DeepSeek…"; i++) await Task.Delay(100);
+                        await Task.Delay(500);
+                        CaptureSettingsPage(win, "qp_ai_document_model_shot.png");
+                        _logger?.Information("ai-document-model-shot saved; status={Status}", win.StatusText.Text);
+                        win.Close();
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger?.Warning(ex, "ai-document-model-shot failed");
+                    }
+                    finally
+                    {
+                        try { if (File.Exists(samplePath)) File.Delete(samplePath); } catch { /* 忽略清理失败 */ }
+                        Shutdown();
+                    }
+                });
+            }
+
+            // 测试/验收入口：--preview-ai-button-shot 预览窗口内显示「AI 解读」入口（不发起网络请求）
+            if (aiShotArgs.Any(a => a.Equals("--preview-ai-button-shot", StringComparison.OrdinalIgnoreCase)))
+            {
+                _ = Dispatcher.InvokeAsync(async () =>
+                {
+                    var samplePath = Path.Combine(Path.GetTempPath(), "qp-preview-ai-shot-" + Guid.NewGuid().ToString("N") + ".md");
+                    PreviewWindow? preview = null;
+                    try
+                    {
+                        await Task.Delay(1200);
+                        if (_mainWindow is null) throw new InvalidOperationException("Main window not initialized");
+                        await File.WriteAllTextAsync(samplePath, "# 备份说明\n\n每天凌晨把数据库压缩归档到独立硬盘。\n");
+                        _mainWindow.ShowPalette();
+                        preview = new PreviewWindow();
+                        preview.SetDeactivatedHandler(() => { });
+                        preview.SetAiDocumentHandler(_ => { }, () => true);
+                        preview.ShowPreview(samplePath, "备份说明.md", "Markdown", _mainWindow);
+                        await Task.Delay(1800);
+                        CaptureSettingsPage(preview, "qp_ai_preview_button_shot.png");
+                        _logger?.Information("preview-ai-button-shot saved");
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger?.Warning(ex, "preview-ai-button-shot failed");
+                    }
+                    finally
+                    {
+                        try { preview?.HidePreview(); preview?.Close(); } catch { /* 忽略 */ }
+                        try { _mainWindow?.HidePalette(); } catch { /* 忽略 */ }
+                        try { if (File.Exists(samplePath)) File.Delete(samplePath); } catch { /* 忽略清理失败 */ }
                         Shutdown();
                     }
                 });
@@ -1197,6 +1336,7 @@ public partial class App : System.Windows.Application
         IsAiEnabled = () => _currentSettings?.AiEnabled == true,
         OpenAiContext = OpenAiContextWindow,
         OpenAiFileSearch = OpenAiFileSearchWindow,
+        OpenAiDocument = OpenAiDocumentWindow,
         GetSettings = () => _currentSettings ?? new Settings()
     };
 

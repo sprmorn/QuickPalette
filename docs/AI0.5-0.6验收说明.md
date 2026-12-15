@@ -1,0 +1,66 @@
+# AI 0.5 打磨 + AI 0.6 单文档助手验收说明
+
+版本：**2.12.0.564**
+
+本轮依据 ChatGPT 评审逐项评估后的结论实施：只做低风险打磨和单文档助手；不采用 Provider 工厂、统一任务接口、多轮会话、统一意图路由、工作记忆和语义搜索产品化。
+
+## 一、AI 0.5 打磨
+
+### 1. 复用 HttpClient
+- `AiChatService` 共享一个 `HttpClient`（`SocketsHttpHandler`，`PooledConnectionLifetime=5min`，`Timeout=Infinite`，超时由 DeepSeekChatClient 的 linked CTS 控制）。
+- 不再每个 AI 请求 new/Dispose 一个连接池。补充测试：注入的 HttpClient 在 DeepSeekChatClient.Dispose 后仍可复用。
+
+### 2. 文件查询评测集与解析修正
+- 新增 `FileQueryEvaluationTests`，30 条真实表达用例（中文口语/题尾问法、中英混合、时段词、相对月份、上上周、日期范围、内容意图、大小不支持），全部通过。
+- 修正：
+  - 填充词：有哪些/哪些/哪个/什么/有没有、下午/上午/晚上/凌晨/左右/最新。
+  - 时间段：`今年三月`、`去年十二月`、`上上周`、`上上个月`、带“内/里”的最近 N 天。
+  - 时钟时间（`10:30`、`10点`）不作为文件名关键词；当前只按日期范围筛选，不按具体时刻过滤。
+  - 日期范围（`2026-11-01到2026-11-07`）、`之后/之前`等模糊表达判定为本地不确定，交回模型；模型不可用时才回退本地规则/原查询关键词。
+  - `最新` 归入排序含义填充词：只做类型筛选并按修改时间新→旧排序。
+
+### 3. JSON 严格校验
+- 只允许 `nameKeywords/extensions/modifiedAfter/modifiedBefore/pathContains/directoriesOnly/unsupportedReason` 字段。
+- 重复字段、未知字段、错误类型直接拒绝；日期必须是带时区的 ISO 8601（`Z` 或 `±HH:mm`）且年份 1900–2200；`JsonDocument` 最大深度收紧到 16（默认 64）。
+- 仍保留从文字中截取第一个 `{` 到最后一个 `}` 的容错；模型只能生成筛选条件，实际文件结果仍由本地 USN 索引产生。
+
+### 4. 筛选条件可编辑
+- AI 找文件窗口解析完成后把条件回填到可展开的「调整筛选条件」：
+  - 文件名关键词（空格/逗号分隔，最多 12 个）
+  - 类型（`.pdf, .docx`；自动补点、归一化大小写）
+  - 修改时间起（本地，含）/ 止（本地，不含）
+  - 路径包含
+  - 仅文件夹
+- 点击「按这些条件搜索」直接本地重搜，状态标注「手动调整筛选条件」；非法时间、时间倒序、仅文件夹与类型冲突、空条件会明确提示。
+
+### 5. 文档
+- `README` 和 `docs/AI阶段一验收说明.md` 补充：DPAPI 只保护静态存储；请求时解密后的 Key 在当前进程内存中使用，不写日志/设置/备份。
+
+## 二、AI 0.6 单文档助手
+
+### 入口与流程
+- 文档预览窗口标题栏新增「AI 解读」（仅 `DocumentTextExtractor` 支持的非图片文档且 AI 开启时显示）。
+- 用户主动打开单份文档并点击后，本机 `DocumentTextExtractor.Extract` 提取文本；用户选择「总结全文 / 提取关键要点 / 自由提问」，再点击「发送给 DeepSeek」才会请求。
+- 可展开「查看将发送的文档文本」预览；窗口显示格式、抽取字数、是否截断。预览窗口和 AI 文档窗口不会被主面板 Topmost 遮挡（打开前收起主面板）。
+
+### 支持格式与边界
+- `.txt/.md/.markdown/.log/.csv`、`.docx`、`.xlsx`、`.pptx`、`.pdf`（文本模式）。
+- 图片（PNG/JPG 等）不显示 AI 入口；旧版 `.doc/.xls/.ppt` 等不支持文本抽取。
+- 单次最多发送文档前 **20,000 字**；超出时文件信息与结果前均提示已截断，后续内容未发送。自由提问最多 2,000 字并显式提示。
+- 只发送文件名与文档文本，不发送完整本地路径；不读其他文件、不扫描全盘、不做全盘内容索引、不自动上传，不执行文件操作。
+- PDF 抽取是现有 Flate/Tj/TJ 文本模式，扫描版 PDF/复杂字体可能提取不可靠（窗口会显示提取结果/失败信息）；不做 OCR 文档识别。
+
+### 结果
+- 结果以 Markdown 渲染展示；支持取消请求、复制 Markdown；错误/超时/取消显示可读状态。
+- 单文档、单轮；对话历史/多轮会话仍后置。
+
+## 三、验证
+
+- `dotnet build QuickPalette.sln`：0 错误。
+- 全测试：**564 全绿**（170 Domain + 297 Infrastructure + 46 Screenshot + 51 AI）。
+- 新增 12 项：文件查询评测 1（内含 30 条用例）、JSON 严格校验 4、HttpClient 注入复用 1、文档提示词 6。
+- 截图验收钩子：
+  - `--ai-filefind-shot`：展开「调整筛选条件」，展示 2 条合成命中；
+  - `--ai-document-shot`：用临时 Markdown 文件验证提取（69 字）与 AI 文档窗口 Markdown 渲染；
+  - `--preview-ai-button-shot`：预览窗口标题栏显示「AI 解读」按钮。
+- 真实 DeepSeek 验证：`--ai-filefind-model-shot` 用「关于数据库设计的文档」跑通严格 JSON 解析（状态：DeepSeek 解析）；`--ai-document-model-shot` 用临时 Markdown 文档真实发送「总结全文」，状态为「已完成」并返回 Markdown 摘要/要点（截图 `%TEMP%\qp_ai_document_model_shot.png`）。DeepSeek 的协议/超时/取消/错误映射已有测试。

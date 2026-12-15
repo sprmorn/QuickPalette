@@ -37,6 +37,9 @@ public partial class PreviewWindow : Window
 
     private CancellationTokenSource? _loadCts;
     private Action? _onDeactivatedToOutside;
+    private Action<string>? _aiDocumentHandler;
+    private Func<bool>? _isAiAvailable;
+    private string? _currentPath;
 
     /// <summary>Handler 模式的宿主进程客户端（null = 当前非 Handler 模式）</summary>
     private PreviewHandlerHostClient? _handlerClient;
@@ -52,6 +55,13 @@ public partial class PreviewWindow : Window
 
     /// <summary>宿主挂接：预览失焦时回调（宿主判断焦点去向决定是否收起面板）</summary>
     public void SetDeactivatedHandler(Action handler) => _onDeactivatedToOutside = handler;
+
+    /// <summary>宿主挂接：当前文档的「AI 解读」入口；可用性实时读取 AI 开关。</summary>
+    public void SetAiDocumentHandler(Action<string> handler, Func<bool> isAvailable)
+    {
+        _aiDocumentHandler = handler;
+        _isAiAvailable = isAvailable;
+    }
 
     /// <summary>显示并异步加载预览（相对宿主面板定位；重复调用切换内容并取消旧加载）</summary>
     public async void ShowPreview(string path, string displayName, string typeLabel, Window owner)
@@ -75,6 +85,13 @@ public partial class PreviewWindow : Window
             ShowLoading();
 
             var ext = System.IO.Path.GetExtension(path);
+            _currentPath = path;
+            AiDocumentButton.Visibility =
+                _aiDocumentHandler is not null &&
+                DocumentTextExtractor.GetFormat(ext) != PreviewFormat.Unsupported &&
+                (_isAiAvailable?.Invoke() ?? true)
+                    ? Visibility.Visible
+                    : Visibility.Collapsed;
             if (DocumentTextExtractor.IsImage(ext))
             {
                 await LoadImageModeAsync(path, cts);
@@ -117,6 +134,8 @@ public partial class PreviewWindow : Window
         _loadCts?.Cancel();
         _handlerClient?.Dispose();
         _handlerClient = null;
+        _currentPath = null;
+        AiDocumentButton.Visibility = Visibility.Collapsed;
         HandlerHostBorder.Visibility = Visibility.Collapsed;
         SlotHost.DetachContent();
         ImagePanel.Children.Clear();
@@ -442,6 +461,11 @@ public partial class PreviewWindow : Window
     }
 
     private void Close_Click(object sender, RoutedEventArgs e) => HidePreview();
+
+    private void AiDocument_Click(object sender, RoutedEventArgs e)
+    {
+        if (_currentPath is not null) _aiDocumentHandler?.Invoke(_currentPath);
+    }
 
     private void Window_Deactivated(object? sender, EventArgs e)
     {

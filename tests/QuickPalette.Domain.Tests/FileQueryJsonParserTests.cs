@@ -58,4 +58,43 @@ public class FileQueryJsonParserTests
         Assert.Null(r.Query);
         Assert.Contains("modifiedAfter", r.Error);
     }
+
+    [Fact]
+    public void DateWithoutTimezone_IsRejectedByStrictIsoRule()
+    {
+        var r = FileQueryJsonParser.Parse("{\"extensions\":[\".pdf\"],\"modifiedAfter\":\"2026-12-07T00:00:00\"}");
+        Assert.Null(r.Query);
+        Assert.Contains("时区", r.Error);
+    }
+
+    [Fact]
+    public void DuplicateOrUnknownFields_AreRejectedExplicitly()
+    {
+        var duplicate = FileQueryJsonParser.Parse(
+            "{\"extensions\":[\".pdf\"],\"extensions\":[\".docx\"]}");
+        Assert.Null(duplicate.Query);
+        Assert.Contains("重复字段", duplicate.Error);
+
+        var unknown = FileQueryJsonParser.Parse(
+            "{\"extensions\":[\".pdf\"],\"sizeGreaterThan\":1024}");
+        Assert.Null(unknown.Query);
+        Assert.Contains("不支持的筛选字段", unknown.Error);
+    }
+
+    [Fact]
+    public void WrongPropertyType_IsRejected()
+    {
+        var r = FileQueryJsonParser.Parse("{\"extensions\":\".pdf\"}");
+        Assert.Null(r.Query);
+        Assert.Contains("字符串数组", r.Error);
+    }
+
+    [Fact]
+    public void ExcessiveNesting_IsRejectedByJsonDepthLimit()
+    {
+        var deep = new string('[', 20) + new string(']', 20);
+        var r = FileQueryJsonParser.Parse("{\"extensions\":" + deep + "}");
+        Assert.Null(r.Query);
+        Assert.NotEmpty(r.Error);
+    }
 }

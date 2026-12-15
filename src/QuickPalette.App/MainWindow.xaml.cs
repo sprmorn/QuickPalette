@@ -537,7 +537,13 @@ public partial class MainWindow : Window
                 if (QuickPalette.Infrastructure.Preview.DocumentTextExtractor.IsSupported(ext)
                     || QuickPalette.Infrastructure.Preview.PreviewHandlerResolver.Shared.Find(ext) is not null)
                 {
-                    _previewWindow ??= new PreviewWindow();
+                    if (_previewWindow is null)
+                    {
+                        _previewWindow = new PreviewWindow();
+                        _previewWindow.SetAiDocumentHandler(
+                            path => _host.OpenAiDocument(path),
+                            () => _host.IsAiEnabled());
+                    }
                     _previewWindow.SetDeactivatedHandler(HideIfNotAppWindow);
                     _previewWindow.ShowPreview(item.Path, item.Name, item.TypeLabel, this);
                     return;

@@ -44,6 +44,9 @@ public sealed class PaletteHostActions
     /// <summary>打开 AI 自然语言找文件（主面板查询动作条/&gt;find 命令调用）</summary>
     public required Action<string> OpenAiFileSearch { get; init; }
 
+    /// <summary>打开单文档 AI 助手（预览窗口「AI 解读」按钮调用）</summary>
+    public required Action<string> OpenAiDocument { get; init; }
+
     /// <summary>当前生效设置（首页模块开关/附件窗口等实时读取）</summary>
     public required Func<Settings> GetSettings { get; init; }
 }

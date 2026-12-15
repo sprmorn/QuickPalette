@@ -28,7 +28,9 @@ public static class FileQueryLocalParser
     private static readonly Regex FillerPattern = new(
         "帮我找一下|帮我找|帮我|帮忙|找一下|找找|查找|搜索一下|搜索|查一下|找|查|看一下|看看|显示|列出|给我|" +
         "关于|有关|以及|或者|里面|里的|中的|上的|里的|中的|的|了|吗|呢|吧|请|麻烦|一下|一些|那个|这个|那些|这些|" +
-        "之前|以前|最近|改过的|修改过的|编辑过的|保存过的|创建过的|新建过的|更新过的|打开过的|看过的|用过的|" +
+        "有哪些|有哪几个|有哪几种|哪几个|哪些|哪个|什么|有没有|" +
+        "上午|下午|中午|晚上|凌晨|早上|傍晚|夜里|夜间|左右|大约|差不多|" +
+        "之前|以前|最近|最新版|最新|改过的|修改过的|编辑过的|保存过的|创建过的|新建过的|更新过的|打开过的|看过的|用过的|" +
         "改过|修改过|编辑过|保存过|创建过|新建过|更新过|打开过|看过|用过|修改|编辑|保存|创建|新建|更新|" +
         "以内|之内|文件|东西|和|与|及(?=的|[\\s，,。]|$)|中的",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
@@ -37,6 +39,15 @@ public static class FileQueryLocalParser
 
     private static readonly Regex ContentIntentPattern = new(
         "内容|正文|包含|含有|里写|里面写|讲了什么|写了什么|主题|关于.{1,}的",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    private static readonly Regex ClockTimePattern = new(
+        @"(?<!\d)\d{1,2}[:：]\d{2}(?::\d{2})?(?!\d)|\d{1,2}点(?:\d{1,2}分?)?",
+        RegexOptions.Compiled);
+
+    private static readonly Regex RangeIntentPattern = new(
+        @"(?:到|至|~|～|—|–)\s*(?:\d{4}\s*[-/年]|\d{1,2}\s*[月日]|今年|去年|本周|这周|上周|本月|上个月|明年)|" +
+        @"(?:之前|以前|之后|以后|以上|以下|之间|期间)",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     private static readonly (string Term, string[] Extensions)[] TypeRules =
@@ -136,7 +147,7 @@ public static class FileQueryLocalParser
                      .OrderByDescending(kv => kv.Key.Length))
         {
             if (string.IsNullOrWhiteSpace(alias.Key) || string.IsNullOrWhiteSpace(alias.Value)) continue;
-            var pattern = Regex.Escape(alias.Key.Trim()) + @"\s*(?:目录|文件夹|里面|里|上面|上|中|的)";
+            var pattern = Regex.Escape(alias.Key.Trim()) + @"\s*(?:目录|文件夹|里面|里|上面|上|中|的)(?:里面|里|中|的)?";
             var m = Regex.Match(remaining, pattern, RegexOptions.IgnoreCase);
             if (!m.Success) continue;
             pathContains = alias.Value.Trim();
@@ -166,6 +177,7 @@ public static class FileQueryLocalParser
         }
 
         // 5. 剩余作为文件名关键词；去掉口语填充词后按空白/标点切分
+        remaining = ClockTimePattern.Replace(remaining, " ");
         remaining = FillerPattern.Replace(remaining, " ");
         remaining = CleanupPattern.Replace(remaining, " ").Trim();
         var keywords = remaining
@@ -191,6 +203,7 @@ public static class FileQueryLocalParser
         var hasTime = afterUtc is not null || beforeUtc is not null;
         var hasFolder = pathContains is not null || directoriesOnly;
         var confident = !ContentIntentPattern.IsMatch(original) &&
+                        !RangeIntentPattern.IsMatch(original) &&
                         (hasTime || hasFolder || (extensions.Count > 0 && keywords.Count == 0));
         return new LocalFileQueryParseResult(query, confident, false);
     }
@@ -265,8 +278,19 @@ public static class FileQueryLocalParser
             return true;
         }
 
+        // 今年三月 / 去年12月
+        m = Regex.Match(text, @"(?<base>今年|本年|本年度|去年)\s*(?<mo>\d{1,2}|[一二三四五六七八九十]{1,3})\s*月份?");
+        if (m.Success && TryMonthNumber(m.Groups["mo"].Value, out var relativeMonth))
+        {
+            var relYear = today.Year - (m.Groups["base"].Value == "去年" ? 1 : 0);
+            var start = new DateTime(relYear, relativeMonth, 1, 0, 0, 0, DateTimeKind.Local);
+            SetUtcRange(start, start.AddMonths(1), out afterUtc, out beforeUtc);
+            text = text.Remove(m.Index, m.Length);
+            return true;
+        }
+
         // 最近 N 天/周/个月/小时
-        m = Regex.Match(text, @"(?:最近|近|过去)\s*(?<n>\d+|[一二两三四五六七八九十]+)\s*(?<u>个小时|小时|天|日|周|个星期|星期|个月|月)\s*(?:以内|之内|内)?");
+        m = Regex.Match(text, @"(?:最近|近|过去)\s*(?<n>\d+|[一二两三四五六七八九十]+)\s*(?<u>个小时|小时|天|日|周|个星期|星期|个月|月)\s*(?:以内|之内|里面|内|里)?");
         if (m.Success && TryNumber(m.Groups["n"].Value, out var count) && count > 0 && count <= 3650)
         {
             var unit = m.Groups["u"].Value;
@@ -302,6 +326,13 @@ public static class FileQueryLocalParser
 
         var monday = today.AddDays(-(((int)today.DayOfWeek + 6) % 7));
         // 上周 / 本周
+        m = Regex.Match(text, "上上周|上上个星期|上上星期");
+        if (m.Success)
+        {
+            SetUtcRange(monday.AddDays(-14), monday.AddDays(-7), out afterUtc, out beforeUtc);
+            text = text.Remove(m.Index, m.Length);
+            return true;
+        }
         m = Regex.Match(text, "上周|上个星期|上个周|上星期");
         if (m.Success)
         {
@@ -319,6 +350,13 @@ public static class FileQueryLocalParser
 
         // 本月 / 上个月
         var monthStart = new DateTime(today.Year, today.Month, 1, 0, 0, 0, DateTimeKind.Local);
+        m = Regex.Match(text, "上上个月|上上月");
+        if (m.Success)
+        {
+            SetUtcRange(monthStart.AddMonths(-2), monthStart.AddMonths(-1), out afterUtc, out beforeUtc);
+            text = text.Remove(m.Index, m.Length);
+            return true;
+        }
         m = Regex.Match(text, "上个月|上月|上个?月");
         if (m.Success)
         {
@@ -387,6 +425,15 @@ public static class FileQueryLocalParser
         }
         localMonthStart = new DateTime(y, mo, 1, 0, 0, 0, DateTimeKind.Local);
         return true;
+    }
+
+    private static bool TryMonthNumber(string text, out int month)
+    {
+        if (int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out month))
+            return month is >= 1 and <= 12;
+        if (TryNumber(text, out month)) return month is >= 1 and <= 12;
+        month = 0;
+        return false;
     }
 
     private static bool TryNumber(string text, out int value)

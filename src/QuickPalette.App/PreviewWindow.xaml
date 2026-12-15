@@ -68,6 +68,22 @@
                                    FontSize="10"/>
                     </Border>
 
+                    <Button x:Name="AiDocumentButton"
+                            DockPanel.Dock="Right"
+                            Content="AI 解读"
+                            Width="62"
+                            Height="24"
+                            Margin="0,0,8,0"
+                            Padding="6,0"
+                            VerticalAlignment="Center"
+                            Background="{DynamicResource AccentBrush}"
+                            Foreground="White"
+                            BorderThickness="0"
+                            FontSize="11"
+                            Cursor="Hand"
+                            Visibility="Collapsed"
+                            Click="AiDocument_Click"/>
+
                     <TextBlock x:Name="TitleText"
                                Foreground="{DynamicResource TextPrimary}"
                                FontSize="14"

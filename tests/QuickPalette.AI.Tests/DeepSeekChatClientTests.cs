@@ -189,4 +189,24 @@ public class DeepSeekChatClientTests
         Assert.Throws<ArgumentException>(() => DeepSeekChatClient.ResolveEndpoint("https://user:pass@api.deepseek.com"));
         Assert.Throws<ArgumentException>(() => DeepSeekChatClient.ResolveEndpoint("not a url"));
     }
+
+    [Fact]
+    public async Task InjectedHttpClient_IsReusableAfterClientDispose()
+    {
+        var handler = new StubHandler((_, _) => Task.FromResult(Json(HttpStatusCode.OK,
+            """{"choices":[{"message":{"role":"assistant","content":"OK"}}]}""")));
+        using var http = new HttpClient(handler);
+        var options = new DeepSeekOptions("sk-test-key", DeepSeekChatClient.DefaultModel);
+
+        using (var first = new DeepSeekChatClient(options, http))
+        {
+            Assert.True((await first.CompleteAsync(Request())).Success);
+        }
+
+        using (var second = new DeepSeekChatClient(options, http))
+        {
+            Assert.True((await second.CompleteAsync(Request())).Success);
+        }
+        Assert.Equal(2, handler.Calls);
+    }
 }

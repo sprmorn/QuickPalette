@@ -42,6 +42,7 @@
 ### 4. 密钥与隐私
 - API Key 使用 **Windows DPAPI（当前用户范围）**，独立保存到：
   `%APPDATA%\QuickPalette\secrets\deepseek.bin`
+- DPAPI 保护的是密钥的**静态存储**；发起请求时 Key 会在当前进程内存中解密使用，这是调用 API 的必要条件。它不写入日志、设置 JSON 或应用备份。
 - 不进入 `settings.json`、不进入日志、不进入应用备份（应用备份只含 apps.json / settings.json）。
 - 只有用户点击发送才上传本次 OCR 文本；不自动上传剪贴板历史、截图原图、文件索引或文档。
 - 日志不记录 OCR 原文、模型回复或 API Key。

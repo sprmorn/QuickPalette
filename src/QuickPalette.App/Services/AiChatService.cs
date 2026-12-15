@@ -1,5 +1,6 @@
 namespace QuickPalette.App.Services;
 
+using System.Net.Http;
 using QuickPalette.AI;
 using QuickPalette.AI.Prompts;
 using QuickPalette.AI.Providers;
@@ -16,6 +17,19 @@ using Serilog;
 public sealed class AiChatService
 {
     public const string DeepSeekSecretName = "deepseek";
+
+    /// <summary>
+    /// 复用的连接池（AI 调用低频，但不应每次请求新建/释放 HttpClient）。
+    /// 请求超时由 DeepSeekChatClient 的 linked CTS 控制，所以这里关闭 HttpClient 自己的超时；
+    /// PooledConnectionLifetime 让 DNS 变化后旧连接会自然轮换。
+    /// </summary>
+    private static readonly HttpClient SharedHttpClient = new(new SocketsHttpHandler
+    {
+        PooledConnectionLifetime = TimeSpan.FromMinutes(5)
+    })
+    {
+        Timeout = Timeout.InfiniteTimeSpan
+    };
 
     private readonly ILogger _logger;
     private readonly DpapiSecretStore _secrets;
@@ -86,6 +100,17 @@ public sealed class AiChatService
             model => FileSearchQueryPrompts.BuildRequest(model, query, nowLocal, folderAliases),
             "FileQuery", cancellationToken);
 
+    /// <summary>第六阶段：单文档 AI 助手（总结 / 关键要点 / 自由提问）。</summary>
+    public async Task<AiChatResponse> CompleteDocumentAsync(
+        string fileName,
+        string documentText,
+        DocumentAiTask task,
+        string? question = null,
+        CancellationToken cancellationToken = default)
+        => await CompletePreparedAsync(
+            model => DocumentAiPrompts.BuildRequest(model, fileName, documentText, task, question),
+            "Document", cancellationToken);
+
     private async Task<AiChatResponse> CompletePreparedAsync(
         Func<string, AiChatRequest> buildRequest,
         string operation,
@@ -107,7 +132,8 @@ public sealed class AiChatService
         var model = CurrentModel;
         try
         {
-            using var client = new DeepSeekChatClient(new DeepSeekOptions(key, model, settings.AiApiBaseUrl));
+            using var client = new DeepSeekChatClient(
+                new DeepSeekOptions(key, model, settings.AiApiBaseUrl), SharedHttpClient);
             var request = buildRequest(model);
             var response = await client.CompleteAsync(request, cancellationToken);
             if (!response.Success)
@@ -144,7 +170,7 @@ public sealed class AiChatService
         try
         {
             using var client = new DeepSeekChatClient(
-                new DeepSeekOptions(apiKey.Trim(), useModel, baseUrl, TimeSpan.FromSeconds(30)));
+                new DeepSeekOptions(apiKey.Trim(), useModel, baseUrl, TimeSpan.FromSeconds(30)), SharedHttpClient);
             var request = new AiChatRequest(
                 useModel,
                 new[] { AiChatMessage.User("只回复：OK") },
