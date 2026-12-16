@@ -174,14 +174,27 @@ public sealed class ZhipuVisionClient : IAiVisionClient, IDisposable
 
     private static AiChatResponse MapHttpError(System.Net.HttpStatusCode statusCode, int status, string body)
     {
-        var detail = TryGetErrorMessage(body);
-        var suffix = string.IsNullOrWhiteSpace(detail) ? string.Empty : "：" + detail;
+        var (providerCode, detail) = TryGetProviderError(body);
+        var suffix = string.IsNullOrWhiteSpace(detail) ? string.Empty : " 服务端说明：" + detail;
+        // 智谱的 1305 是平台级服务过载，HTTP 状态码可能同样是 429；
+        // 不能简单把 429 都当作用户/免费额度限流，否则会把平台侧故障误报给用户。
+        var isPlatformOverload = string.Equals(providerCode, "1305", StringComparison.OrdinalIgnoreCase) ||
+                                 (status == 429 && IsOverloadMessage(detail));
+        if (isPlatformOverload)
+        {
+            return AiChatResponse.Fail(AiErrorKind.ServerError,
+                "智谱视觉模型当前访问量过大（智谱平台过载，不是你的账户限流），请稍后重试。" + suffix, status);
+        }
+        if (status == 429)
+        {
+            return AiChatResponse.Fail(AiErrorKind.RateLimited,
+                "智谱视觉触发了账户速率限制，请降低调用频率或稍后重试。" + suffix, status);
+        }
+
         return status switch
         {
             401 or 403 => AiChatResponse.Fail(AiErrorKind.Unauthorized,
                 "智谱 API Key 无效或没有权限，请检查 设置 → AI 助手 → 智谱视觉。" + suffix, status),
-            429 => AiChatResponse.Fail(AiErrorKind.RateLimited,
-                "智谱视觉请求过于频繁或触发免费模型限流，请稍后重试。" + suffix, status),
             400 or 422 => AiChatResponse.Fail(AiErrorKind.BadRequest,
                 "智谱视觉拒绝了请求，请检查模型名或图片。" + suffix, status),
             >= 500 => AiChatResponse.Fail(AiErrorKind.ServerError,
@@ -191,27 +204,46 @@ public sealed class ZhipuVisionClient : IAiVisionClient, IDisposable
         };
     }
 
-    private static string TryGetErrorMessage(string body)
+    private static bool IsOverloadMessage(string detail)
+        => detail.Contains("访问量过大", StringComparison.Ordinal) ||
+           detail.Contains("访问压力", StringComparison.Ordinal) ||
+           detail.Contains("服务过载", StringComparison.Ordinal) ||
+           detail.Contains("平台过载", StringComparison.Ordinal);
+
+    private static (string Code, string Message) TryGetProviderError(string body)
     {
-        if (string.IsNullOrWhiteSpace(body)) return string.Empty;
+        if (string.IsNullOrWhiteSpace(body)) return (string.Empty, string.Empty);
         try
         {
             using var doc = JsonDocument.Parse(body);
             if (doc.RootElement.ValueKind == JsonValueKind.Object &&
                 doc.RootElement.TryGetProperty("error", out var error) &&
-                error.ValueKind == JsonValueKind.Object &&
-                error.TryGetProperty("message", out var message) &&
-                message.ValueKind == JsonValueKind.String)
+                error.ValueKind == JsonValueKind.Object)
             {
-                var text = (message.GetString() ?? string.Empty).Replace('\r', ' ').Replace('\n', ' ').Trim();
-                return text.Length <= 300 ? text : text[..300] + "…";
+                var code = string.Empty;
+                if (error.TryGetProperty("code", out var codeElement))
+                {
+                    code = codeElement.ValueKind switch
+                    {
+                        JsonValueKind.String => codeElement.GetString() ?? string.Empty,
+                        JsonValueKind.Number => codeElement.GetRawText(),
+                        _ => string.Empty
+                    };
+                }
+                if (error.TryGetProperty("message", out var message) &&
+                    message.ValueKind == JsonValueKind.String)
+                {
+                    var text = (message.GetString() ?? string.Empty).Replace('\r', ' ').Replace('\n', ' ').Trim();
+                    return (code, text.Length <= 300 ? text : text[..300] + "…");
+                }
+                return (code, string.Empty);
             }
         }
         catch (JsonException)
         {
             // 非 JSON 错误体不回显，避免把 HTML 页面塞进界面
         }
-        return string.Empty;
+        return (string.Empty, string.Empty);
     }
 
     private static string? ExtractContent(string body)

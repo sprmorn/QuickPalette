@@ -105,6 +105,24 @@ public class ZhipuVisionClientTests
     }
 
     [Fact]
+    public async Task Http429_ProviderCode1305_IsReportedAsPlatformOverload_NotUserRateLimit()
+    {
+        var handler = new StubHandler((_, _) => Task.FromResult(Json((HttpStatusCode)429,
+            """{"error":{"code":"1305","message":"该模型当前访问量过大，请您稍后再试"}}""")));
+        using var client = Create(handler);
+
+        var result = await client.CompleteAsync(Request());
+
+        Assert.False(result.Success);
+        Assert.Equal(AiErrorKind.ServerError, result.ErrorKind);
+        Assert.Equal(429, result.StatusCode);
+        Assert.Contains("访问量过大", result.ErrorMessage);
+        Assert.Contains("不是你的账户限流", result.ErrorMessage);
+        Assert.Contains("该模型当前访问量过大", result.ErrorMessage);
+        Assert.DoesNotContain("。：", result.ErrorMessage);
+    }
+
+    [Fact]
     public async Task Timeout_IsReportedAsTimeout_NotCallerCancellation()
     {
         var handler = new StubHandler(async (_, ct) =>

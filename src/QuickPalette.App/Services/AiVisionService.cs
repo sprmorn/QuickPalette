@@ -75,8 +75,8 @@ public sealed class AiVisionService
             var response = await client.CompleteAsync(request, cancellationToken);
             if (!response.Success)
             {
-                _logger.Warning("AI Vision request failed: {Kind} status={Status} model={Model}",
-                    response.ErrorKind, response.StatusCode, model);
+                _logger.Warning("AI Vision request failed: {Kind} status={Status} model={Model} message={Message}",
+                    response.ErrorKind, response.StatusCode, model, response.ErrorMessage);
             }
             return response;
         }
