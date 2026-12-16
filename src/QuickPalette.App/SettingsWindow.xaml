@@ -1066,6 +1066,70 @@
                                     Padding="15"
                                     Margin="0,0,0,16">
                                 <StackPanel>
+                                    <TextBlock Text="智谱视觉（AI 看图）"
+                                               Foreground="{DynamicResource TextPrimary}"
+                                               FontSize="14"
+                                               FontWeight="Medium"
+                                               Margin="0,0,0,12"/>
+                                    <local:Switch Style="{StaticResource SwitchStyle}"
+                                                  Checked="SwitchToggled" Unchecked="SwitchToggled"
+                                                  x:Name="AiVisionEnabledCheckBox"
+                                                  Content="启用 AI 看图（智谱 GLM-4.6V-Flash）"/>
+                                    <TextBlock x:Name="AiVisionStatusText"
+                                               Foreground="{DynamicResource TextSecondary}"
+                                               FontSize="11"
+                                               TextWrapping="Wrap"
+                                               Margin="0,6,0,0"/>
+
+                                    <TextBlock Text="智谱 API Key"
+                                               Foreground="{DynamicResource TextPrimary}"
+                                               FontSize="13"
+                                               Margin="0,16,0,5"/>
+                                    <PasswordBox x:Name="ZhipuApiKeyBox"
+                                                 Style="{StaticResource PasswordInputStyle}"
+                                                 Height="32"
+                                                 PasswordChanged="ZhipuApiKeyBox_PasswordChanged"/>
+                                    <Grid Margin="0,6,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock x:Name="ZhipuKeyStatusText"
+                                                   Grid.Column="0"
+                                                   Foreground="{DynamicResource TextSecondary}"
+                                                   FontSize="11"
+                                                   TextWrapping="Wrap"
+                                                   VerticalAlignment="Center"/>
+                                        <Button x:Name="ZhipuClearKeyButton"
+                                                Grid.Column="1"
+                                                Style="{StaticResource SecondaryButtonStyle}"
+                                                Content="清除已保存的密钥"
+                                                FontSize="11"
+                                                Padding="8,4"
+                                                Margin="10,0,0,0"
+                                                Click="ZhipuClearKey_Click"/>
+                                    </Grid>
+
+                                    <TextBlock Text="视觉模型"
+                                               Foreground="{DynamicResource TextPrimary}"
+                                               FontSize="13"
+                                               Margin="0,14,0,5"/>
+                                    <TextBox x:Name="ZhipuModelNameBox"
+                                             Style="{StaticResource InputStyle}"
+                                             Height="32"/>
+                                    <TextBlock Text="默认 glm-4.6v-flash（免费视觉模型）；免费额度、限流与可用性以智谱开放平台为准。只有点击 OCR 结果窗的「AI 看图」并在确认窗口点击「发送截图给智谱」，当前截图才会上传。"
+                                               Foreground="{DynamicResource TextSecondary}"
+                                               FontSize="11"
+                                               TextWrapping="Wrap"
+                                               Margin="0,4,0,0"/>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Background="{DynamicResource BgCard}"
+                                    CornerRadius="8"
+                                    Padding="15"
+                                    Margin="0,0,0,16">
+                                <StackPanel>
                                     <TextBlock Text="发送与隐私"
                                                Foreground="{DynamicResource TextPrimary}"
                                                FontSize="14"
@@ -1076,7 +1140,12 @@
                                                FontSize="11.5"
                                                TextWrapping="Wrap"
                                                Margin="0,0,0,4"/>
-                                    <TextBlock Text="• 不会自动上传剪贴板历史、截图原图、文件索引或文档内容。"
+                                    <TextBlock Text="• 只有你点击 OCR 结果窗的「AI 看图」，并在确认窗口点击「发送截图给智谱」，当前这张截图才会发送给智谱；默认不会自动发送截图原图。"
+                                               Foreground="{DynamicResource TextSecondary}"
+                                               FontSize="11.5"
+                                               TextWrapping="Wrap"
+                                               Margin="0,0,0,4"/>
+                                    <TextBlock Text="• 不会自动上传剪贴板历史、文件索引或文档内容。"
                                                Foreground="{DynamicResource TextSecondary}"
                                                FontSize="11.5"
                                                TextWrapping="Wrap"

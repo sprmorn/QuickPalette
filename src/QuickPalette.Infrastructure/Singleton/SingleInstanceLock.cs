@@ -4,7 +4,8 @@ using Serilog;
 
 /// <summary>
 /// 单实例保护 - 防止双开覆盖数据。
-/// 锁名：Local\&lt;appName&gt;-&lt;用户名&gt;（每用户一份实例，不跨用户互斥）。
+/// 锁名：Local\&lt;appName&gt;（当前 Windows 会话内单实例；不依赖登录用户名，安装器 AppMutex 可匹配）。
+/// 数据目录仍按当前用户隔离；Local\ 命名空间本身不跨登录会话。
 /// </summary>
 public sealed class SingleInstanceLock : IDisposable
 {
@@ -20,8 +21,8 @@ public sealed class SingleInstanceLock : IDisposable
         ArgumentException.ThrowIfNullOrEmpty(appName);
         _logger = logger;
 
-        // 数据每用户一份：Local\<appName>-<用户名>
-        _mutexName = $@"Local\{appName}-{Environment.UserName}";
+        // 当前会话内唯一；不拼 Environment.UserName，避免安装器/应用互斥名在换机后对不上。
+        _mutexName = $@"Local\{appName}";
 
         try
         {

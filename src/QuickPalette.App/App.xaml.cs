@@ -1,7 +1,10 @@
 namespace QuickPalette.App;
 
 using System.IO;
+using System.Globalization;
 using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using QuickPalette.App.Services;
 using QuickPalette.Application.Events;
@@ -186,6 +189,7 @@ public partial class App : System.Windows.Application
     }
     private ScreenshotOcrService? _ocrService;
     private AiChatService? _aiChatService;
+    private AiVisionService? _aiVisionService;
     private string? _lastOcrText; // 本次会话最近一次 OCR 结果，仅内存；用于第三阶段上下文
 
     /// <summary>选区文字识别：先捕获图像（在弹窗之前！否则会把面板截进识别区），
@@ -200,8 +204,11 @@ public partial class App : System.Windows.Application
         try
         {
             var (bgra, w, h) = ScreenshotOcrService.CaptureRegion(region);
-            var window = new Ocr.OcrResultWindow(_currentSettings?.AiEnabled == true);
+            var visionAvailable = _currentSettings?.AiEnabled == true && _currentSettings?.AiVisionEnabled == true;
+            var window = new Ocr.OcrResultWindow(_currentSettings?.AiEnabled == true, visionAvailable);
             window.AiRequested += OpenAiOcrWindow;
+            window.AiVisionRequested += OpenAiVisionWindow;
+            window.SetSourceImage(bgra, w, h);
             window.ShowRecognizing();
             var result = await _ocrService.RecognizeAsync(bgra, w, h);
             _lastOcrText = result.IsEmpty ? null : result.Text;
@@ -221,6 +228,54 @@ public partial class App : System.Windows.Application
     private void OpenAiOcrWindow(string ocrText) => OpenAiTextWindow(ocrText, AiResultSource.Ocr);
 
     private void OpenAiClipboardWindow(string text) => OpenAiTextWindow(text, AiResultSource.Clipboard);
+
+    /// <summary>AI 看图（智谱视觉）单独的配置检查；不要求已配置 DeepSeek Key。</summary>
+    private bool EnsureAiVisionReady()
+    {
+        if (_aiVisionService == null) return false;
+        if (_currentSettings?.AiEnabled != true)
+        {
+            MessageBox.Show("AI 助手未启用。\n请到 设置 → AI 助手 开启并保存。",
+                "轻启 AI", MessageBoxButton.OK, MessageBoxImage.Information);
+            return false;
+        }
+        if (_currentSettings?.AiVisionEnabled != true)
+        {
+            MessageBox.Show("AI 看图未启用。\n请到 设置 → AI 助手 → 智谱视觉 开启并保存智谱 API Key。",
+                "轻启 AI", MessageBoxButton.OK, MessageBoxImage.Information);
+            return false;
+        }
+        if (!_aiVisionService.HasSavedKey)
+        {
+            var result = MessageBox.Show(
+                "尚未配置智谱 API Key。\n\n请先在 设置 → AI 助手 → 智谱视觉 填写 API Key 并保存。\n现在打开设置吗？",
+                "轻启 AI", MessageBoxButton.YesNo, MessageBoxImage.Information);
+            if (result == MessageBoxResult.Yes) ShowSettings();
+            return false;
+        }
+        return true;
+    }
+
+    /// <summary>用户点 OCR 结果窗「AI 看图」：确认后才把当前截图交给智谱 GLM-4.6V-Flash。</summary>
+    private void OpenAiVisionWindow(Ocr.OcrScreenshotImage screenshot)
+    {
+        try
+        {
+            if (screenshot is null || screenshot.Width <= 0 || screenshot.Height <= 0 ||
+                screenshot.Bgra is null || screenshot.Bgra.Length == 0) return;
+            if (!EnsureAiVisionReady()) return;
+            var prepared = VisionImageEncoder.Prepare(screenshot.Bgra, screenshot.Width, screenshot.Height);
+            var window = new AiVisionWindow(_aiVisionService!, prepared);
+            window.Show();
+            window.Activate();
+        }
+        catch (Exception ex)
+        {
+            _logger?.Warning(ex, "Open AI vision window failed");
+            MessageBox.Show("打开 AI 看图窗口失败：" + ex.Message, "轻启 AI",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
 
     /// <summary>第三阶段：问题 + 用户勾选的少量上下文的单轮 AI 窗口。</summary>
     private void OpenAiContextWindow(string initialQuestion)
@@ -483,6 +538,7 @@ public partial class App : System.Windows.Application
             _deepSeekSearchEnabled = settings.DeepSeekSearchEnabled;
             _currentSettings = settings;
             _aiChatService = new AiChatService(_repository.DataDirectory, _logger, () => _currentSettings ?? settings);
+            _aiVisionService = new AiVisionService(_repository.DataDirectory, _logger, () => _currentSettings ?? settings);
 
             // 7. 检查是否首次运行
             if (!degraded && apps.Count == 0 && !File.Exists(Path.Combine(dataDir, "apps.json")))
@@ -1301,7 +1357,94 @@ public partial class App : System.Windows.Application
                 });
             }
 
+            // 测试/验收入口：--ai-vision-shot 用合成报错截图渲染 AI 看图窗口（不调用智谱、不读取真实截图）
+            if (aiShotArgs.Any(a => a.Equals("--ai-vision-shot", StringComparison.OrdinalIgnoreCase)))
+            {
+                _ = Dispatcher.InvokeAsync(async () =>
+                {
+                    try
+                    {
+                        await Task.Delay(1200);
+                        if (_aiVisionService == null) throw new InvalidOperationException("Vision service not initialized");
+                        var visual = new System.Windows.Media.DrawingVisual();
+                        using (var dc = visual.RenderOpen())
+                        {
+                            dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(0x20, 0x23, 0x2A)), null, new Rect(0, 0, 800, 420));
+                            dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(0x35, 0x3A, 0x45)), null, new Rect(36, 36, 728, 348));
+                            var text = new FormattedText(
+                                "数据库连接失败\n\nERROR: connection timeout after 30s\n\n请检查 10.0.0.12:5432 与防火墙设置",
+                                CultureInfo.GetCultureInfo("zh-CN"),
+                                FlowDirection.LeftToRight,
+                                new Typeface("Microsoft YaHei UI"),
+                                24,
+                                Brushes.White,
+                                1.0);
+                            dc.DrawText(text, new Point(68, 78));
+                        }
+                        var bitmap = new RenderTargetBitmap(800, 420, 96, 96, PixelFormats.Pbgra32);
+                        bitmap.Render(visual);
+                        var stride = 800 * 4;
+                        var pixels = new byte[stride * 420];
+                        bitmap.CopyPixels(pixels, stride, 0);
+                        var prepared = VisionImageEncoder.Prepare(pixels, 800, 420);
+                        var win = new AiVisionWindow(_aiVisionService, prepared);
+                        win.Show();
+                        win.ShowMarkdownForTest(
+                            "## 报错含义\n\n截图显示的是 **数据库连接超时**：应用在 30 秒内没有连上 `10.0.0.12:5432`。\n\n" +
+                            "### 建议排查\n" +
+                            "1. 确认目标主机上的数据库服务正在运行；\n" +
+                            "2. 检查 5432 端口是否被防火墙放行；\n" +
+                            "3. 核对连接地址、端口、账号与超时配置。\n\n" +
+                            "> 这是用于 UI 验收的示例回复，不是真实模型输出。");
+                        await Task.Delay(800);
+                        CaptureSettingsPage(win, "qp_ai_vision_shot.png");
+                        _logger?.Information("ai-vision-shot saved; image={Meta}", win.ImageMetaText.Text);
+                        win.Close();
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger?.Warning(ex, "ai-vision-shot failed");
+                    }
+                    finally
+                    {
+                        Shutdown();
+                    }
+                });
+            }
+
             // 测试/验收入口：--preview-ai-button-shot 预览窗口内显示「AI 解读」入口（不发起网络请求）
+            if (aiShotArgs.Any(a => a.Equals("--ocr-vision-button-shot", StringComparison.OrdinalIgnoreCase)))
+            {
+                _ = Dispatcher.InvokeAsync(async () =>
+                {
+                    try
+                    {
+                        await Task.Delay(1200);
+                        var win = new Ocr.OcrResultWindow(aiAvailable: true, visionAvailable: true);
+                        win.SetSourceImage(new byte[640 * 360 * 4], 640, 360);
+                        win.ShowResult(new QuickPalette.Ocr.OcrTextResult(
+                            "数据库连接失败\nERROR: connection timeout after 30s",
+                            new[] { "数据库连接失败", "ERROR: connection timeout after 30s" },
+                            Array.Empty<QuickPalette.Ocr.OcrLineBox>(),
+                            "Windows OCR",
+                            TimeSpan.FromMilliseconds(420)));
+                        await Task.Delay(600);
+                        CaptureSettingsPage(win, "qp_ocr_vision_button_shot.png");
+                        _logger?.Information("ocr-vision-button-shot saved; AI={Ai} vision={Vision}",
+                            win.AiButton.Visibility, win.AiVisionButton.Visibility);
+                        win.Close();
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger?.Warning(ex, "ocr-vision-button-shot failed");
+                    }
+                    finally
+                    {
+                        Shutdown();
+                    }
+                });
+            }
+
             if (aiShotArgs.Any(a => a.Equals("--preview-ai-button-shot", StringComparison.OrdinalIgnoreCase)))
             {
                 _ = Dispatcher.InvokeAsync(async () =>

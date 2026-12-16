@@ -1,0 +1,206 @@
+<Window x:Class="QuickPalette.App.Services.AiVisionWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="轻启 AI · 看图理解"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ShowInTaskbar="True"
+        ResizeMode="NoResize"
+        Width="760"
+        Height="740"
+        WindowStartupLocation="CenterScreen"
+        KeyDown="Window_KeyDown">
+    <Window.Resources>
+        <Style x:Key="PrimaryButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FontWeight" Value="Medium"/>
+            <Setter Property="Height" Value="32"/>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource AccentHoverBrush}"/>
+                </Trigger>
+                <Trigger Property="IsEnabled" Value="False">
+                    <Setter Property="Opacity" Value="0.55"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="SecondaryButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="{DynamicResource InputBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Height" Value="32"/>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource HoverBrush}"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="AiInputStyle" TargetType="TextBox">
+            <Setter Property="Background" Value="{DynamicResource InputBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="8"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="CaretBrush" Value="{DynamicResource TextPrimary}"/>
+        </Style>
+    </Window.Resources>
+
+    <Border Background="{DynamicResource BgWindow}"
+            BorderBrush="{DynamicResource BgWindowBorder}"
+            BorderThickness="1"
+            CornerRadius="12"
+            Margin="10">
+        <Border.Effect>
+            <DropShadowEffect BlurRadius="20" Opacity="0.5" ShadowDepth="0"/>
+        </Border.Effect>
+
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <Border Grid.Row="0" Background="{DynamicResource BgTitle}" CornerRadius="12,12,0,0" Padding="16,12"
+                    MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <ContentControl x:Name="TitleIconHost" Margin="0,0,8,0" VerticalAlignment="Center"
+                                        Foreground="{DynamicResource TextPrimary}"/>
+                        <TextBlock Text="轻启 AI · 看图理解"
+                                   Foreground="{DynamicResource TextPrimary}"
+                                   FontSize="17"
+                                   FontWeight="Medium"
+                                   VerticalAlignment="Center"/>
+                    </StackPanel>
+                    <Button Grid.Column="1" Content="×" Background="Transparent"
+                            Foreground="{DynamicResource CloseButtonBrush}" BorderThickness="0"
+                            FontSize="16" Width="28" Height="28" Cursor="Hand" Click="Close_Click"
+                            HorizontalAlignment="Right" Padding="0"/>
+                </Grid>
+            </Border>
+
+            <Grid Grid.Row="1" Margin="16,10,16,14">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <Border Grid.Row="0"
+                        Background="{DynamicResource InputBrush}"
+                        BorderBrush="{DynamicResource InputBorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Height="128"
+                        Padding="6">
+                    <Image x:Name="ImagePreview"
+                           Stretch="Uniform"
+                           RenderOptions.BitmapScalingMode="HighQuality"
+                           SnapsToDevicePixels="True"/>
+                </Border>
+
+                <StackPanel Grid.Row="1" Margin="0,7,0,0">
+                    <TextBlock x:Name="ImageMetaText"
+                               Foreground="{DynamicResource TextPrimary}"
+                               FontSize="11.5"
+                               TextWrapping="Wrap"/>
+                    <TextBlock Text="会先在本机压缩；只有点击下方「发送截图给智谱」才会把当前截图上传给智谱视觉模型。"
+                               Foreground="{DynamicResource TextSecondary}"
+                               FontSize="10.5"
+                               TextWrapping="Wrap"
+                               Margin="0,3,0,0"/>
+                </StackPanel>
+
+                <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,9,0,0">
+                    <TextBlock Text="分析方式" Width="70" VerticalAlignment="Center"
+                               Foreground="{DynamicResource TextSecondary}" FontSize="12"/>
+                    <ComboBox x:Name="TaskCombo" Style="{StaticResource ComboBoxStyle}" Width="230"/>
+                </StackPanel>
+
+                <StackPanel x:Name="QuestionPanel" Grid.Row="3" Margin="0,7,0,0" Visibility="Collapsed">
+                    <TextBlock Text="针对截图的提问（自由提问时必填）"
+                               Foreground="{DynamicResource TextSecondary}" FontSize="11.5"/>
+                    <TextBox x:Name="QuestionBox"
+                             Style="{StaticResource AiInputStyle}"
+                             AcceptsReturn="True"
+                             TextWrapping="Wrap"
+                             VerticalScrollBarVisibility="Auto"
+                             Height="48"
+                             MaxLength="2000"
+                             FontSize="12.5"
+                             Margin="0,4,0,0"/>
+                </StackPanel>
+
+                <Grid Grid.Row="4" Margin="0,9,0,0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <Grid Grid.Row="0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="AI 回复" VerticalAlignment="Center"
+                                   Foreground="{DynamicResource TextPrimary}" FontSize="12.5" FontWeight="Medium"/>
+                        <TextBlock x:Name="StatusText"
+                                   Grid.Column="1"
+                                   Text="截图已就绪；点击发送才会请求智谱视觉。"
+                                   Foreground="{DynamicResource TextSecondary}"
+                                   FontSize="11"
+                                   TextWrapping="Wrap"
+                                   TextAlignment="Right"
+                                   MaxWidth="560"
+                                   HorizontalAlignment="Right"
+                                   VerticalAlignment="Center"
+                                   Margin="10,0,0,0"/>
+                    </Grid>
+                    <Border Grid.Row="1"
+                            Background="{DynamicResource InputBrush}"
+                            BorderBrush="{DynamicResource InputBorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            Margin="0,6,0,0">
+                        <RichTextBox x:Name="ResultView"
+                                     IsReadOnly="True"
+                                     IsDocumentEnabled="True"
+                                     IsReadOnlyCaretVisible="False"
+                                     VerticalScrollBarVisibility="Auto"
+                                     HorizontalScrollBarVisibility="Disabled"
+                                     Background="Transparent"
+                                     BorderThickness="0"
+                                     Foreground="{DynamicResource TextPrimary}"
+                                     FontSize="13.5"
+                                     Padding="10"/>
+                    </Border>
+                </Grid>
+
+                <StackPanel Grid.Row="5" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+                    <Button x:Name="StopButton" Content="取消请求" Style="{StaticResource SecondaryButtonStyle}"
+                            Width="88" Margin="0,0,8,0" Visibility="Collapsed" Click="Stop_Click"/>
+                    <Button x:Name="SendButton" Content="发送截图给智谱" Style="{StaticResource PrimaryButtonStyle}"
+                            Width="154" Margin="0,0,8,0" Click="Send_Click"/>
+                    <Button x:Name="CopyButton" Content="复制 Markdown" Style="{StaticResource SecondaryButtonStyle}"
+                            Width="104" Margin="0,0,8,0" IsEnabled="False" Click="Copy_Click"/>
+                    <Button Content="关闭" Style="{StaticResource SecondaryButtonStyle}"
+                            Width="68" Click="Close_Click"/>
+                </StackPanel>
+            </Grid>
+        </Grid>
+    </Border>
+</Window>

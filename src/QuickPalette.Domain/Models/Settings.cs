@@ -80,6 +80,12 @@ public class Settings
     /// <summary>DeepSeek 模型名（默认 deepseek-chat；可填 deepseek-reasoner）</summary>
     public string AiModel { get; set; } = "deepseek-chat";
 
+    /// <summary>AI 看图（智谱视觉）独立开关；需同时开启 AI 助手总开关。</summary>
+    public bool AiVisionEnabled { get; set; }
+
+    /// <summary>智谱视觉模型名；默认免费 GLM-4.6V-Flash。</summary>
+    public string AiVisionModel { get; set; } = "glm-4.6v-flash";
+
     // API Key 不在此处：由 DpapiSecretStore 以当前 Windows 用户 DPAPI 加密单独保存。
 
     /// <summary>
@@ -114,21 +120,6 @@ public class Settings
         @"C:\Windows\WinSxS",
         @"C:\Windows\Microsoft.NET"
     };
-
-    /// <summary>
-    /// 允许运行中捕获
-    /// </summary>
-    public bool AutoCaptureEnabled { get; set; } = true;
-
-    /// <summary>
-    /// 自动备份周期（天）
-    /// </summary>
-    public int BackupIntervalDays { get; set; } = 7;
-
-    /// <summary>
-    /// 匿名统计（默认关闭）
-    /// </summary>
-    public bool TelemetryEnabled { get; set; }
 
     /// <summary>
     /// 永不过滤白名单（名称或路径命中即放行，优先于一切过滤规则）

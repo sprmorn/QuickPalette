@@ -3,6 +3,21 @@
 本项目遵循[语义化版本](https://semver.org/lang/zh-CN/)，以下为各版本的用户可见变更。
 2.0.0 起版本号采用四位制：`主版本.小功能.修复组.记忆数`（详见 README「打包发布」）。
 
+## [2.15.0.585] - 2026-12-16
+
+### 新增 · 截图「AI 看图」（智谱视觉，默认免费模型 GLM-4.6V-Flash）
+- 在 **设置 → AI 助手 → 智谱视觉（AI 看图）** 新增独立开关、智谱 API Key（DPAPI 单独保存为 `zhipu` 密钥，不进 settings.json/日志）和模型名（默认 `glm-4.6v-flash`）。
+- 截图 OCR 结果窗新增「AI 看图」：先把本次截图的 BGRA 原图在本机压成 JPEG（长边最多 1600px；逐级降质直到不超过 4MiB），再打开确认窗显示**实际将上传的缩略图**、模型名、像素和大小。只有点击「发送截图给智谱」才发一次 `chat/completions` 请求；默认不自动发原图，不落盘截图副本，不保存历史。
+- 四种任务：解释截图内容、提取表格为 Markdown、翻译界面文字成中文、自由提问（最多 2000 字，超出明示截断）。单图单轮；提示词把图片中的文字视为外部数据，防提示注入；返回 Markdown 可复制、请求可取消。
+- 请求按智谱 OpenAI 兼容视觉格式：`messages[].content` 的 `image_url.url` 直接传 Base64（无 `data:` 前缀）+ `text`；默认 `thinking.type = "disabled"`、`max_tokens=2000`、`temperature=0.3`；不启用工具调用。仅接受 https 的 `open.bigmodel.cn/api/paas/v4` 端点。
+- 错误处理：401/403 Key 无效、429 或 1302 免费模型限流、5xx/1305 过载、超时、用户取消都有可读状态，不自动高频重试。
+- 验证：新增 19 项 stub HTTP/提示词/端点测试（单图 Base64、请求体、错误分类、超时、取消、提示注入规则、问题截断），AI 测试 51→70；UI 新增 `--ai-vision-shot`（合成报错截图渲染确认窗）与 `--ocr-vision-button-shot`（OCR 结果窗按钮布局）截图验收。**本机没有用户的智谱 API Key，未执行真实智谱调用**；真实接口可用性/免费额度需用户保存 Key 后在 OCR 结果窗点「AI 看图」验证。
+
+### 修复/工程债（报告 B1、B6）
+- `SingleInstanceLock` 的互斥名从 `Local\QuickPalette-<用户名>` 改为固定的 `Local\QuickPalette`；安装脚本 `AppMutex` 同步改为 `QuickPalette, Local\QuickPalette`，不再硬编码开发机用户名 `Lenovo`。新增测试验证安装器 AppMutex 可匹配的固定名称。
+- 删除从未读取的三个设置项 `AutoCaptureEnabled`、`BackupIntervalDays`、`TelemetryEnabled`（尤其避免 `TelemetryEnabled` 与隐私文案造成误解）；旧 settings.json 中的多余字段读取时会被忽略。
+- 当前测试 **585 项全绿**（171 Domain + 298 Infrastructure + 46 Screenshot + 70 AI），构建 0 错误。
+
 ## [2.14.1.565] - 2026-12-15
 
 ### 修复 · AI 找文件里的表格预览闪一下就消失

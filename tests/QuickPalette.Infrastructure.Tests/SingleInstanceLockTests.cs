@@ -122,4 +122,23 @@ public class SingleInstanceLockTests
         lockObj.Dispose();
         lockObj.Dispose(); // 二次释放不抛
     }
+
+    [Fact]
+    public void MutexName_IsNotSuffixedWithUserName_SoInstallerAppMutexCanMatch()
+    {
+        var name = NewAppName();
+        using var held = new ManualResetEventSlim();
+        var thread = new Thread(() =>
+        {
+            using var blocker = new Mutex(true, $@"Local\{name}", out _);
+            held.Set();
+            Thread.Sleep(500);
+        });
+        thread.Start();
+        Assert.True(held.Wait(5000));
+
+        using var candidate = new SingleInstanceLock(name, Logger);
+        Assert.False(candidate.TryAcquire());
+        thread.Join();
+    }
 }

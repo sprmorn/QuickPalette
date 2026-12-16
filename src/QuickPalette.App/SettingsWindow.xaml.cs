@@ -433,7 +433,13 @@ public partial class SettingsWindow : Window
                 : _settings.AiModel.Trim();
             AiApiKeyBox.Password = string.Empty;
             AiTestStatusText.Text = string.Empty;
+            AiVisionEnabledCheckBox.IsChecked = _settings.AiVisionEnabled;
+            ZhipuApiKeyBox.Password = string.Empty;
+            ZhipuModelNameBox.Text = string.IsNullOrWhiteSpace(_settings.AiVisionModel)
+                ? ZhipuVisionClient.DefaultModel
+                : _settings.AiVisionModel.Trim();
             RefreshAiStatus();
+            RefreshAiVisionStatus();
 
             FileSearchCheckBox.IsChecked = _settings.FileSearchEnabled;
             FilterSystemComponentsCheckBox.IsChecked = _settings.FilterSystemComponents;
@@ -1446,10 +1452,58 @@ public partial class SettingsWindow : Window
                 : "AI 已启用，但尚未保存 API Key。保存 Key 后才能发起请求。";
     }
 
+    private void RefreshAiVisionStatus()
+    {
+        if (AiVisionStatusText is null || ZhipuKeyStatusText is null) return;
+        var hasSavedKey = _aiSecrets.HasSecret(AiVisionService.ZhipuSecretName);
+        var enteredKey = ZhipuApiKeyBox.Password.Length > 0;
+        var enabled = AiEnabledCheckBox.IsChecked == true && AiVisionEnabledCheckBox.IsChecked == true;
+
+        ZhipuKeyStatusText.Text = enteredKey
+            ? "已输入新密钥。点击底部「保存」后写入（Windows DPAPI 加密）；保存前不会替换旧密钥。"
+            : hasSavedKey
+                ? "已保存智谱密钥（Windows DPAPI，当前用户范围加密）。输入新值可替换；明文不会显示或写入设置 JSON。"
+                : "尚未设置智谱 API Key。请从智谱开放平台获取并粘贴。";
+        ZhipuClearKeyButton.IsEnabled = hasSavedKey && !enteredKey;
+
+        AiVisionStatusText.Text = !enabled
+            ? "AI 看图已关闭。OCR 结果窗不显示「AI 看图」入口，不影响已有 AI 解读功能。"
+            : enteredKey || hasSavedKey
+                ? "AI 看图已启用；只有你在 AI 看图窗口点击发送时，当前截图才会传给智谱视觉。"
+                : "AI 看图已启用，但尚未保存智谱 API Key。保存 Key 后才能发送截图。";
+    }
+
     private void AiApiKeyBox_PasswordChanged(object sender, RoutedEventArgs e)
     {
         if (_loading) return;
         RefreshAiStatus();
+    }
+
+    private void ZhipuApiKeyBox_PasswordChanged(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        RefreshAiVisionStatus();
+    }
+
+    private void ZhipuClearKey_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (!_aiSecrets.HasSecret(AiVisionService.ZhipuSecretName)) return;
+            var result = MessageBox.Show(this,
+                "确定清除已保存的智谱 API Key 吗？\n清除后需要重新填写并保存 Key 才能使用 AI 看图。",
+                "清除智谱密钥", MessageBoxButton.YesNo, MessageBoxImage.Question);
+            if (result != MessageBoxResult.Yes) return;
+            _aiSecrets.Delete(AiVisionService.ZhipuSecretName);
+            ZhipuApiKeyBox.Password = string.Empty;
+            RefreshAiVisionStatus();
+            _logger.Information("Zhipu vision API key cleared by user");
+        }
+        catch (Exception ex)
+        {
+            _logger.Warning(ex, "Clear Zhipu vision key failed");
+            MessageBox.Show(ex.Message, "清除智谱密钥", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
     }
 
     private void AiClearKey_Click(object sender, RoutedEventArgs e)
@@ -1520,16 +1574,29 @@ public partial class SettingsWindow : Window
         _settings.AiModel = string.IsNullOrWhiteSpace(AiModelNameBox.Text)
             ? DeepSeekChatClient.DefaultModel
             : AiModelNameBox.Text.Trim();
+        _settings.AiVisionEnabled = AiVisionEnabledCheckBox.IsChecked == true;
+        _settings.AiVisionModel = string.IsNullOrWhiteSpace(ZhipuModelNameBox.Text)
+            ? ZhipuVisionClient.DefaultModel
+            : ZhipuModelNameBox.Text.Trim();
     }
 
     /// <summary>仅在用户输入了新密钥时覆盖旧值；空输入 = 不改密钥。清除有独立按钮。</summary>
     private void PersistAiKeyFromUi()
     {
         var entered = AiApiKeyBox.Password.Trim();
-        if (entered.Length == 0) return;
-        _aiSecrets.Save(AiChatService.DeepSeekSecretName, entered);
-        AiApiKeyBox.Password = string.Empty;
-        _logger.Information("AI API key saved with DPAPI (value not logged)");
+        if (entered.Length > 0)
+        {
+            _aiSecrets.Save(AiChatService.DeepSeekSecretName, entered);
+            AiApiKeyBox.Password = string.Empty;
+            _logger.Information("AI API key saved with DPAPI (value not logged)");
+        }
+        var zhipuEntered = ZhipuApiKeyBox.Password.Trim();
+        if (zhipuEntered.Length > 0)
+        {
+            _aiSecrets.Save(AiVisionService.ZhipuSecretName, zhipuEntered);
+            ZhipuApiKeyBox.Password = string.Empty;
+            _logger.Information("Zhipu vision API key saved with DPAPI (value not logged)");
+        }
     }
 
     #endregion
@@ -1801,6 +1868,7 @@ public partial class SettingsWindow : Window
                 case "PreviewCheckBox": _settings.PreviewEnabled = PreviewCheckBox.IsChecked == true; break;
                 case "DeepSeekCheckBox": _settings.DeepSeekSearchEnabled = DeepSeekCheckBox.IsChecked == true; break;
                 case "AiEnabledCheckBox": _settings.AiEnabled = AiEnabledCheckBox.IsChecked == true; break;
+                case "AiVisionEnabledCheckBox": _settings.AiVisionEnabled = AiVisionEnabledCheckBox.IsChecked == true; break;
                 case "FilterSystemComponentsCheckBox": _settings.FilterSystemComponents = FilterSystemComponentsCheckBox.IsChecked == true; break;
                 case "ScreenshotSmartCheckBox": _settings.ScreenshotSmartSelect = ScreenshotSmartCheckBox.IsChecked == true; break;
                 case "TopmostToolCheckBox": _settings.TopmostToolEnabled = TopmostToolCheckBox.IsChecked == true; break;
@@ -1825,9 +1893,10 @@ public partial class SettingsWindow : Window
                 ApplyAutoStart(_settings.AutoStart);
             }
 
-            if (fe.Name == "AiEnabledCheckBox")
+            if (fe.Name == "AiEnabledCheckBox" || fe.Name == "AiVisionEnabledCheckBox")
             {
                 RefreshAiStatus();
+                RefreshAiVisionStatus();
             }
 
             _onSettingsApplied?.Invoke();
@@ -1977,6 +2046,22 @@ public partial class SettingsWindow : Window
             if (AiApiKeyBox.Password.Length > 0)
             {
                 return true; // 输入了新密钥但还没保存
+            }
+
+            if ((AiVisionEnabledCheckBox.IsChecked == true) != _settings.AiVisionEnabled)
+            {
+                return true;
+            }
+            var savedVisionModel = string.IsNullOrWhiteSpace(_settings.AiVisionModel)
+                ? ZhipuVisionClient.DefaultModel
+                : _settings.AiVisionModel.Trim();
+            if (!string.Equals(ZhipuModelNameBox.Text.Trim(), savedVisionModel, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+            if (ZhipuApiKeyBox.Password.Length > 0)
+            {
+                return true; // 输入了智谱视觉新密钥但还没保存
             }
 
             if (!string.Equals(WheelSlotABox.Text?.Trim(), _settings.WheelCustomSlotA ?? string.Empty, StringComparison.OrdinalIgnoreCase)

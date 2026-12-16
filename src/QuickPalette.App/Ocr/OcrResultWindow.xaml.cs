@@ -7,6 +7,9 @@ using System.Windows.Input;
 using QuickPalette.App.Screenshot;
 using QuickPalette.Ocr;
 
+/// <summary>OCR 时捕获的原始截图（仅内存），供用户主动点“AI 看图”时预处理并上传。</summary>
+public sealed record OcrScreenshotImage(byte[] Bgra, int Width, int Height);
+
 /// <summary>
 /// OCR 结果面板：文本 / Markdown / 表格 三视图。
 /// 表格=几何聚类还原（可复制 TSV 直贴 Excel）；Markdown=表格/代码块/列表自动转换。
@@ -17,17 +20,27 @@ public partial class OcrResultWindow : Window
     private string _markdown = string.Empty;
     private string _tsv = string.Empty;
     private readonly bool _aiAvailable;
+    private readonly bool _visionAvailable;
+    private byte[]? _sourceBgra;
+    private int _sourceWidth;
+    private int _sourceHeight;
 
     /// <summary>用户点击「AI 解读」：把当前 OCR 文本交给 App 层打开 AI 窗口。</summary>
     public event Action<string>? AiRequested;
 
-    public OcrResultWindow(bool aiAvailable = false)
+    /// <summary>用户点击「AI 看图」：把当前截图交给 App 层打开智谱视觉确认窗。</summary>
+    public event Action<OcrScreenshotImage>? AiVisionRequested;
+
+    public OcrResultWindow(bool aiAvailable = false, bool visionAvailable = false)
     {
         _aiAvailable = aiAvailable;
+        _visionAvailable = visionAvailable;
         InitializeComponent();
         TitleIconHost.Content = ToolbarIcons.Create("ocr", 18); // Foreground 绑定 XAML 主题资源，深浅色自适应
         AiButton.Visibility = aiAvailable ? Visibility.Visible : Visibility.Collapsed;
         AiButton.IsEnabled = false;
+        AiVisionButton.Visibility = visionAvailable ? Visibility.Visible : Visibility.Collapsed;
+        AiVisionButton.IsEnabled = false;
 
         // 自动列：文字用主题色 + 超宽省略（默认黑字在深色面板上很丑）
         TableGrid.AutoGeneratingColumn += (_, e) =>
@@ -45,6 +58,14 @@ public partial class OcrResultWindow : Window
                 };
             }
         };
+    }
+
+    /// <summary>保存 OCR 时的原图（只在内存中，不落盘；用于后续用户主动点击 AI 看图）。</summary>
+    public void SetSourceImage(byte[] bgra, int width, int height)
+    {
+        _sourceBgra = bgra;
+        _sourceWidth = width;
+        _sourceHeight = height;
     }
 
     /// <summary>填充识别结果（识别完成后由服务层调用）</summary>
@@ -111,6 +132,8 @@ public partial class OcrResultWindow : Window
             ? $"引擎：{result.EngineName}"
             : $"{result.EngineName} · {result.Elapsed.TotalSeconds:0.0}s · {structureNote} · 结果可编辑";
         AiButton.IsEnabled = _aiAvailable && !result.IsEmpty;
+        AiVisionButton.IsEnabled = _visionAvailable && _sourceBgra is { Length: > 0 } &&
+                                   _sourceWidth > 0 && _sourceHeight > 0;
 
         Show();
         Activate();
@@ -121,6 +144,7 @@ public partial class OcrResultWindow : Window
     {
         StatusText.Text = "正在识别…";
         AiButton.IsEnabled = false;
+        AiVisionButton.IsEnabled = false;
         Show();
         Activate();
     }
@@ -209,5 +233,15 @@ public partial class OcrResultWindow : Window
         {
             AiRequested?.Invoke(text);
         }
+    }
+
+    private void AiVision_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_visionAvailable || _sourceBgra is not { Length: > 0 } ||
+            _sourceWidth <= 0 || _sourceHeight <= 0)
+        {
+            return;
+        }
+        AiVisionRequested?.Invoke(new OcrScreenshotImage(_sourceBgra, _sourceWidth, _sourceHeight));
     }
 }

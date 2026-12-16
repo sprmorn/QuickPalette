@@ -26,7 +26,7 @@ Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
 ; 安装/升级时强制结束运行中的轻启（否则单实例锁让新安装跑的还是旧代码）
-AppMutex=QuickPalette-Lenovo, Local\QuickPalette-Lenovo
+AppMutex=QuickPalette, Local\QuickPalette
 CloseApplications=force
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
