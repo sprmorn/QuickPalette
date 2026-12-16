@@ -11,7 +11,7 @@ using QuickPalette.App.Screenshot;
 
 /// <summary>
 /// 截图 AI 看图：单图、单轮、显式发送；打开前本机已压成 JPEG 并展示缩略图。
-/// 默认不发原图；只有点击「发送截图给智谱」才调用智谱 GLM-4.6V-Flash。
+/// 默认不发原图；只有点击「发送截图给 DeepSeek」才调用 DeepSeek deepseek-flash（V4.1 Flash 原生多模态）。
 /// </summary>
 public partial class AiVisionWindow : Window
 {
@@ -33,7 +33,7 @@ public partial class AiVisionWindow : Window
         QuestionBox.TextChanged += (_, _) => UpdateControls();
         ImagePreview.Source = image.Preview;
         var model = service.CurrentModel;
-        ImageMetaText.Text = $"将发送给智谱视觉 · {model} · {image.Width}×{image.Height} JPEG · {image.JpegBytes.Length / 1024.0:F0} KB" +
+        ImageMetaText.Text = $"将发送给 DeepSeek 视觉 · {model} · {image.Width}×{image.Height} JPEG · {image.JpegBytes.Length / 1024.0:F0} KB" +
                              (image.Resized ? " · 已缩小（原截图更大）" : string.Empty);
         UpdateControls();
         Closed += (_, _) =>
@@ -119,7 +119,7 @@ public partial class AiVisionWindow : Window
         _sending = true;
         UpdateControls();
         ClearResult();
-        StatusText.Text = "正在请求智谱视觉…";
+        StatusText.Text = "正在请求 DeepSeek 视觉…";
 
         try
         {

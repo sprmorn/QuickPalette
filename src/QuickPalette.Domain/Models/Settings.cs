@@ -80,11 +80,8 @@ public class Settings
     /// <summary>DeepSeek 模型名（默认 deepseek-chat；可填 deepseek-reasoner）</summary>
     public string AiModel { get; set; } = "deepseek-chat";
 
-    /// <summary>AI 看图（智谱视觉）独立开关；需同时开启 AI 助手总开关。</summary>
+    /// <summary>AI 看图（DeepSeek 视觉，deepseek-flash）独立开关；需同时开启 AI 助手总开关并配置 DeepSeek Key。</summary>
     public bool AiVisionEnabled { get; set; }
-
-    /// <summary>智谱视觉模型名；默认免费 GLM-4.6V-Flash。</summary>
-    public string AiVisionModel { get; set; } = "glm-4.6v-flash";
 
     // API Key 不在此处：由 DpapiSecretStore 以当前 Windows 用户 DPAPI 加密单独保存。
 

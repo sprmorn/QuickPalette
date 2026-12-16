@@ -9,14 +9,14 @@ using QuickPalette.Infrastructure.Security;
 using Serilog;
 
 /// <summary>
-/// 智谱视觉（AI 看图）编排：独立密钥名 zhipu，独立开关 AiVisionEnabled；
-/// 与 DeepSeek 文本助手分开，只有用户点击发送截图时才调用视觉接口。
-/// 日志不记录 API Key、图片或模型回复正文。
+/// DeepSeek 视觉（AI 看图）编排：复用文本 AI 的 API Key / 接口地址，
+/// 使用 deepseek-flash（V4.1 Flash 原生多模态）。看图有独立开关 AiVisionEnabled；
+/// 只有用户点击发送截图时才调用视觉接口。日志不记录 API Key、图片或模型回复正文。
 /// </summary>
 public sealed class AiVisionService
 {
-    public const string ZhipuSecretName = "zhipu";
-    public const string ProviderName = "智谱视觉";
+    public const string ProviderName = "DeepSeek 视觉";
+    public const string VisionModel = DeepSeekVisionClient.DefaultModel;
 
     private static readonly HttpClient SharedHttpClient = new(new SocketsHttpHandler
     {
@@ -37,16 +37,9 @@ public sealed class AiVisionService
         _getSettings = getSettings;
     }
 
-    public bool HasSavedKey => !string.IsNullOrWhiteSpace(_secrets.Load(ZhipuSecretName));
+    public bool HasSavedKey => !string.IsNullOrWhiteSpace(_secrets.Load(AiChatService.DeepSeekSecretName));
 
-    public string CurrentModel
-    {
-        get
-        {
-            var model = _getSettings().AiVisionModel;
-            return string.IsNullOrWhiteSpace(model) ? ZhipuVisionClient.DefaultModel : model.Trim();
-        }
-    }
+    public string CurrentModel => VisionModel;
 
     public async Task<AiChatResponse> CompleteVisionAsync(
         byte[] jpegBytes,
@@ -60,23 +53,23 @@ public sealed class AiVisionService
                 "AI 助手未启用。请到 设置 → AI 助手 开启。");
         if (!settings.AiVisionEnabled)
             return AiChatResponse.Fail(AiErrorKind.NotConfigured,
-                "AI 看图未启用。请到 设置 → AI 助手 → 智谱视觉 开启。");
+                "AI 看图未启用。请到 设置 → AI 助手 → AI 看图 开启。");
 
-        var key = _secrets.Load(ZhipuSecretName);
+        var key = _secrets.Load(AiChatService.DeepSeekSecretName);
         if (string.IsNullOrWhiteSpace(key))
             return AiChatResponse.Fail(AiErrorKind.NotConfigured,
-                "尚未配置智谱 API Key。请到 设置 → AI 助手 → 智谱视觉 填写并保存。");
+                "尚未配置 DeepSeek API Key。请到 设置 → AI 助手 填写并保存。");
 
-        var model = CurrentModel;
         try
         {
-            using var client = new ZhipuVisionClient(new ZhipuVisionOptions(key, model), SharedHttpClient);
-            var request = VisionAiPrompts.BuildRequest(model, jpegBytes, task, question);
+            using var client = new DeepSeekVisionClient(
+                new DeepSeekVisionOptions(key, VisionModel, settings.AiApiBaseUrl), SharedHttpClient);
+            var request = VisionAiPrompts.BuildRequest(VisionModel, jpegBytes, task, question);
             var response = await client.CompleteAsync(request, cancellationToken);
             if (!response.Success)
             {
                 _logger.Warning("AI Vision request failed: {Kind} status={Status} model={Model} message={Message}",
-                    response.ErrorKind, response.StatusCode, model, response.ErrorMessage);
+                    response.ErrorKind, response.StatusCode, VisionModel, response.ErrorMessage);
             }
             return response;
         }

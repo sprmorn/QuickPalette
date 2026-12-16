@@ -229,7 +229,7 @@ public partial class App : System.Windows.Application
 
     private void OpenAiClipboardWindow(string text) => OpenAiTextWindow(text, AiResultSource.Clipboard);
 
-    /// <summary>AI 看图（智谱视觉）单独的配置检查；不要求已配置 DeepSeek Key。</summary>
+    /// <summary>AI 看图（DeepSeek 视觉）配置检查：复用文本 AI 的 Key/地址，另有独立开关。</summary>
     private bool EnsureAiVisionReady()
     {
         if (_aiVisionService == null) return false;
@@ -241,14 +241,14 @@ public partial class App : System.Windows.Application
         }
         if (_currentSettings?.AiVisionEnabled != true)
         {
-            MessageBox.Show("AI 看图未启用。\n请到 设置 → AI 助手 → 智谱视觉 开启并保存智谱 API Key。",
+            MessageBox.Show("AI 看图未启用。\n请到 设置 → AI 助手 → AI 看图 开启。",
                 "轻启 AI", MessageBoxButton.OK, MessageBoxImage.Information);
             return false;
         }
         if (!_aiVisionService.HasSavedKey)
         {
             var result = MessageBox.Show(
-                "尚未配置智谱 API Key。\n\n请先在 设置 → AI 助手 → 智谱视觉 填写 API Key 并保存。\n现在打开设置吗？",
+                "尚未配置 DeepSeek API Key。\n\n请先在 设置 → AI 助手 填写 DeepSeek API Key 并保存。\n现在打开设置吗？",
                 "轻启 AI", MessageBoxButton.YesNo, MessageBoxImage.Information);
             if (result == MessageBoxResult.Yes) ShowSettings();
             return false;
@@ -256,7 +256,7 @@ public partial class App : System.Windows.Application
         return true;
     }
 
-    /// <summary>用户点 OCR 结果窗「AI 看图」：确认后才把当前截图交给智谱 GLM-4.6V-Flash。</summary>
+    /// <summary>用户点 OCR 结果窗「AI 看图」：确认后才把当前截图交给 DeepSeek 视觉 deepseek-flash。</summary>
     private void OpenAiVisionWindow(Ocr.OcrScreenshotImage screenshot)
     {
         try
@@ -1357,9 +1357,11 @@ public partial class App : System.Windows.Application
                 });
             }
 
-            // 测试/验收入口：--ai-vision-shot 用合成报错截图渲染 AI 看图窗口（不调用智谱、不读取真实截图）
+            // 测试/验收入口：--ai-vision-shot 用合成报错截图渲染 AI 看图窗口（不调用网络、不读取真实截图）。
+            // 追加 --ai-vision-model-shot 时用当前已保存的 DeepSeek Key 真实请求一次 deepseek-flash（会消耗少量 token）。
             if (aiShotArgs.Any(a => a.Equals("--ai-vision-shot", StringComparison.OrdinalIgnoreCase)))
             {
+                var liveModelShot = aiShotArgs.Any(a => a.Equals("--ai-vision-model-shot", StringComparison.OrdinalIgnoreCase));
                 _ = Dispatcher.InvokeAsync(async () =>
                 {
                     try
@@ -1389,16 +1391,37 @@ public partial class App : System.Windows.Application
                         var prepared = VisionImageEncoder.Prepare(pixels, 800, 420);
                         var win = new AiVisionWindow(_aiVisionService, prepared);
                         win.Show();
-                        win.ShowMarkdownForTest(
-                            "## 报错含义\n\n截图显示的是 **数据库连接超时**：应用在 30 秒内没有连上 `10.0.0.12:5432`。\n\n" +
-                            "### 建议排查\n" +
-                            "1. 确认目标主机上的数据库服务正在运行；\n" +
-                            "2. 检查 5432 端口是否被防火墙放行；\n" +
-                            "3. 核对连接地址、端口、账号与超时配置。\n\n" +
-                            "> 这是用于 UI 验收的示例回复，不是真实模型输出。");
-                        await Task.Delay(800);
-                        CaptureSettingsPage(win, "qp_ai_vision_shot.png");
-                        _logger?.Information("ai-vision-shot saved; image={Meta}", win.ImageMetaText.Text);
+                        if (liveModelShot)
+                        {
+                            win.StatusText.Text = "正在请求 DeepSeek 视觉…";
+                            var response = await _aiVisionService.CompleteVisionAsync(
+                                prepared.JpegBytes, QuickPalette.AI.Prompts.VisionAiTask.Explain);
+                            if (response.Success)
+                            {
+                                win.ShowMarkdownForTest(response.Content);
+                            }
+                            else
+                            {
+                                win.StatusText.Text = response.ErrorMessage;
+                            }
+                            await Task.Delay(800);
+                            CaptureSettingsPage(win, "qp_ai_vision_model_shot.png");
+                            _logger?.Information("ai-vision-model-shot: success={Success} kind={Kind} status={Status} chars={Chars}",
+                                response.Success, response.ErrorKind, response.StatusCode, response.Content.Length);
+                        }
+                        else
+                        {
+                            win.ShowMarkdownForTest(
+                                "## 报错含义\n\n截图显示的是 **数据库连接超时**：应用在 30 秒内没有连上 `10.0.0.12:5432`。\n\n" +
+                                "### 建议排查\n" +
+                                "1. 确认目标主机上的数据库服务正在运行；\n" +
+                                "2. 检查 5432 端口是否被防火墙放行；\n" +
+                                "3. 核对连接地址、端口、账号与超时配置。\n\n" +
+                                "> 这是用于 UI 验收的示例回复，不是真实模型输出。");
+                            await Task.Delay(800);
+                            CaptureSettingsPage(win, "qp_ai_vision_shot.png");
+                            _logger?.Information("ai-vision-shot saved; image={Meta}", win.ImageMetaText.Text);
+                        }
                         win.Close();
                     }
                     catch (Exception ex)

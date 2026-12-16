@@ -7,23 +7,25 @@ using System.Text.Json;
 using QuickPalette.AI.Prompts;
 
 /// <summary>
-/// 智谱开放平台视觉模型（默认免费 GLM-4.6V-Flash）的最小客户端。
-/// 只发单图 + 文本的非流式 chat/completions 请求；不启用工具调用，不记录 API Key 或图片内容。
+/// DeepSeek 视觉（deepseek-flash，V4.1 Flash 原生多模态）的最小客户端。
+/// 标准 OpenAI 兼容 chat/completions：文本 + data:image/...;base64 图片块，非流式；
+/// 与文本 DeepSeek 共用 API Key、接口地址，但不启用工具调用。
+/// 日志/异常中不出现 API Key 或图片内容。
 /// </summary>
-public sealed class ZhipuVisionClient : IAiVisionClient, IDisposable
+public sealed class DeepSeekVisionClient : IAiVisionClient, IDisposable
 {
-    public const string DefaultBaseUrl = "https://open.bigmodel.cn/api/paas/v4";
-    public const string DefaultModel = "glm-4.6v-flash";
+    public const string DefaultBaseUrl = "https://api.deepseek.com";
+    public const string DefaultModel = "deepseek-flash";
     public const int DefaultTimeoutSeconds = 90;
     public const int MaxResponseChars = 262_144;
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
-    private readonly ZhipuVisionOptions _options;
+    private readonly DeepSeekVisionOptions _options;
     private readonly HttpClient _http;
     private readonly bool _ownsHttpClient;
 
-    public ZhipuVisionClient(ZhipuVisionOptions options, HttpClient? httpClient = null)
+    public DeepSeekVisionClient(DeepSeekVisionOptions options, HttpClient? httpClient = null)
     {
         _options = options ?? throw new ArgumentNullException(nameof(options));
         _http = httpClient ?? new HttpClient();
@@ -35,9 +37,9 @@ public sealed class ZhipuVisionClient : IAiVisionClient, IDisposable
     {
         if (request is null) throw new ArgumentNullException(nameof(request));
         if (string.IsNullOrWhiteSpace(_options.ApiKey))
-            return AiChatResponse.Fail(AiErrorKind.NotConfigured, "尚未配置智谱 API Key。");
+            return AiChatResponse.Fail(AiErrorKind.NotConfigured, "尚未配置 DeepSeek API Key。");
         if (string.IsNullOrWhiteSpace(_options.Model))
-            return AiChatResponse.Fail(AiErrorKind.InvalidConfiguration, "尚未配置智谱视觉模型名。");
+            return AiChatResponse.Fail(AiErrorKind.InvalidConfiguration, "尚未配置 DeepSeek 视觉模型名。");
         if (string.IsNullOrWhiteSpace(request.Model))
             return AiChatResponse.Fail(AiErrorKind.InvalidConfiguration, "模型名为空。");
         if (request.ImageBytes is null || request.ImageBytes.Length == 0)
@@ -46,6 +48,12 @@ public sealed class ZhipuVisionClient : IAiVisionClient, IDisposable
             return AiChatResponse.Fail(AiErrorKind.InvalidConfiguration, "截图图片超过 5MB 上限。");
         if (string.IsNullOrWhiteSpace(request.Prompt))
             return AiChatResponse.Fail(AiErrorKind.InvalidConfiguration, "视觉提示词为空。");
+
+        var mediaType = string.IsNullOrWhiteSpace(request.ImageMediaType)
+            ? "image/jpeg"
+            : request.ImageMediaType.Trim().ToLowerInvariant();
+        if (mediaType is not ("image/jpeg" or "image/png" or "image/gif" or "image/webp"))
+            return AiChatResponse.Fail(AiErrorKind.InvalidConfiguration, "不支持的图片格式。");
 
         Uri endpoint;
         try
@@ -72,12 +80,16 @@ public sealed class ZhipuVisionClient : IAiVisionClient, IDisposable
                         role = "user",
                         content = new object[]
                         {
+                            new { type = "text", text = request.Prompt },
                             new
                             {
                                 type = "image_url",
-                                image_url = new { url = Convert.ToBase64String(request.ImageBytes) }
-                            },
-                            new { type = "text", text = request.Prompt }
+                                image_url = new
+                                {
+                                    url = $"data:{mediaType};base64,{Convert.ToBase64String(request.ImageBytes)}",
+                                    detail = "high"
+                                }
+                            }
                         }
                     }
                 },
@@ -104,7 +116,7 @@ public sealed class ZhipuVisionClient : IAiVisionClient, IDisposable
             if (string.IsNullOrWhiteSpace(content))
             {
                 return AiChatResponse.Fail(AiErrorKind.InvalidResponse,
-                    "智谱视觉返回了空内容或无法识别的响应格式。", status);
+                    "DeepSeek 视觉返回了空内容或无法识别的响应格式。", status);
             }
             return AiChatResponse.Ok(content.Trim());
         }
@@ -114,7 +126,7 @@ public sealed class ZhipuVisionClient : IAiVisionClient, IDisposable
         }
         catch (OperationCanceledException)
         {
-            return AiChatResponse.Fail(AiErrorKind.Timeout, "智谱视觉响应超时，请稍后重试。");
+            return AiChatResponse.Fail(AiErrorKind.Timeout, "DeepSeek 视觉响应超时，请稍后重试。");
         }
         catch (HttpRequestException ex)
         {
@@ -122,7 +134,7 @@ public sealed class ZhipuVisionClient : IAiVisionClient, IDisposable
         }
         catch (JsonException)
         {
-            return AiChatResponse.Fail(AiErrorKind.InvalidResponse, "智谱视觉返回的不是有效的 JSON。");
+            return AiChatResponse.Fail(AiErrorKind.InvalidResponse, "DeepSeek 视觉返回的不是有效的 JSON。");
         }
         catch (InvalidDataException ex)
         {
@@ -145,7 +157,7 @@ public sealed class ZhipuVisionClient : IAiVisionClient, IDisposable
             !string.IsNullOrEmpty(baseUri.Query) ||
             !string.IsNullOrEmpty(baseUri.Fragment))
         {
-            throw new ArgumentException("接口地址必须是有效的 https 地址（可填 https://open.bigmodel.cn/api/paas/v4）。");
+            throw new ArgumentException("接口地址必须是有效的 https 地址（可填 https://api.deepseek.com）。");
         }
 
         var path = baseUri.AbsolutePath.TrimEnd('/');
@@ -166,7 +178,7 @@ public sealed class ZhipuVisionClient : IAiVisionClient, IDisposable
             var n = await reader.ReadAsync(buffer.AsMemory(0, buffer.Length), ct).ConfigureAwait(false);
             if (n <= 0) break;
             if (sb.Length + n > maxChars)
-                throw new InvalidDataException("智谱视觉响应体过大，已中止读取。");
+                throw new InvalidDataException("DeepSeek 视觉响应体过大，已中止读取。");
             sb.Append(buffer, 0, n);
         }
         return sb.ToString();
@@ -174,76 +186,46 @@ public sealed class ZhipuVisionClient : IAiVisionClient, IDisposable
 
     private static AiChatResponse MapHttpError(System.Net.HttpStatusCode statusCode, int status, string body)
     {
-        var (providerCode, detail) = TryGetProviderError(body);
-        var suffix = string.IsNullOrWhiteSpace(detail) ? string.Empty : " 服务端说明：" + detail;
-        // 智谱的 1305 是平台级服务过载，HTTP 状态码可能同样是 429；
-        // 不能简单把 429 都当作用户/免费额度限流，否则会把平台侧故障误报给用户。
-        var isPlatformOverload = string.Equals(providerCode, "1305", StringComparison.OrdinalIgnoreCase) ||
-                                 (status == 429 && IsOverloadMessage(detail));
-        if (isPlatformOverload)
-        {
-            return AiChatResponse.Fail(AiErrorKind.ServerError,
-                "智谱视觉模型当前访问量过大（智谱平台过载，不是你的账户限流），请稍后重试。" + suffix, status);
-        }
-        if (status == 429)
-        {
-            return AiChatResponse.Fail(AiErrorKind.RateLimited,
-                "智谱视觉触发了账户速率限制，请降低调用频率或稍后重试。" + suffix, status);
-        }
-
+        var detail = TryGetErrorMessage(body);
+        var suffix = string.IsNullOrWhiteSpace(detail) ? string.Empty : "：" + detail;
         return status switch
         {
             401 or 403 => AiChatResponse.Fail(AiErrorKind.Unauthorized,
-                "智谱 API Key 无效或没有权限，请检查 设置 → AI 助手 → 智谱视觉。" + suffix, status),
+                "DeepSeek API Key 无效或没有权限，请检查 设置 → AI 助手。" + suffix, status),
+            402 => AiChatResponse.Fail(AiErrorKind.QuotaExceeded,
+                "DeepSeek 账户余额不足，请充值后重试。" + suffix, status),
+            429 => AiChatResponse.Fail(AiErrorKind.RateLimited,
+                "DeepSeek 请求过于频繁（限流），请稍后重试。" + suffix, status),
             400 or 422 => AiChatResponse.Fail(AiErrorKind.BadRequest,
-                "智谱视觉拒绝了请求，请检查模型名或图片。" + suffix, status),
+                "DeepSeek 视觉拒绝了请求，请检查模型名或图片。" + suffix, status),
             >= 500 => AiChatResponse.Fail(AiErrorKind.ServerError,
-                $"智谱视觉服务暂时不可用（HTTP {status}），请稍后重试。" + suffix, status),
+                $"DeepSeek 视觉服务暂时不可用（HTTP {status}），请稍后重试。" + suffix, status),
             _ => AiChatResponse.Fail(AiErrorKind.Unknown,
-                $"智谱视觉请求失败（HTTP {status}）。" + suffix, status)
+                $"DeepSeek 视觉请求失败（HTTP {status}）。" + suffix, status)
         };
     }
 
-    private static bool IsOverloadMessage(string detail)
-        => detail.Contains("访问量过大", StringComparison.Ordinal) ||
-           detail.Contains("访问压力", StringComparison.Ordinal) ||
-           detail.Contains("服务过载", StringComparison.Ordinal) ||
-           detail.Contains("平台过载", StringComparison.Ordinal);
-
-    private static (string Code, string Message) TryGetProviderError(string body)
+    private static string TryGetErrorMessage(string body)
     {
-        if (string.IsNullOrWhiteSpace(body)) return (string.Empty, string.Empty);
+        if (string.IsNullOrWhiteSpace(body)) return string.Empty;
         try
         {
             using var doc = JsonDocument.Parse(body);
             if (doc.RootElement.ValueKind == JsonValueKind.Object &&
                 doc.RootElement.TryGetProperty("error", out var error) &&
-                error.ValueKind == JsonValueKind.Object)
+                error.ValueKind == JsonValueKind.Object &&
+                error.TryGetProperty("message", out var message) &&
+                message.ValueKind == JsonValueKind.String)
             {
-                var code = string.Empty;
-                if (error.TryGetProperty("code", out var codeElement))
-                {
-                    code = codeElement.ValueKind switch
-                    {
-                        JsonValueKind.String => codeElement.GetString() ?? string.Empty,
-                        JsonValueKind.Number => codeElement.GetRawText(),
-                        _ => string.Empty
-                    };
-                }
-                if (error.TryGetProperty("message", out var message) &&
-                    message.ValueKind == JsonValueKind.String)
-                {
-                    var text = (message.GetString() ?? string.Empty).Replace('\r', ' ').Replace('\n', ' ').Trim();
-                    return (code, text.Length <= 300 ? text : text[..300] + "…");
-                }
-                return (code, string.Empty);
+                var text = (message.GetString() ?? string.Empty).Replace('\r', ' ').Replace('\n', ' ').Trim();
+                return text.Length <= 300 ? text : text[..300] + "…";
             }
         }
         catch (JsonException)
         {
             // 非 JSON 错误体不回显，避免把 HTML 页面塞进界面
         }
-        return (string.Empty, string.Empty);
+        return string.Empty;
     }
 
     private static string? ExtractContent(string body)
@@ -271,14 +253,14 @@ public sealed class ZhipuVisionClient : IAiVisionClient, IDisposable
     }
 }
 
-/// <summary>智谱视觉客户端配置；Key 只来自 DPAPI 密钥存储，不进入日志/设置 JSON。</summary>
-public sealed record ZhipuVisionOptions(
+/// <summary>DeepSeek 视觉客户端配置；Key 复用文本 AI 的 DPAPI 密钥存储，不进日志/设置 JSON。</summary>
+public sealed record DeepSeekVisionOptions(
     string ApiKey,
-    string Model = ZhipuVisionClient.DefaultModel,
-    string BaseUrl = ZhipuVisionClient.DefaultBaseUrl,
+    string Model = DeepSeekVisionClient.DefaultModel,
+    string BaseUrl = DeepSeekVisionClient.DefaultBaseUrl,
     TimeSpan? Timeout = null)
 {
     public TimeSpan EffectiveTimeout => Timeout is { } timeout && timeout > TimeSpan.Zero
         ? timeout
-        : TimeSpan.FromSeconds(ZhipuVisionClient.DefaultTimeoutSeconds);
+        : TimeSpan.FromSeconds(DeepSeekVisionClient.DefaultTimeoutSeconds);
 }

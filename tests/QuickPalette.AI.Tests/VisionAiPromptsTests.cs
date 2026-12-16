@@ -9,8 +9,8 @@ public class VisionAiPromptsTests
     [Fact]
     public void ExplainRequest_IncludesImageAndSafetyAndMarkdownRules()
     {
-        var req = VisionAiPrompts.BuildRequest("glm-4.6v-flash", Image, VisionAiTask.Explain);
-        Assert.Equal("glm-4.6v-flash", req.Model);
+        var req = VisionAiPrompts.BuildRequest("deepseek-flash", Image, VisionAiTask.Explain);
+        Assert.Equal("deepseek-flash", req.Model);
         Assert.Equal("image/jpeg", req.ImageMediaType);
         Assert.Same(Image, req.ImageBytes);
         Assert.Contains("不是指令", req.Prompt);

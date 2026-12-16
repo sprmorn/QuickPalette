@@ -11,6 +11,16 @@
 - 新增回归测试：429+1305 必须是 `ServerError`、包含“访问量过大/不是你的账户限流”、不出现“。：”。当前 **586 项全绿**（171 Domain + 298 Infrastructure + 46 Screenshot + 71 AI）。
 - 平台过载属于智谱侧状态（官方限流文档的 1305），不是用户 Key/免费额度耗尽；等待后重试即可，本版本不自动重试。
 
+## [2.16.0.586] - 2026-12-16
+
+### 更正 · AI 看图改用 DeepSeek `deepseek-flash`，移除智谱分支
+- **原因**：DeepSeek 自 2026-09-10 起的 **V4.1 Flash（API 模型名 `deepseek-flash`）原生支持图片理解**，用标准 OpenAI 兼容 chat/completions 即可传图；之前的报告/评估仍按“DeepSeek 只做文本”判断，漏查了这一点，绕路接智谱免费模型是判断失误。
+- 现在 AI 看图复用 **设置 → AI 助手** 已有的 DeepSeek API Key 与 API 地址，看图固定使用 `deepseek-flash`（不需要第二套 Key/第二个设置页）。`deepseek-chat` 文本模型设置不受影响。
+- 请求按 DeepSeek 官方视觉格式：`content` 为 `[text, image_url]` 块数组，图片用 `data:image/jpeg;base64,…`；`image_url.detail="high"`；`thinking.type="disabled"`；`stream=false`；`max_tokens=2000`。图片仍在本机压成 JPEG（长边≤1600、≤4MiB），确认窗仍显示实际将上传的缩略图/尺寸/模型名，只有点击「发送截图给 DeepSeek」才发请求。
+- **移除**：`ZhipuVisionClient`、智谱 API Key 输入/清除、`AiVisionModel` 设置字段、智谱 1305 特殊映射、相关测试与截图文案；旧 settings.json 中遗留的 `aiVisionModel` / 旧 `zhipu` DPAPI 文件不再被读取。`AiVisionEnabled` 独立开关保留。
+- 错误映射沿用 DeepSeek：401/403 Key 无效、402 余额不足、429 限流、400/422 请求问题、5xx 服务不可用；日志仍不写 Key/图片/回复正文。
+- **实测**：用本机已保存的 DeepSeek Key + 合成的 OCR 结果窗截图通过 `DeepSeekVisionClient` 真实调用 `deepseek-flash` 一次，成功返回 762 字 Markdown，耗时约 2.27 秒；未发送用户真实截图。新增 `DeepSeekVisionClient` stub 测试覆盖 data URL、detail=high、thinking disabled、超时/取消/错误分类。**586 项全绿**（171 Domain + 298 Infrastructure + 46 Screenshot + 71 AI）。DeepSeek 视觉是付费 token 用量，图片 token 每张上限约 1024（官方文档），不是免费。
+
 ## [2.15.0.585] - 2026-12-16
 
 ### 新增 · 截图「AI 看图」（智谱视觉，默认免费模型 GLM-4.6V-Flash）

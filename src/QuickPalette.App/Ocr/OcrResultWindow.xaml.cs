@@ -28,7 +28,7 @@ public partial class OcrResultWindow : Window
     /// <summary>用户点击「AI 解读」：把当前 OCR 文本交给 App 层打开 AI 窗口。</summary>
     public event Action<string>? AiRequested;
 
-    /// <summary>用户点击「AI 看图」：把当前截图交给 App 层打开智谱视觉确认窗。</summary>
+    /// <summary>用户点击「AI 看图」：把当前截图交给 App 层打开 DeepSeek 视觉确认窗。</summary>
     public event Action<OcrScreenshotImage>? AiVisionRequested;
 
     public OcrResultWindow(bool aiAvailable = false, bool visionAvailable = false)
