@@ -11,6 +11,8 @@ using QuickPalette.Ocr;
 /// </summary>
 public sealed class ScreenshotOcrService
 {
+    public const int SmallImageUpscaleThreshold = 480;
+
     private readonly Serilog.ILogger _logger;
     private readonly WindowsOcrEngine _windows = new();
     private readonly PaddleOcrEngine _paddle = new();
@@ -23,6 +25,10 @@ public sealed class ScreenshotOcrService
 
     public WindowsOcrEngine WindowsEngine => _windows;
     public PaddleOcrEngine PaddleEngine => _paddle;
+
+    /// <summary>识别前小图放大倍率；翻译层必须用它把 OCR 行框还原回原截图像素坐标。</summary>
+    public static int GetUpscaleFactor(int width, int height)
+        => width < SmallImageUpscaleThreshold && height < SmallImageUpscaleThreshold ? 2 : 1;
 
     /// <summary>GDI 捕获区域 → BGRA 字节 + 宽高</summary>
     public static (byte[] Bgra, int Width, int Height) CaptureRegion(Rectangle region)
@@ -65,7 +71,7 @@ public sealed class ScreenshotOcrService
     private async Task<OcrTextResult> RecognizeCoreAsync(byte[] bgra, int w, int h, string engineMode, CancellationToken ct)
     {
         // 小字放大 2x（Text-Grab 经验：提升小字号识别率）
-        if (w < 480 && h < 480)
+        if (GetUpscaleFactor(w, h) > 1)
         {
             (bgra, w, h) = Upscale2x(bgra, w, h);
         }

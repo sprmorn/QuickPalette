@@ -51,6 +51,17 @@ public partial class OverlayWindow : Window
 
     private AnnotationDocument _doc;
 
+    // AI 截图翻译状态：译文块坐标为窗口 DIP；_translationShowOriginal=true 时隐藏覆盖层显示原文。
+    private IReadOnlyList<ScreenshotTranslatedBlock> _translationBlocks = Array.Empty<ScreenshotTranslatedBlock>();
+    private bool _translationShowOriginal;
+    private bool _translating;
+    private CancellationTokenSource? _translationCts;
+    private int _translationGeneration;
+    private string _translationMessage = string.Empty;
+
+    /// <summary>App 层注入的翻译管线（OCR + 文本 AI）；为空时只显示提示，不调用模型。</summary>
+    public ScreenshotTranslationHandler? TranslationHandler { get; set; }
+
     // 选区状态
     private bool _hasSelection;
     private Rect _selection;
@@ -380,6 +391,12 @@ public partial class OverlayWindow : Window
                 OcrRequested?.Invoke(GetSelectionPixelBounds());
             }
         };
+        Toolbar.TranslateRequested += () => _ = RequestTranslationAsync();
+        Toolbar.CancelTranslationRequested += CancelTranslation;
+        Toolbar.ToggleTranslationRequested += ToggleTranslation;
+        Toolbar.CopyTranslationRequested += CopyAllTranslation;
+        Toolbar.CopySourceTextRequested += CopyAllSourceText;
+        Toolbar.ClearTranslationRequested += ClearTranslation;
         Toolbar.QrRequested += () =>
         {
             if (_hasSelection)
@@ -445,6 +462,16 @@ public partial class OverlayWindow : Window
         }
 
         var canvas = new Canvas { Width = dipWidth, Height = dipHeight, ClipToBounds = true };
+        if (_translationBlocks.Count > 0 && !_translationShowOriginal)
+        {
+            foreach (var block in _translationBlocks)
+            {
+                var element = BuildTranslationElement(block, interactive: false);
+                if (element == null) continue;
+                ShiftForExport(element);
+                canvas.Children.Add(element);
+            }
+        }
         foreach (var annotation in _doc.Annotations)
         {
             var element = BuildElement(annotation);
@@ -548,6 +575,294 @@ public partial class OverlayWindow : Window
         emit(RenderComposite());
         Exit();
     }
+
+    #endregion
+
+    #region AI 截图翻译
+
+    private byte[]? CaptureTranslationPixels(out int width, out int height, out double originX, out double originY)
+    {
+        width = height = 0;
+        originX = _selection.X;
+        originY = _selection.Y;
+        var crop = CropBase(_selection);
+        if (crop == null) return null;
+
+        BitmapSource source = crop;
+        if (crop.Format != PixelFormats.Bgra32)
+        {
+            var converted = new FormatConvertedBitmap(crop, PixelFormats.Bgra32, null, 0);
+            converted.Freeze();
+            source = converted;
+        }
+
+        width = source.PixelWidth;
+        height = source.PixelHeight;
+        var px = Math.Max(0, (int)Math.Round((_selection.X - _imageDisplayRect.X) * _imageScale));
+        var py = Math.Max(0, (int)Math.Round((_selection.Y - _imageDisplayRect.Y) * _imageScale));
+        originX = _imageDisplayRect.X + px / _imageScale;
+        originY = _imageDisplayRect.Y + py / _imageScale;
+        var stride = checked(width * 4);
+        var pixels = new byte[checked(stride * height)];
+        source.CopyPixels(pixels, stride, 0);
+        return pixels;
+    }
+
+    private async Task RequestTranslationAsync()
+    {
+        if (!_hasSelection || _translating) return;
+        if (TranslationHandler == null)
+        {
+            Toolbar.SetTranslationMessage("AI 翻译服务尚未初始化，请重启轻启后再试。");
+            PositionToolbarSafely();
+            return;
+        }
+
+        if (TextInput.Visibility == Visibility.Visible) CommitText();
+
+        byte[]? pixels = CaptureTranslationPixels(out var width, out var height, out var originX, out var originY);
+        if (pixels == null)
+        {
+            Toolbar.SetTranslationMessage("当前选区截图为空，无法翻译。");
+            PositionToolbarSafely();
+            return;
+        }
+
+        var generation = ++_translationGeneration;
+        var cts = new CancellationTokenSource();
+        _translationCts = cts;
+        _translating = true;
+        _translationBlocks = Array.Empty<ScreenshotTranslatedBlock>();
+        _translationShowOriginal = false;
+        _translationMessage = string.Empty;
+        SyncTranslationCanvas();
+        Toolbar.SetTranslationBusy("正在识别文字…");
+        PositionToolbarSafely();
+
+        var progress = new Progress<string>(message =>
+        {
+            if (generation == _translationGeneration && _translating)
+            {
+                Toolbar.SetTranslationBusy(message);
+                PositionToolbarSafely();
+            }
+        });
+
+        try
+        {
+            var outcome = await TranslationHandler(pixels, width, height, progress, cts.Token);
+            if (generation != _translationGeneration) return;
+            if (!outcome.Success)
+            {
+                _translating = false;
+                _translationMessage = outcome.Message;
+                SyncTranslationCanvas();
+                Toolbar.SetTranslationMessage(outcome.Message);
+                PositionToolbarSafely();
+                return;
+            }
+
+            var dipBlocks = outcome.Blocks
+                .Select(b => b with
+                {
+                    X = originX + b.X / _imageScale,
+                    Y = originY + b.Y / _imageScale,
+                    Width = b.Width / _imageScale,
+                    Height = b.Height / _imageScale
+                })
+                .Where(b => b.Width > 0 && b.Height > 0 && !string.IsNullOrWhiteSpace(b.TranslationText))
+                .ToList();
+            _translationBlocks = dipBlocks;
+            _translationShowOriginal = false;
+            _translationMessage = outcome.Message;
+            _translating = false;
+            SyncTranslationCanvas();
+            Toolbar.SetTranslationResult(outcome.Message, dipBlocks.Count, false);
+            SetTool("Select");
+            PositionToolbarSafely();
+        }
+        catch (OperationCanceledException)
+        {
+            if (generation == _translationGeneration)
+            {
+                _translating = false;
+                Toolbar.SetTranslationMessage("已取消翻译。");
+                PositionToolbarSafely();
+            }
+        }
+        catch (Exception ex)
+        {
+            if (generation == _translationGeneration)
+            {
+                _translating = false;
+                _logger.Warning(ex, "Screenshot translation UI failed");
+                Toolbar.SetTranslationMessage("翻译失败：" + ex.Message);
+                PositionToolbarSafely();
+            }
+        }
+        finally
+        {
+            if (ReferenceEquals(_translationCts, cts))
+            {
+                _translationCts = null;
+                _translating = false;
+            }
+            cts.Dispose();
+        }
+    }
+
+    private void CancelTranslation()
+    {
+        if (!_translating) return;
+        _translationCts?.Cancel();
+    }
+
+    private void ToggleTranslation()
+    {
+        if (_translationBlocks.Count == 0) return;
+        _translationShowOriginal = !_translationShowOriginal;
+        SyncTranslationCanvas();
+        Toolbar.SetTranslationResult(_translationMessage, _translationBlocks.Count, _translationShowOriginal);
+        PositionToolbarSafely();
+    }
+
+    private void ClearTranslation()
+    {
+        _translationGeneration++;
+        _translationCts?.Cancel();
+        _translating = false;
+        _translationBlocks = Array.Empty<ScreenshotTranslatedBlock>();
+        _translationShowOriginal = false;
+        _translationMessage = string.Empty;
+        SyncTranslationCanvas();
+        Toolbar.HideTranslationPanel();
+        PositionToolbarSafely();
+    }
+
+    private void ResetTranslationState()
+    {
+        _translationGeneration++;
+        _translationCts?.Cancel();
+        _translating = false;
+        _translationBlocks = Array.Empty<ScreenshotTranslatedBlock>();
+        _translationShowOriginal = false;
+        _translationMessage = string.Empty;
+        TranslationCanvas.Children.Clear();
+        TranslationCanvas.Visibility = Visibility.Collapsed;
+        Toolbar.HideTranslationPanel();
+    }
+
+    private void CopyAllTranslation() => CopyTranslationText(
+        string.Join("\n\n", _translationBlocks.Select(b => b.TranslationText)), "已复制全部译文");
+
+    private void CopyAllSourceText() => CopyTranslationText(
+        string.Join("\n\n", _translationBlocks.Select(b => b.SourceText)), "已复制原文");
+
+    private void CopyTranslationText(string text, string message)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return;
+        try
+        {
+            Clipboard.SetText(text);
+            Toolbar.SetTranslationResult(message, _translationBlocks.Count, _translationShowOriginal);
+            PositionToolbarSafely();
+        }
+        catch (Exception ex)
+        {
+            _logger.Warning(ex, "Copy translated text failed");
+        }
+    }
+
+    private void TranslationBlock_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (_tool != "Select" || sender is not FrameworkElement { Tag: ScreenshotTranslatedBlock block }) return;
+        CopyTranslationText(block.TranslationText, "已复制本段译文");
+        e.Handled = true;
+    }
+
+    private void SyncTranslationCanvas()
+    {
+        TranslationCanvas.Children.Clear();
+        if (_translationBlocks.Count == 0 || _translationShowOriginal)
+        {
+            TranslationCanvas.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        if (_hasSelection)
+        {
+            TranslationCanvas.Width = Width;
+            TranslationCanvas.Height = Height;
+            TranslationCanvas.Clip = new RectangleGeometry(_selection);
+        }
+        foreach (var block in _translationBlocks)
+        {
+            var element = BuildTranslationElement(block, interactive: true);
+            if (element != null) TranslationCanvas.Children.Add(element);
+        }
+        TranslationCanvas.Visibility = Visibility.Visible;
+    }
+
+    private UIElement? BuildTranslationElement(ScreenshotTranslatedBlock block, bool interactive)
+    {
+        var translation = (block.TranslationText ?? string.Empty).Trim();
+        if (translation.Length == 0) return null;
+
+        var width = Math.Max(12, block.Width + 4);
+        var height = Math.Max(10, block.Height + 2);
+        const double padX = 3;
+        const double padY = 1;
+        var text = new TextBlock
+        {
+            Text = translation,
+            Foreground = Brushes.White,
+            FontFamily = new FontFamily("Microsoft YaHei UI"),
+            FontWeight = FontWeights.Medium,
+            TextWrapping = TextWrapping.Wrap,
+            TextAlignment = TextAlignment.Left,
+            Width = Math.Max(4, width - padX * 2),
+            IsHitTestVisible = false
+        };
+
+        var fontSize = Math.Clamp(height * 0.58, 9, 40);
+        while (fontSize > 8)
+        {
+            text.FontSize = fontSize;
+            text.Measure(new Size(text.Width, double.PositiveInfinity));
+            if (text.DesiredSize.Height + padY * 2 <= Math.Max(height, fontSize * 1.35)) break;
+            fontSize -= 0.5;
+        }
+        text.FontSize = fontSize;
+
+        var border = new Border
+        {
+            Background = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0xFF, 0x1F, 0x29, 0x37)),
+            CornerRadius = new CornerRadius(3),
+            Padding = new Thickness(padX, padY, padX, padY),
+            Child = text,
+            Width = width,
+            MinHeight = height,
+            SnapsToDevicePixels = true
+        };
+        if (interactive)
+        {
+            border.Tag = block;
+            border.ToolTip = "点击复制本段译文\n\n原文：" + block.SourceText;
+            border.MouseLeftButtonDown += TranslationBlock_MouseLeftButtonDown;
+        }
+        Canvas.SetLeft(border, Math.Max(0, block.X - 2));
+        Canvas.SetTop(border, Math.Max(0, block.Y - 1));
+        return border;
+    }
+
+    private void PositionToolbarSafely()
+    {
+        if (_hasSelection && !_longCaptureMask) PositionToolbar();
+    }
+
+    internal Task TriggerTranslationForTestAsync() => RequestTranslationAsync();
+    internal int TranslationBlockCount => _translationBlocks.Count;
+    internal BitmapSource RenderCompositeForTest() => RenderComposite();
 
     #endregion
 
@@ -843,6 +1158,7 @@ public partial class OverlayWindow : Window
             return;
         }
 
+        ResetTranslationState();
         _hasSelection = true;
         SmartRect.Visibility = Visibility.Collapsed;
 
@@ -851,6 +1167,9 @@ public partial class OverlayWindow : Window
         AnnotationCanvas.Height = Height;
         AnnotationCanvas.Clip = new RectangleGeometry(_selection);
         AnnotationCanvas.Visibility = Visibility.Visible;
+        TranslationCanvas.Width = Width;
+        TranslationCanvas.Height = Height;
+        TranslationCanvas.Clip = new RectangleGeometry(_selection);
         SyncCanvas();
         RefreshHistoryState();
 
@@ -886,6 +1205,7 @@ public partial class OverlayWindow : Window
 
         HoleRect.Rect = rect;
         AnnotationCanvas.Clip = new RectangleGeometry(rect);
+        TranslationCanvas.Clip = new RectangleGeometry(rect);
 
         SizeBadge.Visibility = _hasSelection ? Visibility.Visible : Visibility.Collapsed;
         SizeText.Text = string.Create(CultureInfo.InvariantCulture,
@@ -1581,6 +1901,7 @@ public partial class OverlayWindow : Window
     {
         try
         {
+            ResetTranslationState();
             ClearFrameOnHide(); // 清残留合成帧：否则下次唤起闪现本次截图画面
             Hide();
             Exited?.Invoke();
@@ -1603,6 +1924,7 @@ public partial class OverlayWindow : Window
         SizeBadge.Visibility = Visibility.Collapsed;
         TextInput.Visibility = Visibility.Collapsed;
         AnnotationCanvas.Visibility = Visibility.Collapsed;
+        TranslationCanvas.Visibility = Visibility.Collapsed;
         PickerBadge.Visibility = Visibility.Collapsed;
         PickerCursor.Visibility = Visibility.Collapsed;
         foreach (var handle in _handles)
@@ -1642,6 +1964,9 @@ public partial class OverlayWindow : Window
         {
             SizeBadge.Visibility = Visibility.Visible;
             AnnotationCanvas.Visibility = Visibility.Visible;
+            TranslationCanvas.Visibility = _translationBlocks.Count > 0 && !_translationShowOriginal
+                ? Visibility.Visible
+                : Visibility.Collapsed;
             Toolbar.Visibility = Visibility.Visible;
             UpdateHandles();
         }
@@ -1679,6 +2004,7 @@ public partial class OverlayWindow : Window
         _drawing = null;
         _doc = new AnnotationDocument((float)Width, (float)Height);
         _stack.Clear();
+        ResetTranslationState();
         RefreshHistoryState();
         AnnotationCanvas.Children.Clear();
         AnnotationCanvas.Visibility = Visibility.Collapsed;

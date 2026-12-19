@@ -47,6 +47,11 @@
                        Visibility="Collapsed"
                        IsHitTestVisible="False" />
 
+            <!-- AI 译文覆盖层：在底图之上、手工标注之下；点击译文块可复制（仅选择工具） -->
+            <Canvas x:Name="TranslationCanvas"
+                    Visibility="Collapsed"
+                    IsHitTestVisible="True" />
+
             <!-- 标注画布（铺满窗口，按选区几何裁剪；不能开 ClipToBounds——
                  Canvas 无显式宽高时布局尺寸为 0，会把所有标注裁掉） -->
             <Canvas x:Name="AnnotationCanvas"

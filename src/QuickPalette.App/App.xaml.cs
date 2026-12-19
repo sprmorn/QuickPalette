@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using QuickPalette.App.Screenshot;
 using QuickPalette.App.Services;
 using QuickPalette.Application.Events;
 using QuickPalette.Domain.Contracts;
@@ -635,6 +636,8 @@ public partial class App : System.Windows.Application
             _ocrService = new ScreenshotOcrService(_logger);
             _screenshotService.OcrRequested += region => _ = RunOcrAsync(region);
             _screenshotService.QrRequested += region => RunQr(region);
+            _screenshotService.TranslationHandler =
+                new ScreenshotTranslationService(_ocrService, _aiChatService!, _logger).TranslateAsync;
 
             // 12b-4. 文件对话框跳转（Ctrl+G，Pane 式）
             ApplyFolderJumpHotkey(settings.FolderJumpEnabled);
@@ -1357,6 +1360,60 @@ public partial class App : System.Windows.Application
                 });
             }
 
+            // 测试/验收入口：--screenshot-translation-shot 用合成英文报错截图跑完整个截图翻译流程
+            // （真实 OCR + 已保存 DeepSeek Key 的文本翻译；不读取真实屏幕）。
+            if (aiShotArgs.Any(a => a.Equals("--screenshot-translation-shot", StringComparison.OrdinalIgnoreCase)))
+            {
+                _ = Dispatcher.InvokeAsync(async () =>
+                {
+                    OverlayWindow? overlay = null;
+                    try
+                    {
+                        await Task.Delay(1200);
+                        if (_logger == null || _screenshotService == null)
+                            throw new InvalidOperationException("Screenshot service not initialized");
+                        var monitors = QuickPalette.Screenshot.Capture.ScreenCaptureService.GetMonitors();
+                        if (monitors.Count == 0) throw new InvalidOperationException("No monitor");
+                        overlay = new OverlayWindow(_logger)
+                        {
+                            TranslationHandler = _screenshotService.TranslationHandler
+                        };
+                        var config = new OverlayWindow.OverlayConfig(
+                            SmartSelectEnabled: false,
+                            DefaultTool: QuickPalette.Screenshot.Model.AnnotationKind.Rectangle,
+                            DefaultColor: QuickPalette.Screenshot.Model.RgbaColor.Default,
+                            DefaultWidth: 3,
+                            MosaicGranularity: 12,
+                            ColorFormat: QuickPalette.Screenshot.Model.ColorFormatKind.Hex);
+                        overlay.PrepareExternal(CreateTranslationSampleImage(), monitors[0], config);
+                        overlay.Show();
+                        await Task.Delay(900);
+                        await overlay.TriggerTranslationForTestAsync();
+                        await Task.Delay(700);
+                        CaptureSettingsPage(overlay, "qp_screenshot_translation_shot.png");
+                        using (var fs = new FileStream(Path.Combine(Path.GetTempPath(),
+                                   "qp_screenshot_translation_composite.png"), FileMode.Create))
+                        {
+                            var encoder = new PngBitmapEncoder();
+                            encoder.Frames.Add(BitmapFrame.Create(overlay.RenderCompositeForTest()));
+                            encoder.Save(fs);
+                        }
+                        _logger.Information("screenshot-translation-shot: blocks={Blocks}",
+                            overlay.TranslationBlockCount);
+                        overlay.Close();
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger?.Warning(ex, "screenshot-translation-shot failed");
+                        try { overlay?.Close(); } catch { }
+                    }
+                    finally
+                    {
+                        Shutdown();
+                    }
+                });
+            }
+
             // 测试/验收入口：--ai-vision-shot 用合成报错截图渲染 AI 看图窗口（不调用网络、不读取真实截图）。
             // 追加 --ai-vision-model-shot 时用当前已保存的 DeepSeek Key 真实请求一次 deepseek-flash（会消耗少量 token）。
             if (aiShotArgs.Any(a => a.Equals("--ai-vision-shot", StringComparison.OrdinalIgnoreCase)))
@@ -1980,6 +2037,47 @@ public partial class App : System.Windows.Application
 
     /// <summary>设置页截图（--settings-shot 验证用）：WPF 树渲染 + 真屏合成双份
     /// ——RenderTargetBitmap 不含 DWM/accent 合成层，白漏必须用真屏对照才能看到（2.7.0）。</summary>
+    /// <summary>合成一张英文报错界面用于截图翻译验收；不读取真实屏幕。</summary>
+    private static BitmapSource CreateTranslationSampleImage()
+    {
+        const int width = 1200;
+        const int height = 660;
+        var visual = new DrawingVisual();
+        using (var dc = visual.RenderOpen())
+        {
+            var dark = new SolidColorBrush(Color.FromRgb(0x11, 0x18, 0x27));
+            var body = new SolidColorBrush(Color.FromRgb(0x33, 0x41, 0x55));
+            dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(0xF4, 0xF6, 0xFA)), null, new Rect(0, 0, width, height));
+            dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(0x20, 0x2A, 0x3A)), null, new Rect(0, 0, width, 80));
+            dc.DrawText(new FormattedText("Update failed", CultureInfo.GetCultureInfo("en-US"),
+                FlowDirection.LeftToRight, new Typeface("Segoe UI Semibold"), 30, Brushes.White, 1.0), new Point(40, 22));
+            dc.DrawText(new FormattedText("Unable to connect to the update server", CultureInfo.GetCultureInfo("en-US"),
+                FlowDirection.LeftToRight, new Typeface("Segoe UI Semibold"), 34, dark, 1.0), new Point(50, 110));
+            dc.DrawText(new FormattedText("We could not reach the server. Please check your network connection and try again.",
+                CultureInfo.GetCultureInfo("en-US"), FlowDirection.LeftToRight, new Typeface("Segoe UI"), 27, body, 1.0),
+                new Point(50, 178));
+            dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(0xE8, 0xED, 0xF5)), null, new Rect(50, 250, 1100, 170));
+            dc.DrawText(new FormattedText(
+                "Error code: 0x80072EFD\nThe remote server did not respond in time. Your settings have not been changed.",
+                CultureInfo.GetCultureInfo("en-US"), FlowDirection.LeftToRight, new Typeface("Segoe UI"), 25, body, 1.0),
+                new Point(72, 280));
+            dc.DrawRoundedRectangle(new SolidColorBrush(Color.FromRgb(0x25, 0x63, 0xEB)), null,
+                new Rect(50, 480, 190, 64), 8, 8);
+            dc.DrawText(new FormattedText("Retry", CultureInfo.GetCultureInfo("en-US"), FlowDirection.LeftToRight,
+                new Typeface("Segoe UI Semibold"), 28, Brushes.White, 1.0), new Point(108, 493));
+            dc.DrawRoundedRectangle(new SolidColorBrush(Color.FromRgb(0xDD, 0xE3, 0xEE)), null,
+                new Rect(260, 480, 190, 64), 8, 8);
+            dc.DrawText(new FormattedText("Cancel", CultureInfo.GetCultureInfo("en-US"), FlowDirection.LeftToRight,
+                new Typeface("Segoe UI Semibold"), 28, dark, 1.0), new Point(310, 493));
+            dc.DrawText(new FormattedText("Open folder", CultureInfo.GetCultureInfo("en-US"), FlowDirection.LeftToRight,
+                new Typeface("Segoe UI Semibold"), 26, dark, 1.0), new Point(500, 495));
+        }
+        var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(visual);
+        bitmap.Freeze();
+        return bitmap;
+    }
+
     private static void CaptureSettingsPage(Window win, string fileName)
     {
         var rtb = new System.Windows.Media.Imaging.RenderTargetBitmap(

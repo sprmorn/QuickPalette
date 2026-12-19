@@ -22,6 +22,12 @@ public partial class ScreenshotToolbar : UserControl
     public event Action? LongCaptureRequested;
     public event Action? RecordRequested;
     public event Action? OcrRequested;
+    public event Action? TranslateRequested;
+    public event Action? CancelTranslationRequested;
+    public event Action? ToggleTranslationRequested;
+    public event Action? CopyTranslationRequested;
+    public event Action? CopySourceTextRequested;
+    public event Action? ClearTranslationRequested;
     public event Action? QrRequested;
     public event Action? ExitRequested;
     public event Action<RgbaColor>? ColorSelected;
@@ -63,6 +69,7 @@ public partial class ScreenshotToolbar : UserControl
         LongButton.Content = ToolbarIcons.Create("long");
         RecordButton.Content = ToolbarIcons.Create("rec-camera");
         OcrButton.Content = ToolbarIcons.Create("ocr");
+        TranslateButton.Content = ToolbarIcons.Create("translate");
         QrButton.Content = ToolbarIcons.Create("qr");
         CopyButton.Content = ToolbarIcons.Create("copy");
         SaveButton.Content = ToolbarIcons.Create("save");
@@ -172,6 +179,55 @@ public partial class ScreenshotToolbar : UserControl
         RedoButton.IsEnabled = canRedo;
     }
 
+    public void SetTranslationBusy(string message)
+    {
+        TranslationPanel.Visibility = Visibility.Visible;
+        TranslationStatusText.Text = message;
+        TranslationStatusText.ToolTip = message;
+        TranslateButton.IsEnabled = false;
+        TranslationCancelButton.Visibility = Visibility.Visible;
+        CopyTranslationButton.Visibility = Visibility.Collapsed;
+        CopySourceTextButton.Visibility = Visibility.Collapsed;
+        ToggleTranslationButton.Visibility = Visibility.Collapsed;
+        TranslateAgainButton.Visibility = Visibility.Collapsed;
+        ClearTranslationButton.Visibility = Visibility.Collapsed;
+    }
+
+    public void SetTranslationResult(string message, int blockCount, bool showingOriginal)
+    {
+        TranslationPanel.Visibility = Visibility.Visible;
+        TranslationStatusText.Text = message;
+        TranslationStatusText.ToolTip = message;
+        TranslateButton.IsEnabled = true;
+        TranslationCancelButton.Visibility = Visibility.Collapsed;
+        CopyTranslationButton.Visibility = blockCount > 0 ? Visibility.Visible : Visibility.Collapsed;
+        CopySourceTextButton.Visibility = blockCount > 0 ? Visibility.Visible : Visibility.Collapsed;
+        ToggleTranslationButton.Visibility = blockCount > 0 ? Visibility.Visible : Visibility.Collapsed;
+        ToggleTranslationButton.Content = showingOriginal ? "显示译文" : "显示原文";
+        TranslateAgainButton.Visibility = Visibility.Visible;
+        ClearTranslationButton.Visibility = Visibility.Visible;
+    }
+
+    public void SetTranslationMessage(string message)
+    {
+        TranslationPanel.Visibility = Visibility.Visible;
+        TranslationStatusText.Text = message;
+        TranslationStatusText.ToolTip = message;
+        TranslateButton.IsEnabled = true;
+        TranslationCancelButton.Visibility = Visibility.Collapsed;
+        CopyTranslationButton.Visibility = Visibility.Collapsed;
+        CopySourceTextButton.Visibility = Visibility.Collapsed;
+        ToggleTranslationButton.Visibility = Visibility.Collapsed;
+        TranslateAgainButton.Visibility = Visibility.Visible;
+        ClearTranslationButton.Visibility = Visibility.Visible;
+    }
+
+    public void HideTranslationPanel()
+    {
+        TranslationPanel.Visibility = Visibility.Collapsed;
+        TranslateButton.IsEnabled = true;
+    }
+
     private void Tool_Checked(object sender, RoutedEventArgs e)
     {
         if (_loading) return;
@@ -271,6 +327,12 @@ public partial class ScreenshotToolbar : UserControl
     private void LongCapture_Click(object sender, RoutedEventArgs e) => LongCaptureRequested?.Invoke();
     private void Record_Click(object sender, RoutedEventArgs e) => RecordRequested?.Invoke();
     private void Ocr_Click(object sender, RoutedEventArgs e) => OcrRequested?.Invoke();
+    private void Translate_Click(object sender, RoutedEventArgs e) => TranslateRequested?.Invoke();
+    private void TranslationCancel_Click(object sender, RoutedEventArgs e) => CancelTranslationRequested?.Invoke();
+    private void ToggleTranslation_Click(object sender, RoutedEventArgs e) => ToggleTranslationRequested?.Invoke();
+    private void CopyTranslation_Click(object sender, RoutedEventArgs e) => CopyTranslationRequested?.Invoke();
+    private void CopySourceText_Click(object sender, RoutedEventArgs e) => CopySourceTextRequested?.Invoke();
+    private void ClearTranslation_Click(object sender, RoutedEventArgs e) => ClearTranslationRequested?.Invoke();
     private void Qr_Click(object sender, RoutedEventArgs e) => QrRequested?.Invoke();
     private void Exit_Click(object sender, RoutedEventArgs e) => ExitRequested?.Invoke();
 

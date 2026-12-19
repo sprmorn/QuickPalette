@@ -111,6 +111,14 @@ public sealed class AiChatService
             model => DocumentAiPrompts.BuildRequest(model, fileName, documentText, task, question),
             "Document", cancellationToken);
 
+    /// <summary>截图翻译：只把本机 OCR 分出来的文字块发送给当前文本模型，不上传图片。</summary>
+    public async Task<AiChatResponse> CompleteScreenshotTranslationAsync(
+        IReadOnlyList<ScreenshotTranslationInput> blocks,
+        CancellationToken cancellationToken = default)
+        => await CompletePreparedAsync(
+            model => ScreenshotTranslationPrompts.BuildRequest(model, blocks),
+            "ScreenshotTranslation", cancellationToken);
+
     private async Task<AiChatResponse> CompletePreparedAsync(
         Func<string, AiChatRequest> buildRequest,
         string operation,

@@ -32,6 +32,9 @@ public sealed class ScreenshotService : IDisposable
         _settings = settings ?? new Settings();
     }
 
+    /// <summary>App 层注入的 AI 截图翻译管线；为空时翻译按钮只提示未配置。</summary>
+    public ScreenshotTranslationHandler? TranslationHandler { get; set; }
+
     /// <summary>设置保存后热更新</summary>
     public void UpdateSettings(Settings settings) => _settings = settings ?? _settings;
 
@@ -54,6 +57,10 @@ public sealed class ScreenshotService : IDisposable
 
             var captures = ScreenCaptureService.CaptureAll();
             EnsureOverlays(monitors.Count);
+            foreach (var overlay in _overlays)
+            {
+                overlay.TranslationHandler = TranslationHandler;
+            }
 
             var config = BuildConfig();
 
@@ -105,6 +112,7 @@ public sealed class ScreenshotService : IDisposable
             overlay.RecordRequested += rect => OnRecordRequested(overlay, rect);
             overlay.OcrRequested += rect => OnOcrRequested(overlay, rect);
             overlay.QrRequested += rect => OnQrRequested(overlay, rect);
+            overlay.TranslationHandler = TranslationHandler;
             overlay.Exited += HideAll;
             _overlays.Add(overlay);
         }

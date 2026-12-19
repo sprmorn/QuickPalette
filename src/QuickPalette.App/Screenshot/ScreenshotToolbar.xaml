@@ -56,6 +56,35 @@
                 </Setter.Value>
             </Setter>
         </Style>
+
+        <Style x:Key="MiniTextButton" TargetType="Button">
+            <Setter Property="Height" Value="26"/>
+            <Setter Property="Margin" Value="2,0"/>
+            <Setter Property="Padding" Value="7,0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="Transparent" CornerRadius="5"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#33FFFFFF"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.35"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </UserControl.Resources>
 
     <Border Background="#F22B3446"
@@ -85,6 +114,7 @@
                 <Button x:Name="LongButton" Style="{StaticResource ActionButton}" ToolTip="长截图（选区滚动拼接）" Click="LongCapture_Click"/>
                 <Button x:Name="RecordButton" Style="{StaticResource ActionButton}" ToolTip="录屏（选区录制）" Click="Record_Click"/>
                 <Button x:Name="OcrButton" Style="{StaticResource ActionButton}" ToolTip="文字识别（O）" Click="Ocr_Click"/>
+                <Button x:Name="TranslateButton" Style="{StaticResource ActionButton}" ToolTip="翻译截图文字（AI，仅发送识别到的文字）" Click="Translate_Click"/>
                 <Button x:Name="QrButton" Style="{StaticResource ActionButton}" ToolTip="识别二维码" Click="Qr_Click"/>
                 <Button x:Name="CopyButton" Style="{StaticResource ActionButton}" ToolTip="复制（Ctrl+C）" Click="Copy_Click"/>
                 <Button x:Name="SaveButton" Style="{StaticResource ActionButton}" ToolTip="保存并复制（Ctrl+S）" Click="Save_Click"/>
@@ -118,6 +148,36 @@
                         VerticalAlignment="Center" ValueChanged="WidthSlider_Changed"/>
                 <TextBlock x:Name="WidthText" Text="3" Foreground="#CCFFFFFF" FontSize="11" VerticalAlignment="Center" Margin="6,0,0,0"/>
             </StackPanel>
+
+            <!-- 第三行：AI 截图翻译状态与操作；仅在翻译请求中/完成后显示 -->
+            <Border x:Name="TranslationPanel"
+                    Background="#33111827"
+                    CornerRadius="6"
+                    Padding="6,4"
+                    Margin="0,6,0,0"
+                    Visibility="Collapsed">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock x:Name="TranslationStatusText"
+                               Foreground="#FFE6EDF7"
+                               FontSize="11"
+                               VerticalAlignment="Center"
+                               MaxWidth="250"
+                               TextTrimming="CharacterEllipsis"
+                               Margin="2,0,6,0"/>
+                    <Button x:Name="TranslationCancelButton" Style="{StaticResource MiniTextButton}"
+                            Content="取消" Click="TranslationCancel_Click" Visibility="Collapsed"/>
+                    <Button x:Name="CopyTranslationButton" Style="{StaticResource MiniTextButton}"
+                            Content="复制译文" Click="CopyTranslation_Click" Visibility="Collapsed"/>
+                    <Button x:Name="CopySourceTextButton" Style="{StaticResource MiniTextButton}"
+                            Content="复制原文" Click="CopySourceText_Click" Visibility="Collapsed"/>
+                    <Button x:Name="ToggleTranslationButton" Style="{StaticResource MiniTextButton}"
+                            Content="显示原文" Click="ToggleTranslation_Click" Visibility="Collapsed"/>
+                    <Button x:Name="TranslateAgainButton" Style="{StaticResource MiniTextButton}"
+                            Content="重新翻译" Click="Translate_Click" Visibility="Collapsed"/>
+                    <Button x:Name="ClearTranslationButton" Style="{StaticResource MiniTextButton}"
+                            Content="清除" Click="ClearTranslation_Click" Visibility="Collapsed"/>
+                </StackPanel>
+            </Border>
         </StackPanel>
     </Border>
 </UserControl>
