@@ -83,6 +83,9 @@ public class Settings
     /// <summary>AI 看图（DeepSeek 视觉，deepseek-flash）独立开关；需同时开启 AI 助手总开关并配置 DeepSeek Key。</summary>
     public bool AiVisionEnabled { get; set; }
 
+    /// <summary>用户自定义的 AI 快捷选项（名称 + 提示词）；可在所有 AI 任务下拉框中选择。</summary>
+    public List<AiCustomPrompt> AiCustomPrompts { get; set; } = new();
+
     // API Key 不在此处：由 DpapiSecretStore 以当前 Windows 用户 DPAPI 加密单独保存。
 
     /// <summary>

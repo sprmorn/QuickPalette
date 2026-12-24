@@ -47,6 +47,9 @@ public sealed class PaletteHostActions
     /// <summary>打开单文档 AI 助手（预览窗口「AI 解读」按钮调用）</summary>
     public required Action<string> OpenAiDocument { get; init; }
 
+    /// <summary>把搜索结果的真实文件/程序路径加入超级中转站（写 store 并刷新已打开的中转窗）</summary>
+    public required Action<IReadOnlyList<string>> AddToClipboardShelf { get; init; }
+
     /// <summary>当前生效设置（首页模块开关/附件窗口等实时读取）</summary>
     public required Func<Settings> GetSettings { get; init; }
 }

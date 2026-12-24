@@ -17,15 +17,18 @@ public partial class AiVisionWindow : Window
 {
     private readonly AiVisionService _service;
     private readonly PreparedVisionImage _image;
+    private readonly AiVisionChoice? _initialChoice;
     private bool _sending;
     private bool _closed;
+    private bool _autoSent;
     private CancellationTokenSource? _requestCts;
     private string _lastMarkdown = string.Empty;
 
-    public AiVisionWindow(AiVisionService service, PreparedVisionImage image)
+    public AiVisionWindow(AiVisionService service, PreparedVisionImage image, AiVisionChoice? initialChoice = null)
     {
         _service = service;
         _image = image;
+        _initialChoice = initialChoice;
         InitializeComponent();
         TitleIconHost.Content = ToolbarIcons.Create("nav-ai", 18);
         ConfigureTasks();
@@ -35,7 +38,20 @@ public partial class AiVisionWindow : Window
         var model = service.CurrentModel;
         ImageMetaText.Text = $"将发送给 DeepSeek 视觉 · {model} · {image.Width}×{image.Height} JPEG · {image.JpegBytes.Length / 1024.0:F0} KB" +
                              (image.Resized ? " · 已缩小（原截图更大）" : string.Empty);
+        QuestionPanel.Visibility = SelectedChoice.IsAsk ? Visibility.Visible : Visibility.Collapsed;
         UpdateControls();
+        Loaded += (_, _) =>
+        {
+            if (initialChoice is { IsAsk: true })
+            {
+                QuestionBox.Focus();
+            }
+            else if (initialChoice is not null && !_autoSent)
+            {
+                _autoSent = true;
+                _ = SendAsync();
+            }
+        };
         Closed += (_, _) =>
         {
             _closed = true;
@@ -45,29 +61,51 @@ public partial class AiVisionWindow : Window
 
     private void ConfigureTasks()
     {
-        TaskCombo.Items.Add(new ComboBoxItem { Content = "解释截图内容", Tag = nameof(VisionAiTask.Explain) });
-        TaskCombo.Items.Add(new ComboBoxItem { Content = "提取表格为 Markdown", Tag = nameof(VisionAiTask.TableToMarkdown) });
-        TaskCombo.Items.Add(new ComboBoxItem { Content = "翻译界面文字成中文", Tag = nameof(VisionAiTask.TranslateZh) });
-        TaskCombo.Items.Add(new ComboBoxItem { Content = "自由提问", Tag = nameof(VisionAiTask.Ask) });
-        TaskCombo.SelectedIndex = 0;
+        TaskCombo.Items.Clear();
+        foreach (var choice in AiVisionChoice.BuiltIns)
+        {
+            TaskCombo.Items.Add(CreateChoiceItem(choice));
+        }
+        foreach (var custom in _service.CustomPrompts)
+        {
+            TaskCombo.Items.Add(CreateChoiceItem(AiVisionChoice.FromCustom(custom)));
+        }
+        if (_initialChoice is { IsCustom: true } initial &&
+            !TaskCombo.Items.OfType<ComboBoxItem>().Any(i => i.Tag is AiVisionChoice c && c == initial))
+        {
+            TaskCombo.Items.Add(CreateChoiceItem(initial));
+        }
+        var match = TaskCombo.Items.OfType<ComboBoxItem>()
+            .FirstOrDefault(i => _initialChoice is not null && i.Tag is AiVisionChoice c && c == _initialChoice);
+        if (match is not null) match.IsSelected = true;
+        else TaskCombo.SelectedIndex = 0;
     }
 
-    private VisionAiTask SelectedTask =>
-        TaskCombo.SelectedItem is ComboBoxItem { Tag: string tag } &&
-        Enum.TryParse<VisionAiTask>(tag, out var task) ? task : VisionAiTask.Explain;
+    private static ComboBoxItem CreateChoiceItem(AiVisionChoice choice) => new()
+    {
+        Content = choice.Label,
+        Tag = choice,
+        ToolTip = choice.IsCustom ? choice.CustomPrompt : null
+    };
+
+    private AiVisionChoice SelectedChoice =>
+        TaskCombo.SelectedItem is ComboBoxItem { Tag: AiVisionChoice choice }
+            ? choice
+            : AiVisionChoice.FromTask(VisionAiTask.Explain);
 
     private void TaskCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        QuestionPanel.Visibility = SelectedTask == VisionAiTask.Ask ? Visibility.Visible : Visibility.Collapsed;
+        QuestionPanel.Visibility = SelectedChoice.IsAsk ? Visibility.Visible : Visibility.Collapsed;
         UpdateControls();
     }
 
     private void UpdateControls()
     {
         if (SendButton is null) return;
+        var choice = SelectedChoice;
         SendButton.IsEnabled = !_sending &&
-                               (SelectedTask != VisionAiTask.Ask || !string.IsNullOrWhiteSpace(QuestionBox.Text));
-        QuestionBox.IsEnabled = !_sending;
+                               (!choice.IsAsk || !string.IsNullOrWhiteSpace(QuestionBox.Text));
+        QuestionBox.IsEnabled = !_sending && choice.IsAsk;
         TaskCombo.IsEnabled = !_sending;
         StopButton.Visibility = _sending ? Visibility.Visible : Visibility.Collapsed;
         CopyButton.IsEnabled = !_sending && !string.IsNullOrWhiteSpace(_lastMarkdown);
@@ -106,12 +144,14 @@ public partial class AiVisionWindow : Window
         }
     }
 
-    private async void Send_Click(object sender, RoutedEventArgs e)
+    private async void Send_Click(object sender, RoutedEventArgs e) => await SendAsync();
+
+    private async Task SendAsync()
     {
         if (_sending) return;
-        var task = SelectedTask;
+        var choice = SelectedChoice;
         var question = QuestionBox.Text.Trim();
-        if (task == VisionAiTask.Ask && question.Length == 0) return;
+        if (choice.IsAsk && question.Length == 0) return;
 
         _requestCts?.Dispose();
         var cts = new CancellationTokenSource();
@@ -119,12 +159,16 @@ public partial class AiVisionWindow : Window
         _sending = true;
         UpdateControls();
         ClearResult();
-        StatusText.Text = "正在请求 DeepSeek 视觉…";
+        StatusText.Text = choice.IsCustom
+            ? $"正在按「{choice.CustomLabel}」请求 DeepSeek 视觉…"
+            : "正在请求 DeepSeek 视觉…";
 
         try
         {
-            var response = await _service.CompleteVisionAsync(
-                _image.JpegBytes, task, task == VisionAiTask.Ask ? question : null, cts.Token);
+            var response = choice.BuiltinTask is { } task
+                ? await _service.CompleteVisionAsync(_image.JpegBytes, task,
+                    task == VisionAiTask.Ask ? question : null, cts.Token)
+                : await _service.CompleteVisionCustomAsync(_image.JpegBytes, choice.CustomPrompt ?? string.Empty, cts.Token);
             if (_closed || !ReferenceEquals(_requestCts, cts)) return;
             if (response.Success)
             {
@@ -191,6 +235,9 @@ public partial class AiVisionWindow : Window
         SetDisplayedMarkdown(markdown);
         StatusText.Text = "Markdown 渲染预览";
     }
+
+    internal IReadOnlyList<string> TaskLabelsForTest =>
+        TaskCombo.Items.OfType<ComboBoxItem>().Select(i => i.Content?.ToString() ?? string.Empty).ToList();
 
     private void Close_Click(object sender, RoutedEventArgs e) => Close();
 

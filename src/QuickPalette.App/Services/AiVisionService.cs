@@ -5,6 +5,7 @@ using QuickPalette.AI;
 using QuickPalette.AI.Prompts;
 using QuickPalette.AI.Providers;
 using QuickPalette.Domain.Models;
+using QuickPalette.Domain.Services;
 using QuickPalette.Infrastructure.Security;
 using Serilog;
 
@@ -41,11 +42,34 @@ public sealed class AiVisionService
 
     public string CurrentModel => VisionModel;
 
+    /// <summary>当前设置中的自定义快捷选项（与文字 AI 共用同一份列表）。</summary>
+    public IReadOnlyList<AiCustomPrompt> CustomPrompts
+        => AiCustomPromptSanitizer.Normalize(_getSettings().AiCustomPrompts);
+
     public async Task<AiChatResponse> CompleteVisionAsync(
         byte[] jpegBytes,
         VisionAiTask task,
         string? question = null,
         CancellationToken cancellationToken = default)
+        => await CompleteVisionCoreAsync(
+            jpegBytes,
+            () => VisionAiPrompts.BuildRequest(VisionModel, jpegBytes, task, question),
+            cancellationToken);
+
+    /// <summary>用户自定义快捷提示词：图片仍是当前截图，自定义指令只影响任务内容。</summary>
+    public async Task<AiChatResponse> CompleteVisionCustomAsync(
+        byte[] jpegBytes,
+        string customPrompt,
+        CancellationToken cancellationToken = default)
+        => await CompleteVisionCoreAsync(
+            jpegBytes,
+            () => VisionAiPrompts.BuildCustomRequest(VisionModel, jpegBytes, customPrompt),
+            cancellationToken);
+
+    private async Task<AiChatResponse> CompleteVisionCoreAsync(
+        byte[] jpegBytes,
+        Func<AiVisionRequest> buildRequest,
+        CancellationToken cancellationToken)
     {
         var settings = _getSettings();
         if (!settings.AiEnabled)
@@ -64,7 +88,7 @@ public sealed class AiVisionService
         {
             using var client = new DeepSeekVisionClient(
                 new DeepSeekVisionOptions(key, VisionModel, settings.AiApiBaseUrl), SharedHttpClient);
-            var request = VisionAiPrompts.BuildRequest(VisionModel, jpegBytes, task, question);
+            var request = buildRequest();
             var response = await client.CompleteAsync(request, cancellationToken);
             if (!response.Success)
             {

@@ -6,6 +6,7 @@ using System.Windows.Interop;
 using System.Windows.Media.Imaging;
 using QuickPalette.App.Screenshot;
 using QuickPalette.Domain.Models;
+using QuickPalette.Domain.Services;
 using QuickPalette.Screenshot.Capture;
 using QuickPalette.Screenshot.Model;
 using QuickPalette.Screenshot.Output;
@@ -60,6 +61,7 @@ public sealed class ScreenshotService : IDisposable
             foreach (var overlay in _overlays)
             {
                 overlay.TranslationHandler = TranslationHandler;
+                overlay.CustomPromptsProvider = () => AiCustomPromptSanitizer.Normalize(_settings.AiCustomPrompts);
             }
 
             var config = BuildConfig();
@@ -112,7 +114,9 @@ public sealed class ScreenshotService : IDisposable
             overlay.RecordRequested += rect => OnRecordRequested(overlay, rect);
             overlay.OcrRequested += rect => OnOcrRequested(overlay, rect);
             overlay.QrRequested += rect => OnQrRequested(overlay, rect);
+            overlay.AiRecognizeRequested += request => OnAiRecognizeRequested(overlay, request);
             overlay.TranslationHandler = TranslationHandler;
+            overlay.CustomPromptsProvider = () => AiCustomPromptSanitizer.Normalize(_settings.AiCustomPrompts);
             overlay.Exited += HideAll;
             _overlays.Add(overlay);
         }
@@ -242,6 +246,24 @@ public sealed class ScreenshotService : IDisposable
 
     /// <summary>请求识别二维码（携带选区屏幕像素矩形）；App 层接管</summary>
     public event Action<System.Drawing.Rectangle>? QrRequested;
+
+    /// <summary>请求 AI 识图（选区原始像素 + 用户选中的内置任务/自定义提示词）；App 层接管并打开结果窗。</summary>
+    public event Action<ScreenshotAiRecognizeRequest>? AiRecognizeRequested;
+
+    /// <summary>供 App 在开始新的 AI 结果窗之前收起截图覆盖层。</summary>
+    public void HideAllOverlays() => HideAll();
+
+    private void OnAiRecognizeRequested(OverlayWindow source, ScreenshotAiRecognizeRequest request)
+    {
+        try
+        {
+            AiRecognizeRequested?.Invoke(request);
+        }
+        catch (Exception ex)
+        {
+            _logger.Error(ex, "AI recognize request failed");
+        }
+    }
 
     /// <summary>进入文字识别：隐藏覆盖层，选区交给识别编排</summary>
     private void OnOcrRequested(OverlayWindow source, System.Drawing.Rectangle region)

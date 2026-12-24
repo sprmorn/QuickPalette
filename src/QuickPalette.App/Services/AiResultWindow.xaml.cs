@@ -8,6 +8,7 @@ using System.Windows.Media;
 using QuickPalette.AI;
 using QuickPalette.AI.Prompts;
 using QuickPalette.App.Screenshot;
+using QuickPalette.Domain.Models;
 
 /// <summary>AI 文本窗口的来源：决定任务列表、提示词与“将发送”的文案。</summary>
 public enum AiResultSource
@@ -76,6 +77,15 @@ public partial class AiResultWindow : Window
             TaskCombo.Items.Add(new ComboBoxItem { Content = "解释内容", Tag = nameof(OcrAiTask.Explain) });
             TaskCombo.Items.Add(new ComboBoxItem { Content = "整理要点", Tag = nameof(OcrAiTask.Summarize) });
             TaskCombo.Items.Add(new ComboBoxItem { Content = "翻译成中文", Tag = nameof(OcrAiTask.TranslateZh) });
+        }
+        foreach (var custom in _service.CustomPrompts)
+        {
+            TaskCombo.Items.Add(new ComboBoxItem
+            {
+                Content = custom.Name,
+                Tag = custom,
+                ToolTip = custom.Prompt
+            });
         }
         TaskCombo.SelectedIndex = 0;
     }
@@ -163,7 +173,13 @@ public partial class AiResultWindow : Window
         try
         {
             AiChatResponse response;
-            if (_source == AiResultSource.Clipboard)
+            if (TaskCombo.SelectedItem is ComboBoxItem { Tag: AiCustomPrompt custom })
+            {
+                response = _source == AiResultSource.Clipboard
+                    ? await _service.CompleteClipboardCustomAsync(_sourceText, custom.Prompt, ExtraBox.Text, cts.Token)
+                    : await _service.CompleteOcrCustomAsync(_sourceText, custom.Prompt, ExtraBox.Text, cts.Token);
+            }
+            else if (_source == AiResultSource.Clipboard)
             {
                 var task = Enum.TryParse<ClipboardAiTask>(SelectedTaskTag, ignoreCase: true, out var parsed)
                     ? parsed : ClipboardAiTask.Summarize;
@@ -242,6 +258,9 @@ public partial class AiResultWindow : Window
         SetDisplayedMarkdown(markdown);
         StatusText.Text = "Markdown 渲染预览";
     }
+
+    internal IReadOnlyList<string> TaskLabelsForTest =>
+        TaskCombo.Items.OfType<ComboBoxItem>().Select(i => i.Content?.ToString() ?? string.Empty).ToList();
 
     private void Close_Click(object sender, RoutedEventArgs e) => Close();
 

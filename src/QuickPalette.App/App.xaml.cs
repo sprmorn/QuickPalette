@@ -160,6 +160,30 @@ public partial class App : System.Windows.Application
             _logger.Warning(ex, "Toggle clipboard history failed");
         }
     }
+
+    /// <summary>主搜索窗右键「添加到中转站」：把文件/程序路径记为一条 files 条目；中转窗开着则刷新。</summary>
+    private void AddPathsToClipboardShelf(IReadOnlyList<string> paths)
+    {
+        try
+        {
+            if (_clipboardHistoryStore == null || paths == null || paths.Count == 0) return;
+            var files = paths
+                .Where(p => !string.IsNullOrWhiteSpace(p))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            if (files.Count == 0) return;
+            _clipboardHistoryStore.Record("files", null, files, null, "主搜索窗");
+            if (_clipboardHistoryWindow is { IsLoaded: true })
+            {
+                _clipboardHistoryWindow.Refresh();
+            }
+            _logger?.Information("Added {Count} item(s) to clipboard shelf from main search", files.Count);
+        }
+        catch (Exception ex)
+        {
+            _logger?.Warning(ex, "Add to clipboard shelf failed");
+        }
+    }
     private UsbDriveMonitor? _usbMonitor;
     private LinkAssistantService? _linkAssistant;
     private Recorder.RecordingService? _recordingService;
@@ -274,6 +298,32 @@ public partial class App : System.Windows.Application
         {
             _logger?.Warning(ex, "Open AI vision window failed");
             MessageBox.Show("打开 AI 看图窗口失败：" + ex.Message, "轻启 AI",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    /// <summary>
+    /// 截图工具栏「AI 识图」：用户选中某个内置任务/自定义提示词后直接发送当前选区截图给 DeepSeek 视觉。
+    /// 「自由提问」只打开窗口（不自动发送），等待用户输入问题。
+    /// </summary>
+    private void OpenAiRecognizeWindow(ScreenshotAiRecognizeRequest request)
+    {
+        try
+        {
+            if (request is null || request.Width <= 0 || request.Height <= 0 ||
+                request.Bgra is null || request.Bgra.Length == 0) return;
+            _screenshotService?.HideAllOverlays();
+            if (!EnsureAiVisionReady()) return;
+            if (_aiVisionService == null) return;
+            var prepared = VisionImageEncoder.Prepare(request.Bgra, request.Width, request.Height);
+            var window = new AiVisionWindow(_aiVisionService, prepared, request.Choice);
+            window.Show();
+            window.Activate();
+        }
+        catch (Exception ex)
+        {
+            _logger?.Warning(ex, "Open AI recognize window failed");
+            MessageBox.Show("打开 AI 识图窗口失败：" + ex.Message, "轻启 AI",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
@@ -638,6 +688,7 @@ public partial class App : System.Windows.Application
             _screenshotService.QrRequested += region => RunQr(region);
             _screenshotService.TranslationHandler =
                 new ScreenshotTranslationService(_ocrService, _aiChatService!, _logger).TranslateAsync;
+            _screenshotService.AiRecognizeRequested += OpenAiRecognizeWindow;
 
             // 12b-4. 文件对话框跳转（Ctrl+G，Pane 式）
             ApplyFolderJumpHotkey(settings.FolderJumpEnabled);
@@ -782,6 +833,45 @@ public partial class App : System.Windows.Application
             if (Environment.GetCommandLineArgs().Any(a => string.Equals(a, "--settings", StringComparison.OrdinalIgnoreCase)))
             {
                 Dispatcher.BeginInvoke(ShowSettings);
+            }
+
+            // 测试/验收入口：--main-context-menu-shot 搜索后打开文件/应用结果的右键菜单并保存屏幕截图
+            if (Environment.GetCommandLineArgs().Any(a => a.Equals("--main-context-menu-shot", StringComparison.OrdinalIgnoreCase)))
+            {
+                _ = Dispatcher.InvokeAsync(async () =>
+                {
+                    try
+                    {
+                        await Task.Delay(1800);
+                        if (_mainWindow == null) throw new InvalidOperationException("Main window not initialized");
+                        _mainWindow.ShowPalette();
+                        _mainWindow.SuspendAutoHide();
+                        _mainWindow.SearchBox.Text = "pdf";
+                        await Task.Delay(3000);
+                        var count = _mainWindow.ResultCountForTest;
+                        var fileHeaders = _mainWindow.OpenFirstContextMenuForTest(ResultKind.File);
+                        await Task.Delay(700);
+                        CaptureSettingsPage(_mainWindow, "qp_main_context_menu_file_shot.png");
+                        _logger?.Information("main-context-menu-shot: results={Count} fileHeaders={Headers}",
+                            count, string.Join(" | ", fileHeaders));
+                        _mainWindow.CloseContextMenuForTest();
+                        await Task.Delay(250);
+                        var appHeaders = _mainWindow.OpenFirstContextMenuForTest(ResultKind.App);
+                        await Task.Delay(700);
+                        CaptureSettingsPage(_mainWindow, "qp_main_context_menu_app_shot.png");
+                        _logger?.Information("main-context-menu-shot: appHeaders={Headers}",
+                            string.Join(" | ", appHeaders));
+                        _mainWindow.CloseContextMenuForTest();
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger?.Warning(ex, "main-context-menu-shot failed");
+                    }
+                    finally
+                    {
+                        Shutdown();
+                    }
+                });
             }
 
             // 测试入口：--home-shot[-query=关键词] 唤起面板并渲染保存首页/搜索结果截图
@@ -1415,6 +1505,163 @@ public partial class App : System.Windows.Application
             }
 
             // 测试/验收入口：--ai-vision-shot 用合成报错截图渲染 AI 看图窗口（不调用网络、不读取真实截图）。
+            // --ai-recognize-shot：合成截图 → AI 识图弹出菜单（含临时自定义选项）→ 自定义选项真实调用 DeepSeek 视觉
+            // → 结果窗；同时验证 OCR / 文档下拉框读取同一份自定义选项（仅内存，不写 settings.json）。
+            if (aiShotArgs.Any(a => a.Equals("--ai-recognize-shot", StringComparison.OrdinalIgnoreCase)))
+            {
+                _ = Dispatcher.InvokeAsync(async () =>
+                {
+                    OverlayWindow? overlay = null;
+                    AiVisionWindow? resultWindow = null;
+                    var originalCustom = _currentSettings?.AiCustomPrompts;
+                    try
+                    {
+                        await Task.Delay(1200);
+                        if (_logger == null || _currentSettings == null || _aiVisionService == null || _aiChatService == null)
+                            throw new InvalidOperationException("AI services not initialized");
+                        _currentSettings.AiCustomPrompts = new List<AiCustomPrompt>
+                        {
+                            new()
+                            {
+                                Name = "解释图中代码",
+                                Prompt = "假如你是一名资深程序员，请解释这张截图里的代码含义、潜在 bug 和改进建议。"
+                            },
+                            new()
+                            {
+                                Name = "找出报错原因",
+                                Prompt = "请找出截图里的报错信息，解释原因并给出排查步骤。"
+                            }
+                        };
+                        var monitors = QuickPalette.Screenshot.Capture.ScreenCaptureService.GetMonitors();
+                        if (monitors.Count == 0) throw new InvalidOperationException("No monitor");
+                        overlay = new OverlayWindow(_logger)
+                        {
+                            CustomPromptsProvider = () => QuickPalette.Domain.Services.AiCustomPromptSanitizer.Normalize(
+                                _currentSettings?.AiCustomPrompts)
+                        };
+                        ScreenshotAiRecognizeRequest? captured = null;
+                        overlay.AiRecognizeRequested += request => captured = request;
+                        var config = new OverlayWindow.OverlayConfig(
+                            SmartSelectEnabled: false,
+                            DefaultTool: QuickPalette.Screenshot.Model.AnnotationKind.Rectangle,
+                            DefaultColor: QuickPalette.Screenshot.Model.RgbaColor.Default,
+                            DefaultWidth: 3,
+                            MosaicGranularity: 12,
+                            ColorFormat: QuickPalette.Screenshot.Model.ColorFormatKind.Hex);
+                        overlay.PrepareExternal(CreateTranslationSampleImage(), monitors[0], config);
+                        overlay.Show();
+                        await Task.Delay(800);
+                        overlay.ShowAiRecognizeMenuForTest();
+                        await Task.Delay(700);
+                        CaptureSettingsPage(overlay, "qp_ai_recognize_menu_shot.png");
+                        _logger.Information("ai-recognize-menu-shot: custom options={Count}",
+                            _currentSettings.AiCustomPrompts.Count);
+                        overlay.CloseAiRecognizeMenuForTest();
+                        await Task.Delay(300);
+                        overlay.TriggerAiRecognizeForTest(AiVisionChoice.FromCustom(_currentSettings.AiCustomPrompts[1]));
+                        await Task.Delay(300);
+                        if (captured == null) throw new InvalidOperationException("No AI recognize request captured");
+                        _logger.Information("ai-recognize-shot: captured {Width}x{Height} choice={Label} custom={Custom}",
+                            captured.Width, captured.Height, captured.Choice.Label, captured.Choice.IsCustom);
+                        var prepared = VisionImageEncoder.Prepare(captured.Bgra, captured.Width, captured.Height);
+                        resultWindow = new AiVisionWindow(_aiVisionService, prepared, captured.Choice);
+                        overlay.Close();
+                        overlay = null;
+                        resultWindow.Show();
+                        for (var i = 0; i < 400 && resultWindow.StatusText.Text.StartsWith("正在", StringComparison.Ordinal); i++)
+                            await Task.Delay(100);
+                        await Task.Delay(500);
+                        CaptureSettingsPage(resultWindow, "qp_ai_recognize_result_shot.png");
+                        _logger.Information("ai-recognize-shot: result status={Status} labels={Labels}",
+                            resultWindow.StatusText.Text, string.Join(" | ", resultWindow.TaskLabelsForTest));
+                        resultWindow.Close();
+                        resultWindow = null;
+
+                        var ocrWin = new AiResultWindow(_aiChatService, "示例 OCR 文本：Update failed. Retry or Cancel.");
+                        ocrWin.Show();
+                        await Task.Delay(300);
+                        _logger.Information("ai-recognize-shot: OCR dropdown labels={Labels}",
+                            string.Join(" | ", ocrWin.TaskLabelsForTest));
+                        ocrWin.Close();
+                        await Task.Delay(200);
+
+                        var docPath = Path.Combine(Path.GetTempPath(), "qp_ai_custom_prompt_doc.txt");
+                        await File.WriteAllTextAsync(docPath, "示例文档：夜间备份说明。每天凌晨两点把数据库压缩归档到独立硬盘。");
+                        var docWin = new AiDocumentWindow(_aiChatService, docPath);
+                        docWin.Show();
+                        await Task.Delay(1200);
+                        _logger.Information("ai-recognize-shot: doc dropdown labels={Labels}",
+                            string.Join(" | ", docWin.TaskLabelsForTest));
+                        CaptureSettingsPage(docWin, "qp_ai_document_custom_shot.png");
+                        docWin.Close();
+                        try { File.Delete(docPath); } catch { }
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger?.Warning(ex, "ai-recognize-shot failed");
+                    }
+                    finally
+                    {
+                        try { overlay?.Close(); } catch { }
+                        try { resultWindow?.Close(); } catch { }
+                        if (_currentSettings != null)
+                            _currentSettings.AiCustomPrompts = originalCustom ?? new List<AiCustomPrompt>();
+                        Shutdown();
+                    }
+                });
+            }
+
+            // 测试/验收入口：--ai-custom-prompt-settings-shot 渲染 设置 → AI 助手 的自定义选项管理卡片（仅内存样本）。
+            if (aiShotArgs.Any(a => a.Equals("--ai-custom-prompt-settings-shot", StringComparison.OrdinalIgnoreCase)))
+            {
+                _ = Dispatcher.InvokeAsync(async () =>
+                {
+                    try
+                    {
+                        await Task.Delay(1200);
+                        var win = new SettingsWindow(_repository, _logger, _hotkeyService!, OnHotkeyPressed, _fileSearchManager!,
+                            () => _mainWindow?.RefreshApps(),
+                            onUsbCheckRequested: ShowUsbAssistantNow,
+                            onSettingsApplied: () => _ = ReloadAndApplyAsync());
+                        TrySetOwner(win);
+                        win.Show();
+                        await Task.Delay(1500);
+                        var aiIndex = win.MainTabs.Items.IndexOf(win.TabAiItem);
+                        if (aiIndex >= 0) win.NavList.SelectedIndex = aiIndex;
+                        await Task.Delay(500);
+                        win.SeedAiCustomPromptsForTest(new[]
+                        {
+                            new AiCustomPrompt
+                            {
+                                Name = "解释图中代码",
+                                Prompt = "假如你是一名资深程序员，请解释这张截图里的代码含义、潜在 bug 和改进建议。"
+                            },
+                            new AiCustomPrompt
+                            {
+                                Name = "找出报错原因",
+                                Prompt = "请找出截图里的报错信息，解释原因并给出排查步骤。"
+                            }
+                        });
+                        win.AiCustomPromptNameBox.Text = "解释图中代码";
+                        win.AiCustomPromptTextBox.Text = "假如你是一名资深程序员，请解释这张截图里的代码含义、潜在 bug 和改进建议。";
+                        win.AiCustomPromptList.BringIntoView();
+                        await Task.Delay(500);
+                        CaptureSettingsPage(win, "qp_ai_custom_prompt_settings_shot.png");
+                        _logger?.Information("ai-custom-prompt-settings-shot saved");
+                        win.Close();
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger?.Warning(ex, "ai-custom-prompt-settings-shot failed");
+                    }
+                    finally
+                    {
+                        Shutdown();
+                    }
+                });
+            }
+
+            // 测试/验收入口：--ai-vision-shot 用合成报错截图渲染 AI 看图窗口（不调用网络、不读取真实截图）。
             // 追加 --ai-vision-model-shot 时用当前已保存的 DeepSeek Key 真实请求一次 deepseek-flash（会消耗少量 token）。
             if (aiShotArgs.Any(a => a.Equals("--ai-vision-shot", StringComparison.OrdinalIgnoreCase)))
             {
@@ -1710,6 +1957,7 @@ public partial class App : System.Windows.Application
         OpenAiContext = OpenAiContextWindow,
         OpenAiFileSearch = OpenAiFileSearchWindow,
         OpenAiDocument = OpenAiDocumentWindow,
+        AddToClipboardShelf = AddPathsToClipboardShelf,
         GetSettings = () => _currentSettings ?? new Settings()
     };
 

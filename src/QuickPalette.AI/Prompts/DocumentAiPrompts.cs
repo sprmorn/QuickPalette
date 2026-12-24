@@ -58,15 +58,18 @@ public static class DocumentAiPrompts
         string fileName,
         string documentText,
         DocumentAiTask task,
-        string? question = null)
+        string? question = null,
+        string? customPrompt = null)
     {
         var rawDocument = documentText ?? string.Empty;
         var document = ClipDocument(rawDocument, out var documentTruncated);
         if (string.IsNullOrWhiteSpace(document))
             throw new ArgumentException("文档没有可分析的文本", nameof(documentText));
+        var custom = CustomAiPromptRules.ClipPrompt(customPrompt);
+        var hasCustom = custom.Length > 0;
 
         string? q = null;
-        if (task == DocumentAiTask.Ask)
+        if (!hasCustom && task == DocumentAiTask.Ask)
         {
             q = ClipQuestion(question, out var questionTruncated);
             if (q.Length == 0) throw new ArgumentException("自由提问需要输入问题", nameof(question));
@@ -86,7 +89,9 @@ public static class DocumentAiPrompts
             user.AppendLine($"（注意：文档原文共 {rawDocument.Length} 字，以上为前 {document.Length} 字，已按本机上限截断；后续内容未发送。）");
         user.AppendLine();
         user.AppendLine("【任务】");
-        user.AppendLine(TaskInstruction(task));
+        user.AppendLine(hasCustom
+            ? "请按系统提示中的【用户自定义任务指令】处理这份文档。"
+            : TaskInstruction(task));
         if (q is not null)
         {
             user.AppendLine();
@@ -96,8 +101,22 @@ public static class DocumentAiPrompts
 
         return new AiChatRequest(
             model,
-            new[] { AiChatMessage.System(SystemPrompt), AiChatMessage.User(user.ToString()) },
+            new[]
+            {
+                AiChatMessage.System(hasCustom
+                    ? CustomAiPromptRules.ComposeSystemPrompt(SystemPrompt, custom)
+                    : SystemPrompt),
+                AiChatMessage.User(user.ToString())
+            },
             MaxTokens: 2000,
             Temperature: 0.3);
     }
+
+    /// <summary>用户自定义快捷提示词：自定义指令替代内置任务指令，文档正文仍然只是外部数据。</summary>
+    public static AiChatRequest BuildCustomRequest(
+        string model,
+        string fileName,
+        string documentText,
+        string customPrompt)
+        => BuildRequest(model, fileName, documentText, DocumentAiTask.Summarize, null, customPrompt);
 }

@@ -4,12 +4,15 @@ using System.Globalization;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 using System.Windows.Threading;
+using QuickPalette.App.Services;
+using QuickPalette.Domain.Models;
 using QuickPalette.Screenshot.Capture;
 using QuickPalette.Screenshot.Detect;
 using QuickPalette.Screenshot.Model;
@@ -58,6 +61,7 @@ public partial class OverlayWindow : Window
     private CancellationTokenSource? _translationCts;
     private int _translationGeneration;
     private string _translationMessage = string.Empty;
+    private ContextMenu? _aiRecognizeMenu;
 
     /// <summary>App 层注入的翻译管线（OCR + 文本 AI）；为空时只显示提示，不调用模型。</summary>
     public ScreenshotTranslationHandler? TranslationHandler { get; set; }
@@ -120,6 +124,12 @@ public partial class OverlayWindow : Window
 
     /// <summary>请求识别二维码（携带选区屏幕像素矩形）</summary>
     public event Action<System.Drawing.Rectangle>? QrRequested;
+
+    /// <summary>请求 AI 识图（选区原始像素 + 用户选中的内置任务/自定义提示词）；App 层负责压缩并调用 DeepSeek 视觉。</summary>
+    public event Action<ScreenshotAiRecognizeRequest>? AiRecognizeRequested;
+
+    /// <summary>当前设置里的自定义 AI 快捷选项（由 ScreenshotService 注入，随设置热更新）。</summary>
+    public Func<IReadOnlyList<AiCustomPrompt>>? CustomPromptsProvider { get; set; }
 
     public event Action? Exited;
 
@@ -397,6 +407,7 @@ public partial class OverlayWindow : Window
         Toolbar.CopyTranslationRequested += CopyAllTranslation;
         Toolbar.CopySourceTextRequested += CopyAllSourceText;
         Toolbar.ClearTranslationRequested += ClearTranslation;
+        Toolbar.AiRecognizeRequested += ShowAiRecognizeMenu;
         Toolbar.QrRequested += () =>
         {
             if (_hasSelection)
@@ -863,6 +874,81 @@ public partial class OverlayWindow : Window
     internal Task TriggerTranslationForTestAsync() => RequestTranslationAsync();
     internal int TranslationBlockCount => _translationBlocks.Count;
     internal BitmapSource RenderCompositeForTest() => RenderComposite();
+    internal void ShowAiRecognizeMenuForTest() => ShowAiRecognizeMenu();
+    internal void CloseAiRecognizeMenuForTest()
+    {
+        if (_aiRecognizeMenu is not null) _aiRecognizeMenu.IsOpen = false;
+    }
+    internal void TriggerAiRecognizeForTest(AiVisionChoice choice) => RequestAiRecognize(choice);
+
+    #endregion
+
+    #region AI 识图（DeepSeek 视觉）
+
+    /// <summary>
+    /// 点击工具栏「AI 识图」：贴着按钮弹出选项菜单（内置任务 + 设置里的自定义选项）。
+    /// 选中某个具体任务/自定义选项后直接交给 App 发送；「自由提问」打开确认窗输入问题后再发送。
+    /// </summary>
+    private void ShowAiRecognizeMenu()
+    {
+        if (!_hasSelection) return;
+
+        var menu = new ContextMenu
+        {
+            PlacementTarget = Toolbar.AiRecognizeAnchor,
+            Placement = PlacementMode.Top
+        };
+        _aiRecognizeMenu = menu;
+        foreach (var choice in AiVisionChoice.BuiltIns)
+        {
+            var captured = choice;
+            var item = new MenuItem
+            {
+                Header = choice.IsAsk ? choice.Label + "…" : choice.Label,
+                ToolTip = choice.IsAsk ? "打开窗口输入问题后再发送" : null
+            };
+            item.Click += (_, _) => RequestAiRecognize(captured);
+            menu.Items.Add(item);
+        }
+
+        var customs = CustomPromptsProvider?.Invoke() ?? Array.Empty<AiCustomPrompt>();
+        menu.Items.Add(new Separator());
+        if (customs.Count > 0)
+        {
+            menu.Items.Add(new MenuItem { Header = "自定义选项", IsEnabled = false });
+            foreach (var custom in customs)
+            {
+                var captured = AiVisionChoice.FromCustom(custom);
+                var item = new MenuItem { Header = custom.Name, ToolTip = custom.Prompt };
+                item.Click += (_, _) => RequestAiRecognize(captured);
+                menu.Items.Add(item);
+            }
+        }
+        else
+        {
+            menu.Items.Add(new MenuItem
+            {
+                Header = "可在 设置 → AI 助手 添加自定义选项",
+                IsEnabled = false
+            });
+        }
+
+        menu.IsOpen = true;
+    }
+
+    private void RequestAiRecognize(AiVisionChoice choice)
+    {
+        if (!_hasSelection) return;
+        if (TextInput.Visibility == Visibility.Visible) CommitText();
+        var pixels = CaptureTranslationPixels(out var width, out var height, out _, out _);
+        if (pixels == null)
+        {
+            Toolbar.SetTranslationMessage("当前选区截图为空，无法识图。");
+            PositionToolbarSafely();
+            return;
+        }
+        AiRecognizeRequested?.Invoke(new ScreenshotAiRecognizeRequest(pixels, width, height, choice));
+    }
 
     #endregion
 

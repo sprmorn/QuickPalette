@@ -9,6 +9,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Interop;
@@ -1144,6 +1145,34 @@ public partial class MainWindow : Window
         HintsText.Text = text;
     }
 
+    internal int ResultCountForTest => _currentResults.Count;
+
+    /// <summary>验收钩子：打开第一个指定类型结果的右键菜单，返回菜单项文案（供日志核对）。</summary>
+    internal IReadOnlyList<string> OpenFirstContextMenuForTest(ResultKind kind)
+    {
+        for (var i = 0; i < _currentResults.Count; i++)
+        {
+            var item = _currentResults[i];
+            if (item.Kind != kind) continue;
+            ResultsList.SelectedIndex = i;
+            var menu = BuildResultContextMenu(item);
+            ResultsList.ContextMenu = menu;
+            menu.PlacementTarget = ResultsList;
+            menu.Placement = PlacementMode.Bottom;
+            menu.IsOpen = true;
+            return menu.Items.OfType<MenuItem>()
+                .Select(m => (m.Header?.ToString() ?? string.Empty) + (m.IsEnabled ? string.Empty : " [disabled]"))
+                .ToList();
+        }
+        return Array.Empty<string>();
+    }
+
+    internal void CloseContextMenuForTest()
+    {
+        if (ResultsList.ContextMenu is { } menu) menu.IsOpen = false;
+        ResultsList.ContextMenu = null;
+    }
+
     /// <summary>滚动到底（或内容未占满视口）时增量加载下一批文件结果</summary>
     private void ResultsList_ScrollChanged(object sender, ScrollChangedEventArgs e)
     {
@@ -2219,6 +2248,11 @@ public partial class MainWindow : Window
         if (listBox.SelectedItem is not ResultDisplayItem item)
             return;
 
+        listBox.ContextMenu = BuildResultContextMenu(item);
+    }
+
+    private ContextMenu BuildResultContextMenu(ResultDisplayItem item)
+    {
         var contextMenu = new ContextMenu();
 
         if (item.Kind == ResultKind.File)
@@ -2236,9 +2270,25 @@ public partial class MainWindow : Window
 
             contextMenu.Items.Add(new Separator());
 
+            var copyFileItem = new MenuItem
+            {
+                Header = UiText.T("main.menu.copy"),
+                IsEnabled = GetCopyableItemPath(item) != null
+            };
+            copyFileItem.Click += (_, _) => CopyItemFileToClipboard(item);
+            contextMenu.Items.Add(copyFileItem);
+
             var copyPathItem = new MenuItem { Header = UiText.T("main.menu.copyPath") };
             copyPathItem.Click += (_, _) => CopySelectedPath();
             contextMenu.Items.Add(copyPathItem);
+
+            var addShelfItem = new MenuItem
+            {
+                Header = UiText.T("main.menu.addShelf"),
+                IsEnabled = GetCopyableItemPath(item) != null
+            };
+            addShelfItem.Click += (_, _) => AddItemToClipboardShelf(item);
+            contextMenu.Items.Add(addShelfItem);
         }
         else if (item.Kind == ResultKind.Command)
         {
@@ -2278,6 +2328,32 @@ public partial class MainWindow : Window
 
             contextMenu.Items.Add(new Separator());
 
+            var copyAppItem = new MenuItem
+            {
+                Header = UiText.T("main.menu.copy"),
+                IsEnabled = GetCopyableItemPath(item) != null
+            };
+            copyAppItem.Click += (_, _) => CopyItemFileToClipboard(item);
+            contextMenu.Items.Add(copyAppItem);
+
+            var copyAppPathItem = new MenuItem
+            {
+                Header = UiText.T("main.menu.copyPath"),
+                IsEnabled = !string.IsNullOrWhiteSpace(item.Path)
+            };
+            copyAppPathItem.Click += (_, _) => CopySelectedPath();
+            contextMenu.Items.Add(copyAppPathItem);
+
+            var addAppShelfItem = new MenuItem
+            {
+                Header = UiText.T("main.menu.addShelf"),
+                IsEnabled = GetCopyableItemPath(item) != null
+            };
+            addAppShelfItem.Click += (_, _) => AddItemToClipboardShelf(item);
+            contextMenu.Items.Add(addAppShelfItem);
+
+            contextMenu.Items.Add(new Separator());
+
             var favoriteItem = new MenuItem
             {
                 Header = item.IsFavorite ? UiText.T("main.menu.unfavorite") : UiText.T("main.menu.favorite"),
@@ -2300,7 +2376,7 @@ public partial class MainWindow : Window
             contextMenu.Items.Add(deleteItem);
         }
 
-        listBox.ContextMenu = contextMenu;
+        return contextMenu;
     }
 
     #endregion
@@ -2429,6 +2505,64 @@ public partial class MainWindow : Window
         {
             _logger.Warning(ex, "Copy path failed");
             SetHint(UiText.T("main.copy.failed"));
+        }
+    }
+
+    /// <summary>搜索结果中可安全复制/加入中转站的本地文件或程序路径；UWP/命令等没有真实文件路径时返回 null。</summary>
+    private static string? GetCopyableItemPath(ResultDisplayItem item)
+    {
+        if (item == null || string.IsNullOrWhiteSpace(item.Path)) return null;
+        if (item.Kind == ResultKind.File)
+        {
+            return File.Exists(item.Path) || Directory.Exists(item.Path) ? item.Path : null;
+        }
+        if (item.Kind == ResultKind.App)
+        {
+            return File.Exists(item.Path) ? item.Path : null;
+        }
+        return null;
+    }
+
+    /// <summary>右键「复制」：把文件本体（CF_HDROP）放进 Windows 剪贴板，而不是复制路径文本。</summary>
+    private void CopyItemFileToClipboard(ResultDisplayItem item)
+    {
+        var path = GetCopyableItemPath(item);
+        if (path == null)
+        {
+            SetHint(UiText.T("main.status.copyUnavailable"));
+            return;
+        }
+        try
+        {
+            var files = new System.Collections.Specialized.StringCollection { path };
+            Clipboard.SetFileDropList(files);
+            SetHint(UiText.T("main.status.copiedFile"));
+        }
+        catch (Exception ex)
+        {
+            _logger.Warning(ex, "Copy file to clipboard failed");
+            SetHint(UiText.T("main.copy.failed"));
+        }
+    }
+
+    /// <summary>右键「添加到中转站」：把真实文件/程序路径记为一条 files 中转条目。</summary>
+    private void AddItemToClipboardShelf(ResultDisplayItem item)
+    {
+        var path = GetCopyableItemPath(item);
+        if (path == null)
+        {
+            SetHint(UiText.T("main.status.shelfUnavailable"));
+            return;
+        }
+        try
+        {
+            _host.AddToClipboardShelf(new[] { path });
+            SetHint(UiText.T("main.status.addedShelf"));
+        }
+        catch (Exception ex)
+        {
+            _logger.Warning(ex, "Add item to clipboard shelf failed");
+            SetHint("添加到中转站失败");
         }
     }
 

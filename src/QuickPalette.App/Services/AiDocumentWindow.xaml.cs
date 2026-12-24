@@ -9,6 +9,7 @@ using System.Windows.Media;
 using QuickPalette.AI;
 using QuickPalette.AI.Prompts;
 using QuickPalette.App.Screenshot;
+using QuickPalette.Domain.Models;
 using QuickPalette.Infrastructure.Preview;
 
 /// <summary>
@@ -65,6 +66,15 @@ public partial class AiDocumentWindow : Window
         TaskCombo.Items.Add(new ComboBoxItem { Content = "总结全文", Tag = nameof(DocumentAiTask.Summarize) });
         TaskCombo.Items.Add(new ComboBoxItem { Content = "提取关键要点", Tag = nameof(DocumentAiTask.KeyPoints) });
         TaskCombo.Items.Add(new ComboBoxItem { Content = "自由提问", Tag = nameof(DocumentAiTask.Ask) });
+        foreach (var custom in _service.CustomPrompts)
+        {
+            TaskCombo.Items.Add(new ComboBoxItem
+            {
+                Content = custom.Name,
+                Tag = custom,
+                ToolTip = custom.Prompt
+            });
+        }
         TaskCombo.SelectedIndex = 0;
     }
 
@@ -74,6 +84,11 @@ public partial class AiDocumentWindow : Window
             : TaskCombo.SelectedItem is ComboBoxItem { Tag: string tag2 } && tag2 == nameof(DocumentAiTask.KeyPoints)
                 ? DocumentAiTask.KeyPoints
                 : DocumentAiTask.Summarize;
+
+    private AiCustomPrompt? SelectedCustomOption =>
+        TaskCombo.SelectedItem is ComboBoxItem { Tag: AiCustomPrompt custom } ? custom : null;
+
+    private bool IsAskSelected => SelectedCustomOption is null && SelectedTask == DocumentAiTask.Ask;
 
     private async Task LoadDocumentAsync()
     {
@@ -146,7 +161,7 @@ public partial class AiDocumentWindow : Window
 
     private void TaskCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        QuestionPanel.Visibility = SelectedTask == DocumentAiTask.Ask ? Visibility.Visible : Visibility.Collapsed;
+        QuestionPanel.Visibility = IsAskSelected ? Visibility.Visible : Visibility.Collapsed;
         UpdateControls();
     }
 
@@ -160,7 +175,7 @@ public partial class AiDocumentWindow : Window
         QuestionBox.IsEnabled = canSend;
         PreviewExpander.IsEnabled = _documentReady && !_sending;
         SendButton.IsEnabled = canSend &&
-                               (SelectedTask != DocumentAiTask.Ask || !string.IsNullOrWhiteSpace(QuestionBox.Text));
+                               (!IsAskSelected || !string.IsNullOrWhiteSpace(QuestionBox.Text));
         StopButton.Visibility = _sending ? Visibility.Visible : Visibility.Collapsed;
         CopyButton.IsEnabled = !_sending && !string.IsNullOrWhiteSpace(_lastMarkdown);
     }
@@ -202,8 +217,9 @@ public partial class AiDocumentWindow : Window
     {
         if (_sending || _extracting || !_documentReady) return;
         var task = SelectedTask;
+        var custom = SelectedCustomOption;
         var question = QuestionBox.Text.Trim();
-        if (task == DocumentAiTask.Ask && question.Length == 0) return;
+        if (custom is null && task == DocumentAiTask.Ask && question.Length == 0) return;
 
         _requestCts?.Dispose();
         var cts = new CancellationTokenSource();
@@ -211,12 +227,16 @@ public partial class AiDocumentWindow : Window
         _sending = true;
         UpdateControls();
         ClearResult();
-        StatusText.Text = "正在请求 DeepSeek…";
+        StatusText.Text = custom is null
+            ? "正在请求 DeepSeek…"
+            : $"正在按「{custom.Name}」请求 DeepSeek…";
 
         try
         {
-            var response = await _service.CompleteDocumentAsync(
-                _fileName, _documentText, task, task == DocumentAiTask.Ask ? question : null, cts.Token);
+            var response = custom is not null
+                ? await _service.CompleteDocumentCustomAsync(_fileName, _documentText, custom.Prompt, cts.Token)
+                : await _service.CompleteDocumentAsync(
+                    _fileName, _documentText, task, task == DocumentAiTask.Ask ? question : null, cts.Token);
             if (_closed || !ReferenceEquals(_requestCts, cts)) return;
             if (response.Success)
             {
@@ -284,6 +304,9 @@ public partial class AiDocumentWindow : Window
         SetDisplayedMarkdown(markdown);
         StatusText.Text = "Markdown 渲染预览";
     }
+
+    internal IReadOnlyList<string> TaskLabelsForTest =>
+        TaskCombo.Items.OfType<ComboBoxItem>().Select(i => i.Content?.ToString() ?? string.Empty).ToList();
 
     /// <summary>验收辅助：等同用户点击发送（走真实 DeepSeek 请求与错误处理）。</summary>
     internal void StartSendForTest() => Send_Click(this, new RoutedEventArgs());

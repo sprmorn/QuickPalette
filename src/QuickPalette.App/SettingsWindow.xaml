@@ -1066,6 +1066,112 @@
                                     Padding="15"
                                     Margin="0,0,0,16">
                                 <StackPanel>
+                                    <TextBlock Text="自定义 AI 选项（快捷提示词）"
+                                               Foreground="{DynamicResource TextPrimary}"
+                                               FontSize="14"
+                                               FontWeight="Medium"
+                                               Margin="0,0,0,8"/>
+                                    <TextBlock Text="可添加多条。每条会出现在现有 AI 任务下拉框中（AI 识图、AI 看图、OCR 文字解读、剪贴板 AI、文档解读），也会出现在截图工具栏「AI 识图」的弹出菜单里。提示词是给 AI 的任务指令，只影响生成的文字，不会被本机当作命令执行；截图/文档/OCR/剪贴板中的内容仍按不可信数据处理。"
+                                               Foreground="{DynamicResource TextSecondary}"
+                                               FontSize="11"
+                                               TextWrapping="Wrap"
+                                               Margin="0,0,0,8"/>
+                                    <ItemsControl x:Name="AiCustomPromptList">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Background="{DynamicResource BgInput}"
+                                                        BorderBrush="{DynamicResource BgInputBorder}"
+                                                        BorderThickness="1"
+                                                        CornerRadius="6"
+                                                        Padding="10,7"
+                                                        Margin="0,0,0,6">
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*"/>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <StackPanel Grid.Column="0">
+                                                            <TextBlock Text="{Binding Name}"
+                                                                       Foreground="{DynamicResource TextPrimary}"
+                                                                       FontSize="12.5"
+                                                                       FontWeight="Medium"/>
+                                                            <TextBlock Text="{Binding Prompt}"
+                                                                       Foreground="{DynamicResource TextSecondary}"
+                                                                       FontSize="11"
+                                                                       TextWrapping="Wrap"
+                                                                       MaxHeight="42"
+                                                                       TextTrimming="CharacterEllipsis"
+                                                                       Margin="0,3,0,0"/>
+                                                        </StackPanel>
+                                                        <StackPanel Grid.Column="1" Orientation="Horizontal"
+                                                                    VerticalAlignment="Top" Margin="10,0,0,0">
+                                                            <Button Style="{StaticResource SecondaryButtonStyle}" Content="编辑"
+                                                                    FontSize="11" Padding="8,4"
+                                                                    Click="AiCustomPromptEdit_Click"/>
+                                                            <Button Style="{StaticResource SecondaryButtonStyle}" Content="删除"
+                                                                    FontSize="11" Padding="8,4" Margin="6,0,0,0"
+                                                                    Click="AiCustomPromptDelete_Click"/>
+                                                        </StackPanel>
+                                                    </Grid>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <TextBlock x:Name="AiCustomPromptEmptyText"
+                                               Text="还没有自定义选项。填写下面的名称和提示词后点击添加。"
+                                               Foreground="{DynamicResource TextSecondary}"
+                                               FontSize="11"
+                                               Margin="0,2,0,8"/>
+
+                                    <TextBlock Text="显示名称（1–24 字，显示在下拉框/弹出菜单中）"
+                                               Foreground="{DynamicResource TextPrimary}"
+                                               FontSize="11.5"
+                                               Margin="0,4,0,4"/>
+                                    <TextBox x:Name="AiCustomPromptNameBox"
+                                             Style="{StaticResource InputStyle}"
+                                             Height="32"
+                                             MaxLength="24"
+                                             TextChanged="AiCustomPromptEditor_TextChanged"/>
+                                    <TextBlock Text="提示词（1–1000 字；例如：假如你是资深程序员，来帮我看看这段代码是什么意思）"
+                                               Foreground="{DynamicResource TextPrimary}"
+                                               FontSize="11.5"
+                                               Margin="0,10,0,4"/>
+                                    <TextBox x:Name="AiCustomPromptTextBox"
+                                             Style="{StaticResource InputStyle}"
+                                             Height="76"
+                                             MaxLength="1000"
+                                             AcceptsReturn="True"
+                                             TextWrapping="Wrap"
+                                             VerticalScrollBarVisibility="Auto"
+                                             VerticalContentAlignment="Top"
+                                             TextChanged="AiCustomPromptEditor_TextChanged"/>
+                                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                        <Button x:Name="AiCustomPromptSaveButton"
+                                                Style="{StaticResource SecondaryButtonStyle}"
+                                                Content="添加选项"
+                                                Click="AiCustomPromptSave_Click"/>
+                                        <Button x:Name="AiCustomPromptCancelEditButton"
+                                                Style="{StaticResource SecondaryButtonStyle}"
+                                                Content="取消编辑"
+                                                Margin="8,0,0,0"
+                                                Visibility="Collapsed"
+                                                Click="AiCustomPromptCancelEdit_Click"/>
+                                        <TextBlock x:Name="AiCustomPromptStatusText"
+                                                   Foreground="{DynamicResource TextSecondary}"
+                                                   FontSize="11"
+                                                   VerticalAlignment="Center"
+                                                   TextWrapping="Wrap"
+                                                   MaxWidth="560"
+                                                   Margin="10,0,0,0"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Background="{DynamicResource BgCard}"
+                                    CornerRadius="8"
+                                    Padding="15"
+                                    Margin="0,0,0,16">
+                                <StackPanel>
                                     <TextBlock Text="AI 看图（DeepSeek 视觉）"
                                                Foreground="{DynamicResource TextPrimary}"
                                                FontSize="14"

@@ -555,6 +555,8 @@ internal static class ToolbarIcons
     /// brush 为空时跟随按钮前景色；按钮之外（弹窗/面板）请显式传色。</summary>
     public static FrameworkElement Create(string key, double size = 20, Brush? brush = null)
     {
+        if (key == "ai-recognize") return CreateAiRecognizeIcon(size, brush);
+
         var canvas = new Canvas { Width = 48, Height = 48, IsHitTestVisible = false };
         foreach (var p in Data[key])
         {
@@ -596,4 +598,65 @@ internal static class ToolbarIcons
             IsHitTestVisible = false,
         };
     }
+
+    /// <summary>
+    /// 用户提供的 svg/ai-recognize.svg：四角取景框 + 粗体 AI 字样。
+    /// 该 SVG 的 AI 是 &lt;text&gt; 元素，这里用 TextBlock 以相同字号（17、800 字重）居中渲染。
+    /// </summary>
+    private static FrameworkElement CreateAiRecognizeIcon(double size, Brush? brush)
+    {
+        var canvas = new Canvas { Width = 48, Height = 48, IsHitTestVisible = false };
+        var bracketPaths = new[]
+        {
+            "M11 17 V13 a2 2 0 0 1 2 -2 h4",
+            "M31 11 h4 a2 2 0 0 1 2 2 v4",
+            "M37 31 v4 a2 2 0 0 1 -2 2 h-4",
+            "M17 37 h-4 a2 2 0 0 1 -2 -2 v-4",
+        };
+        foreach (var d in bracketPaths)
+        {
+            var path = new Path
+            {
+                Data = Geometry.Parse(d),
+                StrokeThickness = 2.4,
+                StrokeLineJoin = PenLineJoin.Round,
+                StrokeStartLineCap = PenLineCap.Round,
+                StrokeEndLineCap = PenLineCap.Round,
+                Stretch = Stretch.None,
+                IsHitTestVisible = false,
+            };
+            if (brush != null) path.Stroke = brush;
+            else path.SetBinding(Shape.StrokeProperty, CreateForegroundBinding());
+            canvas.Children.Add(path);
+        }
+
+        var label = new TextBlock
+        {
+            Text = "AI",
+            FontFamily = new FontFamily("Segoe UI, Arial, Helvetica, sans-serif"),
+            FontSize = 17,
+            FontWeight = FontWeights.ExtraBold,
+            IsHitTestVisible = false,
+        };
+        if (brush != null) label.Foreground = brush;
+        else label.SetBinding(TextBlock.ForegroundProperty, CreateForegroundBinding());
+        label.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        Canvas.SetLeft(label, 24 - label.DesiredSize.Width / 2);
+        Canvas.SetTop(label, 26 - label.DesiredSize.Height / 2);
+        canvas.Children.Add(label);
+
+        return new Viewbox
+        {
+            Width = size,
+            Height = size,
+            Stretch = Stretch.Uniform,
+            Child = canvas,
+            IsHitTestVisible = false,
+        };
+    }
+
+    private static Binding CreateForegroundBinding() => new(Control.ForegroundProperty.Name)
+    {
+        RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor, typeof(Control), 1),
+    };
 }

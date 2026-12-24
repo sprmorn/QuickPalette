@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="AI识图">
+  <!-- 识图取景框角标 -->
+  <g fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round">
+    <path d="M11 17 V13 a2 2 0 0 1 2 -2 h4"/>
+    <path d="M31 11 h4 a2 2 0 0 1 2 2 v4"/>
+    <path d="M37 31 v4 a2 2 0 0 1 -2 2 h-4"/>
+    <path d="M17 37 h-4 a2 2 0 0 1 -2 -2 v-4"/>
+  </g>
+
+  <!-- 主体 AI 字样 -->
+  <text x="24" y="26"
+        font-family="Segoe UI, Arial, Helvetica, sans-serif"
+        font-size="17" font-weight="800" fill="#ffffff"
+        text-anchor="middle" dominant-baseline="middle"
+        letter-spacing="0.5">AI</text>
+</svg>

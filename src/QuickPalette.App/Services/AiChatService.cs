@@ -5,6 +5,7 @@ using QuickPalette.AI;
 using QuickPalette.AI.Prompts;
 using QuickPalette.AI.Providers;
 using QuickPalette.Domain.Models;
+using QuickPalette.Domain.Services;
 using QuickPalette.Infrastructure.Security;
 using Serilog;
 
@@ -57,6 +58,10 @@ public sealed class AiChatService
     /// <summary>是否已经保存了 DeepSeek API Key（仅查询；不解密到调用方）。</summary>
     public bool HasSavedKey => !string.IsNullOrWhiteSpace(_secrets.Load(DeepSeekSecretName));
 
+    /// <summary>当前设置中的自定义快捷选项（已清洗、限制数量与长度）。</summary>
+    public IReadOnlyList<AiCustomPrompt> CustomPrompts
+        => AiCustomPromptSanitizer.Normalize(_getSettings().AiCustomPrompts);
+
     /// <summary>从 OCR 结果发起一次 AI 处理；错误以 AiChatResponse 返回，不抛普通业务异常。</summary>
     public async Task<AiChatResponse> CompleteOcrAsync(
         string ocrText,
@@ -67,6 +72,16 @@ public sealed class AiChatService
             model => OcrAiPrompts.BuildOcrRequest(model, ocrText, task, extraRequirement),
             "OCR", cancellationToken);
 
+    /// <summary>OCR 文本 + 用户自定义快捷提示词（提示词只作为任务指令，OCR 文本仍是不可信数据）。</summary>
+    public async Task<AiChatResponse> CompleteOcrCustomAsync(
+        string ocrText,
+        string customPrompt,
+        string? extraRequirement = null,
+        CancellationToken cancellationToken = default)
+        => await CompletePreparedAsync(
+            model => OcrAiPrompts.BuildOcrRequest(model, ocrText, OcrAiTask.Explain, extraRequirement, customPrompt),
+            "OcrCustom", cancellationToken);
+
     /// <summary>从剪贴板文本发起一次 AI 处理（总结 / 翻译 / 改写）。</summary>
     public async Task<AiChatResponse> CompleteClipboardAsync(
         string text,
@@ -76,6 +91,16 @@ public sealed class AiChatService
         => await CompletePreparedAsync(
             model => ClipboardAiPrompts.BuildRequest(model, text, task, extraRequirement),
             "Clipboard", cancellationToken);
+
+    /// <summary>剪贴板文本 + 用户自定义快捷提示词。</summary>
+    public async Task<AiChatResponse> CompleteClipboardCustomAsync(
+        string text,
+        string customPrompt,
+        string? extraRequirement = null,
+        CancellationToken cancellationToken = default)
+        => await CompletePreparedAsync(
+            model => ClipboardAiPrompts.BuildRequest(model, text, ClipboardAiTask.Summarize, extraRequirement, customPrompt),
+            "ClipboardCustom", cancellationToken);
 
     /// <summary>第三阶段：问题 + 用户勾选的少量上下文（未勾选的传 null）。</summary>
     public async Task<AiChatResponse> CompleteContextAsync(
@@ -110,6 +135,16 @@ public sealed class AiChatService
         => await CompletePreparedAsync(
             model => DocumentAiPrompts.BuildRequest(model, fileName, documentText, task, question),
             "Document", cancellationToken);
+
+    /// <summary>单文档 + 用户自定义快捷提示词。</summary>
+    public async Task<AiChatResponse> CompleteDocumentCustomAsync(
+        string fileName,
+        string documentText,
+        string customPrompt,
+        CancellationToken cancellationToken = default)
+        => await CompletePreparedAsync(
+            model => DocumentAiPrompts.BuildCustomRequest(model, fileName, documentText, customPrompt),
+            "DocumentCustom", cancellationToken);
 
     /// <summary>截图翻译：只把本机 OCR 分出来的文字块发送给当前文本模型，不上传图片。</summary>
     public async Task<AiChatResponse> CompleteScreenshotTranslationAsync(

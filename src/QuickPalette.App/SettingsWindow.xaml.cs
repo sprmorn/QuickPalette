@@ -50,6 +50,8 @@ public partial class SettingsWindow : Window
     private List<AppItem> _filteredApps = new();
     private readonly DpapiSecretStore _aiSecrets;
     private bool _aiTestRunning;
+    private List<AiCustomPrompt> _aiCustomPromptsDraft = new();
+    private string? _editingAiCustomPromptId;
 
     /// <summary>窗口构造时的原热键快照（取消/关闭时恢复原注册用）</summary>
     private string _originalHotkey = string.Empty;
@@ -436,6 +438,14 @@ public partial class SettingsWindow : Window
             AiVisionEnabledCheckBox.IsChecked = _settings.AiVisionEnabled;
             RefreshAiStatus();
             RefreshAiVisionStatus();
+            _aiCustomPromptsDraft = AiCustomPromptSanitizer.Normalize(_settings.AiCustomPrompts);
+            _editingAiCustomPromptId = null;
+            AiCustomPromptNameBox.Text = string.Empty;
+            AiCustomPromptTextBox.Text = string.Empty;
+            AiCustomPromptStatusText.Text = string.Empty;
+            AiCustomPromptSaveButton.Content = "添加选项";
+            AiCustomPromptCancelEditButton.Visibility = Visibility.Collapsed;
+            RefreshAiCustomPromptList();
 
             FileSearchCheckBox.IsChecked = _settings.FileSearchEnabled;
             FilterSystemComponentsCheckBox.IsChecked = _settings.FilterSystemComponents;
@@ -1539,6 +1549,132 @@ public partial class SettingsWindow : Window
             ? DeepSeekChatClient.DefaultModel
             : AiModelNameBox.Text.Trim();
         _settings.AiVisionEnabled = AiVisionEnabledCheckBox.IsChecked == true;
+        _settings.AiCustomPrompts = AiCustomPromptSanitizer.Normalize(_aiCustomPromptsDraft);
+    }
+
+    private void RefreshAiCustomPromptList()
+    {
+        if (AiCustomPromptList is null) return;
+        AiCustomPromptList.ItemsSource = null;
+        AiCustomPromptList.ItemsSource = _aiCustomPromptsDraft;
+        AiCustomPromptEmptyText.Visibility = _aiCustomPromptsDraft.Count == 0
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+    }
+
+    internal void SeedAiCustomPromptsForTest(IEnumerable<AiCustomPrompt> items)
+    {
+        _aiCustomPromptsDraft = AiCustomPromptSanitizer.Normalize(items);
+        RefreshAiCustomPromptList();
+    }
+
+    private void AiCustomPromptEditor_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (AiCustomPromptStatusText is not null) AiCustomPromptStatusText.Text = string.Empty;
+    }
+
+    private void AiCustomPromptEdit_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is not AiCustomPrompt item) return;
+        _editingAiCustomPromptId = item.Id;
+        AiCustomPromptNameBox.Text = item.Name;
+        AiCustomPromptTextBox.Text = item.Prompt;
+        AiCustomPromptSaveButton.Content = "保存修改";
+        AiCustomPromptCancelEditButton.Visibility = Visibility.Visible;
+        AiCustomPromptStatusText.Text = $"正在编辑「{item.Name}」";
+        AiCustomPromptNameBox.Focus();
+    }
+
+    private void AiCustomPromptCancelEdit_Click(object sender, RoutedEventArgs e)
+    {
+        ResetAiCustomPromptEditor();
+        AiCustomPromptStatusText.Text = string.Empty;
+    }
+
+    private void AiCustomPromptDelete_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is not AiCustomPrompt item) return;
+        _aiCustomPromptsDraft.RemoveAll(p => p.Id == item.Id);
+        if (_editingAiCustomPromptId == item.Id) ResetAiCustomPromptEditor();
+        RefreshAiCustomPromptList();
+        AiCustomPromptStatusText.Text = $"已删除「{item.Name}」（点击底部「保存」后生效）";
+    }
+
+    private void AiCustomPromptSave_Click(object sender, RoutedEventArgs e)
+    {
+        var name = (AiCustomPromptNameBox.Text ?? string.Empty)
+            .Replace('\r', ' ').Replace('\n', ' ').Trim();
+        var prompt = (AiCustomPromptTextBox.Text ?? string.Empty)
+            .Replace("\r\n", "\n").Replace('\r', '\n').Trim();
+
+        if (name.Length == 0)
+        {
+            AiCustomPromptStatusText.Text = "请填写显示名称。";
+            return;
+        }
+        if (prompt.Length == 0)
+        {
+            AiCustomPromptStatusText.Text = "请填写提示词。";
+            return;
+        }
+        if (name.Length > AiCustomPromptSanitizer.MaxNameChars)
+        {
+            AiCustomPromptStatusText.Text = $"显示名称不能超过 {AiCustomPromptSanitizer.MaxNameChars} 字。";
+            return;
+        }
+        if (prompt.Length > AiCustomPromptSanitizer.MaxPromptChars)
+        {
+            AiCustomPromptStatusText.Text = $"提示词不能超过 {AiCustomPromptSanitizer.MaxPromptChars} 字。";
+            return;
+        }
+
+        if (_editingAiCustomPromptId is { } editingId)
+        {
+            var existing = _aiCustomPromptsDraft.FirstOrDefault(p => p.Id == editingId);
+            if (existing is null)
+            {
+                ResetAiCustomPromptEditor();
+                AiCustomPromptStatusText.Text = "要修改的选项已不存在。";
+                return;
+            }
+            if (_aiCustomPromptsDraft.Any(p => p.Id != editingId &&
+                    string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase)))
+            {
+                AiCustomPromptStatusText.Text = "已存在同名选项，请换一个名称。";
+                return;
+            }
+            existing.Name = name;
+            existing.Prompt = prompt;
+            ResetAiCustomPromptEditor();
+            RefreshAiCustomPromptList();
+            AiCustomPromptStatusText.Text = $"已修改「{name}」（点击底部「保存」后生效）";
+            return;
+        }
+
+        if (_aiCustomPromptsDraft.Count >= AiCustomPromptSanitizer.MaxCount)
+        {
+            AiCustomPromptStatusText.Text = $"最多添加 {AiCustomPromptSanitizer.MaxCount} 条自定义选项。";
+            return;
+        }
+        if (_aiCustomPromptsDraft.Any(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase)))
+        {
+            AiCustomPromptStatusText.Text = "已存在同名选项，请换一个名称或直接编辑已有项。";
+            return;
+        }
+
+        _aiCustomPromptsDraft.Add(new AiCustomPrompt { Name = name, Prompt = prompt });
+        ResetAiCustomPromptEditor();
+        RefreshAiCustomPromptList();
+        AiCustomPromptStatusText.Text = $"已添加「{name}」（点击底部「保存」后生效）";
+    }
+
+    private void ResetAiCustomPromptEditor()
+    {
+        _editingAiCustomPromptId = null;
+        AiCustomPromptNameBox.Text = string.Empty;
+        AiCustomPromptTextBox.Text = string.Empty;
+        AiCustomPromptSaveButton.Content = "添加选项";
+        AiCustomPromptCancelEditButton.Visibility = Visibility.Collapsed;
     }
 
     /// <summary>仅在用户输入了新密钥时覆盖旧值；空输入 = 不改密钥。清除有独立按钮。</summary>
@@ -2007,6 +2143,15 @@ public partial class SettingsWindow : Window
                 return true;
             }
 
+            if (!AiCustomPromptListsEqual(_aiCustomPromptsDraft, _settings.AiCustomPrompts))
+            {
+                return true;
+            }
+            if (!string.IsNullOrEmpty(AiCustomPromptNameBox.Text) || !string.IsNullOrEmpty(AiCustomPromptTextBox.Text))
+            {
+                return true; // 正在编辑但还没点「添加选项」/「保存修改」
+            }
+
             if (!string.Equals(WheelSlotABox.Text?.Trim(), _settings.WheelCustomSlotA ?? string.Empty, StringComparison.OrdinalIgnoreCase)
                 || !string.Equals(WheelSlotBBox.Text?.Trim(), _settings.WheelCustomSlotB ?? string.Empty, StringComparison.OrdinalIgnoreCase))
             {
@@ -2030,6 +2175,21 @@ public partial class SettingsWindow : Window
         {
             return false;
         }
+    }
+
+    private static bool AiCustomPromptListsEqual(
+        IReadOnlyList<AiCustomPrompt> draft, IReadOnlyList<AiCustomPrompt>? saved)
+    {
+        saved ??= Array.Empty<AiCustomPrompt>();
+        if (draft.Count != saved.Count) return false;
+        for (var i = 0; i < draft.Count; i++)
+        {
+            if (draft[i].Id != saved[i].Id || draft[i].Name != saved[i].Name || draft[i].Prompt != saved[i].Prompt)
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
     private bool ChipDiffers()

@@ -61,6 +61,8 @@ public static partial class UiText
             ["main.menu.open"] = "打开",
             ["main.menu.openFolder"] = "打开文件夹",
             ["main.menu.copyPath"] = "复制路径",
+            ["main.menu.copy"] = "复制",
+            ["main.menu.addShelf"] = "添加到中转站",
             ["main.menu.favorite"] = "收藏",
             ["main.menu.unfavorite"] = "取消收藏",
             ["main.menu.edit"] = "编辑",
@@ -95,6 +97,10 @@ public static partial class UiText
 
             // ---- 主面板：状态 / 提示 ----
             ["main.status.copied"] = "已复制路径",
+            ["main.status.copiedFile"] = "已复制到剪贴板",
+            ["main.status.addedShelf"] = "已添加到中转站",
+            ["main.status.copyUnavailable"] = "该项目没有可复制的文件",
+            ["main.status.shelfUnavailable"] = "该项目没有可添加到中转站的文件",
             ["main.status.hidden"] = "已隐藏该项",
             ["main.title.error"] = "错误",
             ["main.title.info"] = "提示",
@@ -196,6 +202,8 @@ public static partial class UiText
             ["main.menu.open"] = "Open",
             ["main.menu.openFolder"] = "Open folder",
             ["main.menu.copyPath"] = "Copy path",
+            ["main.menu.copy"] = "Copy",
+            ["main.menu.addShelf"] = "Add to clipboard shelf",
             ["main.menu.favorite"] = "Add to favorites",
             ["main.menu.unfavorite"] = "Remove from favorites",
             ["main.menu.edit"] = "Edit",
@@ -230,6 +238,10 @@ public static partial class UiText
 
             // ---- Main panel: status / messages ----
             ["main.status.copied"] = "Path copied",
+            ["main.status.copiedFile"] = "Copied to clipboard",
+            ["main.status.addedShelf"] = "Added to clipboard shelf",
+            ["main.status.copyUnavailable"] = "No file is available to copy",
+            ["main.status.shelfUnavailable"] = "No file is available to add to the clipboard shelf",
             ["main.status.hidden"] = "Item hidden",
             ["main.title.error"] = "Error",
             ["main.title.info"] = "Info",
